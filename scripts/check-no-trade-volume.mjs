@@ -1,0 +1,9 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const c=vm.createContext({window:{addEventListener(){}},Date,Number});vm.runInContext(fs.readFileSync('dist/client/saved-market-data.js','utf8'),c);
+const bars=Array.from({length:25},(_,i)=>({date:`2026-09-${String(i+1).padStart(2,'0')}`,t:i,c:100+i,o:100+i,h:100+i,l:100+i,v:100}));bars.push({date:'2026-09-26',c:124,v:0});
+const cleaned=c.tradingQuoteOnly('2330.TW',{date:'2026-09-26',price:124,rvol:0,bars});assert.equal(cleaned.bars.length,25);assert.equal(cleaned.date,'2026-09-25');assert.equal(cleaned.rvol,1);assert.equal(c.tradingQuoteOnly('JPY=X',{bars}).bars.length,26,'FX volume zero is not a Taiwan closure');
+const server=vm.createContext({Date,Number,URL,Request,Response,AbortSignal});vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').split('export default')[0],server);
+const result=server.normalize('2330.TW',{meta:{gmtoffset:28800},timestamp:bars.map((_,i)=>Date.parse('2026-09-01T01:00:00Z')/1000+i*86400),indicators:{quote:[{close:bars.map(b=>b.c),volume:bars.map(b=>b.v)}]}});assert.equal(result.bars.length,25);assert.equal(result.rvol,1);
+assert.equal(server.officialLimitQuote({sessionDate:'2026-10-22',officialVolume:0,officialPrice:100,referencePrice:100}).status,'no_trade');
+const research=fs.readFileSync('dist/client/research.js','utf8');const x=vm.createContext({finite:Number.isFinite});vm.runInContext(research.slice(research.indexOf('function volumeActivity'),research.indexOf('function volumeActivity')+research.slice(research.indexOf('function volumeActivity')).indexOf('\n')),x);assert.equal(x.volumeActivity(0),'無成交');assert.equal(x.volumeActivity(.2),'極致量縮','Genuine low but nonzero trading remains distinguishable');
+console.log('PASS: no-trade bars excluded, last trading day retained, zero volume neutral, FX preserved');

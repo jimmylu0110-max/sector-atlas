@@ -1,0 +1,59 @@
+/* The same functions are embedded into the Worker by scripts/sync-score-policy.mjs. */
+function basicFinancialPoint(f){
+ const fields=['TotalRevenue','OperatingIncome','NetIncome','OperatingCashFlow'], candidates=[];
+ const add=(date,ns,currency,method)=>{
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!currency||!ns.every(Number.isFinite)||ns[0]<=0)return;
+  const rates=ns.slice(1).map(n=>100*n/ns[0]),score=Math.round(rates.reduce((s,v,i)=>s+[40,30,30][i]*Math.max(0,Math.min(1,v/[30,20,25][i])),0));
+  candidates.push({date,score,rates,currency,method});
+ };
+ const v=fields.map(k=>f?.values?.[k]);
+ if(v.every(x=>x?.periodType==='TTM'&&x.asOfDate===v[0]?.asOfDate&&x.currencyCode===v[0]?.currencyCode))add(v[0].asOfDate,v.map(x=>x.reportedValue?.raw),v[0].currencyCode,'TTM');
+ for(const type of ['trailing','quarterly']){
+  const series=fields.map(k=>new Map((f?.[type]?.[k]||[]).filter(r=>r.currency&&Number.isFinite(r.value)).map(r=>[r.date+'|'+r.currency,r.value])));
+  for(const [id] of series[0]){const [date,currency]=id.split('|');let ids=[id];
+   if(type==='quarterly'){if(!/^\d{4}-(03-31|06-30|09-30|12-31)$/.test(date))continue;
+    ids=Array.from({length:4},(_,i)=>new Date(Date.UTC(+date.slice(0,4),+date.slice(5,7)-3*i,0)).toISOString().slice(0,10)+'|'+currency)}
+   if(series.every(m=>ids.every(k=>m.has(k))))add(date,series.map(m=>ids.reduce((a,k)=>a+m.get(k),0)),currency,type==='quarterly'?'連續四季':'TTM');
+  }
+ }
+ return candidates.sort((a,b)=>b.date.localeCompare(a.date))[0]||null;
+}
+function weightedComposition(scores,newsStatus='pending'){
+ const weights={basic:.35,industry:.20,chips:.25,technical:.15,news:.05};
+ if(newsStatus==='empty'){weights.news=0;for(const k of ['basic','industry','chips','technical'])weights[k]/=.95}
+ const known=Object.keys(weights).filter(k=>weights[k]>0&&Number.isFinite(scores[k])),coverage=known.reduce((n,k)=>n+weights[k]*100,0),subtotal=known.reduce((n,k)=>n+scores[k]*weights[k],0);
+ return {scores,weights,newsStatus,coverage,subtotal,total:coverage>99.999?subtotal:null};
+}
+function industryAssessment(record,now=Date.now()){
+ const definitions=[['demand','需求實績',4],['outlook','有依據的需求展望',4],['balance','供需／存貨',3],['advantage','競爭門檻與議價力',3],['exposure','相關產品營收比重',3],['execution','訂單／量產實現',3]];
+ const rows=definitions.map(([key,name,max])=>{const x=record?.items?.[key],fresh=x&&Date.parse(x.date)<=now&&Date.parse(x.expires+'T23:59:59+08:00')>=now,ok=fresh&&/^https:\/\//.test(x.source||'')&&x.text&&Number.isFinite(x.value)&&x.value>=0&&x.value<=max;return {key,name,max,value:ok?x.value:null,evidence:ok?x.text:x&&!fresh?'依據已到期，待核對新資料':'尚無已核對依據',source:ok?x.source:null,date:ok?x.date:null}});
+ const known=rows.filter(r=>Number.isFinite(r.value)),subtotal=known.reduce((n,r)=>n+r.value,0);
+ return {score:known.length===rows.length?subtotal*5:null,subtotal,coverage:known.reduce((n,r)=>n+r.max,0),rows,date:known.map(r=>r.date).sort().at(-1),reason:'需求8、供需與競爭6、公司受益6，共20點；轉為百分制後占總分20%。為網站規則判讀，非官方評等；缺乏依據不給完整分。',label:record?.label||'',newsExclusions:known.length?record?.newsExclusions||[]:[]};
+}
+function industryNewsFilter(rows,industry){
+ const patterns=industry?.newsExclusions||[];
+ return rows.filter(r=>!patterns.some(p=>{try{return new RegExp(p,'i').test(r.title||'')}catch{return false}}));
+}
+// Quantitative sector cycle model. Missing observations never become zero.
+function sectorFeatures(finance,monthly=[]){
+ const months=monthly.filter(r=>Number.isFinite(r.yoy)&&r.date).sort((a,b)=>a.date.localeCompare(b.date)).slice(-3).map(r=>({date:r.date,value:r.yoy}));
+ const q=finance?.quarterly||{},revenues=q.TotalRevenue||[],income=q.OperatingIncome||[],profits=[];
+ for(const r of revenues){const priorDate=String(Number(r.date.slice(0,4))-1)+r.date.slice(4),p=revenues.find(x=>x.date===priorDate),n=income.find(x=>x.date===r.date),o=income.find(x=>x.date===priorDate);if(p&&n&&o&&[r,p,n,o].every(x=>Number.isFinite(x.value)&&x.currency===r.currency)&&r.value>0&&p.value>0)profits.push({date:r.date,value:100*(n.value/r.value-o.value/p.value)})}
+ return {months,profits:profits.sort((a,b)=>a.date.localeCompare(b.date)).slice(-3)};
+}
+function sectorCycleAssessment(members,now=Date.now()){
+ const median=a=>{a=[...a].sort((x,y)=>x-y);return a.length?(a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2:null},clip=x=>Math.max(0,Math.min(1,x));
+ const cohort=(key,maxAge)=>{const dates=[...new Set(members.flatMap(x=>(x?.[key]||[]).map(r=>r.date)))].filter(d=>Date.parse(d)<=now&&now-Date.parse(d)<maxAge*86400000).sort().reverse();for(const date of dates){const values=members.map(x=>x?.[key]?.find(r=>r.date===date)?.value).filter(Number.isFinite);if(values.length>=3&&values.length/members.length>=.6)return {date,values}}return {date:null,values:[]}};
+ const revenue=cohort('months',75),profit=cohort('profits',200),growth=median(revenue.values),breadth=revenue.values.length?revenue.values.filter(x=>x>0).length/revenue.values.length:null,delta=median(profit.values);
+ const rows=[{key:'growth',name:'同業月營收年增中位數',max:40,value:growth===null?null:40*clip((growth+20)/40),date:revenue.date,evidence:growth===null?'同期間有效樣本不足':`${growth.toFixed(1)}%；${revenue.values.length}/${members.length}家；−20%至+20%對應0至40分`},{key:'breadth',name:'同業營收成長家數比',max:30,value:breadth===null?null:30*breadth,date:revenue.date,evidence:breadth===null?'同期間有效樣本不足':`${(breadth*100).toFixed(1)}%；正成長家數／有效樣本 × 30分`},{key:'profit',name:'同業營益率年變化中位數',max:30,value:delta===null?null:30*clip((delta+5)/10),date:profit.date,evidence:delta===null?'同期間有效樣本不足':`${delta.toFixed(2)}個百分點；${profit.values.length}/${members.length}家；−5至+5個百分點對應0至30分`}];
+ const complete=rows.every(r=>Number.isFinite(r.value)),subtotal=rows.reduce((n,r)=>n+(r.value??0),0);
+ return {score:complete?subtotal:null,subtotal,coverage:rows.filter(r=>Number.isFinite(r.value)).reduce((n,r)=>n+r.max,0),date:revenue.date,rows,newsExclusions:[],reason:'產業景氣模型：營收成長40、成長廣度30、獲利改善30，占加權總分20%。採同市場官方產業分類、同期間至少3家且覆蓋60%；月資料75天、季資料200天內。門檻為網站模型設定，非報酬預測。'};
+}
+function applySectorCycle(rows,now=Date.now()){
+ const groups=new Map();for(const r of rows){const key=r.exchange+':'+r.industry;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r)}
+ for(const members of groups.values()){const industry=sectorCycleAssessment(members.map(r=>r.sectorFeatures),now);for(const row of members){const scores={...row.report.scores,industry:industry.score};row.report={...weightedComposition(scores,row.report.newsStatus),industry};row.sourceDates={...row.sourceDates,industry:industry.date};row.report.sourceDates=row.sourceDates;row.report.stale=Object.entries({basic:200,technical:7,chips:7,news:3}).filter(([key,days])=>{if(!Number.isFinite(scores[key])&&!(key==='news'&&row.report.newsStatus==='empty'))return false;const raw=row.sourceDates[key]||'',date=/^\d{8}$/.test(raw)?raw.slice(0,4)+'-'+raw.slice(4,6)+'-'+raw.slice(6):raw;return !Number.isFinite(Date.parse(date))||now-Date.parse(date)>days*86400000}).map(([key])=>key);row.refreshIncomplete=!Number.isFinite(row.report.total)||row.report.stale.length>0}}
+}
+
+var industryEvidence={companies:{}};
+function companyIndustryDetail(co){return industryEvidence.companies[co.yahoo]||sectorCycleAssessment([])}
+if(typeof document!=='undefined')fetch('/weighted-seed.json').then(r=>r.ok?r.json():null).then(data=>{if(!data?.rows)return;applySectorCycle(data.rows);industryEvidence.companies=Object.fromEntries(data.rows.map(r=>[r.yahoo,r.report.industry]));if(typeof selectedCompany!=='undefined'&&selectedCompany){const co=companyForSymbol(selectedCompany);if(co)refreshCompanyReport(co)}}).catch(()=>{});

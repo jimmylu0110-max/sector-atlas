@@ -1,0 +1,6 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const memory=new Map();const storage={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
+const env={localStorage:storage,window:{addEventListener(){}},setTimeout(){},fundamentals:{BE:{_attemptAt:1,quarterly:{TotalRevenue:[{date:'2026-09-30',value:1235837000}]}}}};
+let ctx=vm.createContext(env);const source=fs.readFileSync('dist/client/saved-market-data.js','utf8');vm.runInContext(source,ctx);ctx.writeSavedMarket('quotes',{'BE':{date:'2026-10-23',price:193.3}});ctx.writeSavedMarket('live',{'BE':{sessionDate:'2026-10-23',price:193.3}});ctx.saveFinancialCheckpoint();
+ctx=vm.createContext({...env});vm.runInContext(source,ctx);assert.equal(ctx.readSavedMarket('quotes').BE.price,193.3);assert.equal(ctx.readSavedMarket('finance').BE.quarterly.TotalRevenue[0].date,'2026-09-30');assert.equal(ctx.readSavedMarket('live').BE.sessionDate,'2026-10-23');memory.set('atlas-saved-quotes','broken');assert.equal(Object.keys(ctx.readSavedMarket('quotes')).length,0);
+console.log('PASS: fresh runtime restores latest saved prices and Q3 financials before requests; corrupt cache fails safely');

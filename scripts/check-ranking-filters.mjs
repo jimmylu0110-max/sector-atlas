@@ -1,0 +1,11 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const source=fs.readFileSync('dist/client/ranking-filters.js','utf8');
+const c=vm.createContext({finite:Number.isFinite,localStorage:{getItem:()=>null},rankingSortValue:(co,key,item)=>item[key],rankingTradingActivity:co=>co.activity||{},technicalBreakout:()=>({key:'breakout'}),quoteFor:()=>({})});
+vm.runInContext(source.split('const unfilteredSortRankingRows')[0],c);
+assert.equal(c.matchesRankFilters({co:{},combined:null},[{key:'combined',op:'gte',value:'0'}]),false);
+assert.equal(c.matchesRankFilters({co:{},correlation:.65},[{key:'correlation',op:'gte',value:'65'}]),true);
+assert.equal(c.matchesRankFilters({co:{},trust:-3},[{key:'trust',op:'lte',value:'-2'}]),true);
+assert.equal(c.matchesRankFilters({co:{},combined:60,trust:2},[{key:'combined',op:'gte',value:'60'},{key:'trust',op:'gte',value:'3'}]),false);
+assert.equal(c.matchesRankFilters({co:{name:'台積電',symbol:'2330',yahoo:'2330.TW'}},[{key:'name',op:'contains',value:'2330'}]),true);
+assert.equal(c.matchesRankFilters({co:{}},[{key:'breakout',op:'eq',value:'breakout'}]),true);
+console.log('PASS: AND conditions, missing exclusion, negative days, linkage units, symbol search, breakout state');

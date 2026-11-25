@@ -1,0 +1,41 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1791110113996,
+      "tag": "0000_wandering_sandman",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1791176333666,
+      "tag": "0001_keen_la_nuit",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1791434182412,
+      "tag": "0002_modern_kid_colt",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1791689659072,
+      "tag": "0003_gifted_starfox",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795450800000,
+      "tag": "0004_newebpay_orders",
+      "breakpoints": true
+    }
+  ]
+}

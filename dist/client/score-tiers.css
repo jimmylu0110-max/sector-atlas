@@ -1,0 +1,13 @@
+[data-score-tier=high]{--score-tone:#d84b55}
+[data-score-tier=medium]{--score-tone:#c47a18}
+[data-score-tier=low]{--score-tone:#24846b}
+[data-score-tier=unknown]{--score-tone:#7a8792}
+html[data-theme=dark] [data-score-tier=high]{--score-tone:#ff8092}
+html[data-theme=dark] [data-score-tier=medium]{--score-tone:#f3b45e}
+html[data-theme=dark] [data-score-tier=low]{--score-tone:#65c9a5}
+.score-value-button[data-score-tier]{color:var(--score-tone)!important}
+.score-value-button .rank-score-parts{color:var(--sub)}
+#cards .chaincard[data-score-tier]{background:color-mix(in srgb,var(--score-tone) 11%,var(--card))!important;border-color:var(--score-tone)!important}
+#cards .chaincard[data-score-tier] .node-score strong{color:var(--score-tone)}
+.score-tier-label{font-size:11px;font-weight:600;color:var(--score-tone);padding:1px 4px;border:1px solid currentColor;border-radius:4px;white-space:nowrap}
+.score-tier-legend{font-size:12px!important;color:var(--sub);margin:5px 0}

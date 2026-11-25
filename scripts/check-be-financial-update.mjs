@@ -1,0 +1,6 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const data=JSON.parse(fs.readFileSync('dist/client/financial-cache/BE.json'));const src=fs.readFileSync('dist/client/research.js','utf8');const ctx=vm.createContext({fundamentals:{BE:data},finite:Number.isFinite,Date});vm.runInContext(src.slice(src.indexOf('function valuationEps'),src.indexOf('function technical(co)')),ctx);
+const result=ctx.valuationEps({yahoo:'BE'});assert.equal(result.date,'2026-09-30');assert.ok(Math.abs(result.value-1.63)<1e-9);assert.equal(data.quarterly.TotalRevenue.at(-1).value,1235837000);assert.equal(data.quarterly.CapitalExpenditure.at(-1).value,-153487000);
+data.quarterly.DilutedEPS.splice(-2,1);assert.equal(ctx.valuationEps({yahoo:'BE'}).value,null,'missing quarter must not fall back to old TTM');
+vm.runInContext(src.slice(src.indexOf('function mergeFinancialPayload'),src.indexOf('function refreshFinancialSummaryCards')),ctx);const prior={quarterly:{NetIncome:[{date:'2026-09-30',value:248976000,currency:'USD',sourceUrl:'official'}]}};assert.equal(ctx.mergeFinancialPayload(prior,{quarterly:{NetIncome:[{date:'2026-09-30',value:1,currency:'USD'}]}}).quarterly.NetIncome[0].value,248976000);
+console.log('PASS: BE Q3 source values, four-quarter EPS, missing-quarter guard and official-source preservation');

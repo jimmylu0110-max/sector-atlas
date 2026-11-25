@@ -1,0 +1,16 @@
+/* Status banners replaced by server-side daily updates. */
+#dataStatus,.momentum-updated{display:none!important}
+.tier-badge{display:inline-block;white-space:nowrap;font-size:12px;line-height:1.5;padding:0 6px;border-radius:999px;border:1px solid var(--line,#3d5264)}
+.tier-badge.tier-0{border-color:#d4a017;font-weight:600}.tier-badge.tier-1{border-color:#e2553d}.tier-badge.tier-2{border-color:#d88a2b}.tier-badge.tier-3{border-color:#5b8fd6}.tier-badge.tier-4{border-color:#4f9d69}
+.tier-badge.tier-none{border-color:transparent;opacity:.6}
+.tier-move{font-style:normal;font-size:11px;margin-left:4px;white-space:nowrap}.tier-up,.tier-new{color:var(--rise,#e2553d)}.tier-jump{color:var(--rise,#e2553d);font-weight:700}.tier-down{opacity:.55}
+.entry-days-cell .tier-line{margin:1px 0}
+.focus-kind{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12px;font-weight:600;white-space:nowrap}
+.focus-double{background:color-mix(in srgb,#e2553d 18%,transparent)}.focus-tech{background:color-mix(in srgb,#d88a2b 18%,transparent)}.focus-chip{background:color-mix(in srgb,#5b8fd6 18%,transparent)}
+.focus-empty,.focus-note{padding:12px;font-size:13px;opacity:.8}.focus-more summary{cursor:pointer;padding:8px 12px;font-size:13px}
+.focus-wrap{overflow-x:auto}.focus-table{width:100%;border-collapse:collapse;font-size:14px;table-layout:auto}
+.focus-table th{position:sticky;top:0;text-align:left;font-size:12px;font-weight:600;padding:8px 10px;opacity:.75;border-bottom:1px solid var(--line,#3d5264);background:var(--panel,inherit)}
+.focus-table td{padding:10px;border-bottom:1px solid color-mix(in srgb,var(--line,#3d5264) 60%,transparent);vertical-align:middle}
+.focus-table tr[data-momentum-stock]{cursor:pointer}.focus-table tr[data-momentum-stock]:hover{background:color-mix(in srgb,var(--line,#3d5264) 25%,transparent)}
+.focus-table .momentum-stock-link{all:unset;cursor:pointer;font-weight:600}.focus-table .momentum-stock-link small{opacity:.65;margin-left:4px;font-weight:400}
+@media(max-width:600px){.focus-table th:nth-child(6),.focus-table td:nth-child(6){display:none}.focus-table td{padding:8px 6px}}

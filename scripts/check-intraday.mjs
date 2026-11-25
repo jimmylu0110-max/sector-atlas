@@ -1,0 +1,10 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const source=fs.readFileSync('dist/server/index.js','utf8').split('export default')[0],ctx=vm.createContext({Intl,Date,Map,Number,Object,Array,Math,valid:v=>typeof v==='number'&&Number.isFinite(v),pct:(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b!==0?(a/b-1)*100:null});
+vm.runInContext(source,ctx);
+const day=(date,volume,price)=>{const [year,month,dateNum]=date.split('-').map(Number),start=Date.UTC(year,month-1,dateNum,13,30)/1000;for(let i=0;i<=80;i++){timestamps.push(start+i*60);volumes.push(volume);closes.push(price)}};
+const timestamps=[],volumes=[],closes=[];day('2026-09-21',100,95);day('2026-09-22',100,97);day('2026-09-23',100,100);day('2026-09-25',150,105);
+const now=Date.UTC(2026,8,25,14,50),result=ctx.normalizeIntraday('TEST',{meta:{exchangeTimezoneName:'America/New_York',currentTradingPeriod:{regular:{start:Date.UTC(2026,8,25,13,30)/1000,end:Date.UTC(2026,8,25,20)/1000}}},timestamp:timestamps,indicators:{quote:[{volume:volumes,close:closes}]}},now);
+assert.equal(result.status,'open');assert.equal(result.sampleDays,3);assert.equal(result.relativeVolume,1.5);assert.equal(result.currentVolume,12150);assert.equal(result.currentTurnover,1275750);assert.ok(Math.abs(result.changePct-5)<1e-9);
+const closed=ctx.normalizeIntraday('TEST',{meta:{exchangeTimezoneName:'America/New_York',currentTradingPeriod:{regular:{start:0,end:1}}},timestamp:timestamps,indicators:{quote:[{volume:volumes,close:closes}]}},now);assert.equal(closed.status,'closed');assert.equal(closed.relativeVolume,null);assert.equal(closed.currentVolume,12150);assert.equal(closed.currentTurnover,1275750);
+assert.equal(result.series.length,81);assert.equal(result.series[0].price,105);assert.equal(result.series[0].minute,0);assert.equal(result.previousClose,100);assert.ok(result.series.every(p=>p.time>=Date.UTC(2026,8,25,13,30)/1000));assert.equal(closed.series.length,81);
+console.log('Verified minute-aligned volume and turnover, single-session price series, previous close, and closed-market fallback.');

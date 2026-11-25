@@ -1,0 +1,24 @@
+/* 焦點 tab: today's focus list from the server's closing tiers. Other tabs are untouched. */
+if(!personalTabs.includes('focus')){personalTabs.push('focus');personalTabNames.focus='焦點'}
+if(!personalTabOrder.includes('focus')){const i=personalTabOrder.indexOf('watch');personalTabOrder.splice(i<0?personalTabOrder.length:i+1,0,'focus')}
+const focusKindText={double:'雙強',tech:'動能起漲',chip:'籌碼轉強'},focusVisible=15;
+const focusLayoutBase=applyRankingLayout;
+// Every ranking render (from any wrapper) ends in applyRankingLayout, so the focus view is painted here.
+applyRankingLayout=function(...args){const bar=momentumBoard.querySelector('.momentum-controls');if(bar&&!bar.querySelector('[data-momentum-mode="focus"]')){const b=document.createElement('button');b.dataset.momentumMode='focus';b.textContent='焦點';const watch=bar.querySelector('[data-momentum-mode="watch"]');watch?watch.after(b):bar.append(b)}const out=focusLayoutBase(...args);if(momentumMode==='focus')paintFocusBoard();return out};
+function focusRow(item){
+ const r=dailyTiers.rows?.[item.symbol]||{},co=typeof companyForSymbol==='function'?companyForSymbol(item.symbol):null,code=item.symbol.split('.')[0],c=r.cont;
+ return `<tr data-momentum-stock="${esc(item.symbol)}"><td><span class="focus-kind focus-${item.kind}">${focusKindText[item.kind]}</span></td><td><button class="momentum-stock-link rank-company" data-company="${esc(item.symbol)}">${esc(co?.name||code)} <small>${esc(code)}</small></button></td><td>${tierBadge(r.t,'t')}</td><td>${tierBadge(r.c,'c')}</td><td><b>${Number.isFinite(c?.score)?c.score:'—'}</b>${c?.broken?'<small>跌破60日線</small>':''}</td><td>${esc(r.stage||'—')}</td></tr>`;
+}
+function paintFocusBoard(){
+ const title=momentumBoard.querySelector('.momentum-title-line h2');if(title)title.textContent='今日焦點';
+ const sub=momentumBoard.querySelector('.momentum-title-line small');if(sub)sub.textContent=dailyTiers.asOf?`${dailyTiers.asOf} 收盤 · 雙強／動能起漲／籌碼轉強`:'每日收盤後產生';
+ const wrap=momentumBoard.querySelector('.momentum-table-wrap');if(!wrap)return;
+ momentumBoard.querySelectorAll('.rank-pager,.ranking-pager,[data-rank-page]').forEach(n=>n.hidden=true);
+ const list=dailyTiers.focus||[];let body;
+ if(dailyTiers.status==='loading')body='<p class="focus-empty">讀取中…</p>';
+ else if(dailyTiers.status!=='ok')body='<p class="focus-empty">正在建立每日收盤排名紀錄，完成後自動顯示。</p>';
+ else if(!list.length)body='<p class="focus-empty">今天沒有符合「雙強、動能起漲、籌碼轉強」的股票。</p>';
+ else{const head='<thead><tr><th>類別</th><th>個股</th><th>技術層級</th><th>籌碼層級</th><th>延續分</th><th>階段</th></tr></thead>';
+  body=`<table class="focus-table">${head}<tbody>${list.slice(0,focusVisible).map(focusRow).join('')}</tbody></table>${list.length>focusVisible?`<details class="focus-more"><summary>其餘 ${list.length-focusVisible} 檔</summary><table class="focus-table">${head}<tbody>${list.slice(focusVisible).map(focusRow).join('')}</tbody></table></details>`:''}<p class="focus-note">縮小研究範圍用，不是買進訊號。技術與籌碼名次每天收盤後由伺服器計算一次，每台裝置相同。</p>`}
+ const key=(dailyTiers.asOf||'')+'|'+dailyTiers.status+'|'+list.length;if(wrap.dataset.focusKey===key&&wrap.querySelector('.focus-table,.focus-empty'))return;wrap.dataset.focusKey=key;wrap.innerHTML=body;wrap.classList.add('focus-wrap');
+}

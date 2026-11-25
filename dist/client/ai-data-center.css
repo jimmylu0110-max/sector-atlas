@@ -1,0 +1,24 @@
+/* Fixed card footprint: geography and representatives never push lanes around. */
+.chaincard{height:168px;display:grid;grid-template-rows:34px 48px 34px 16px;gap:3px;padding:8px 10px;box-sizing:border-box;align-content:start}
+.chaincard .cardtop{height:34px;min-height:34px;align-items:start}
+.chaincard .cardtop b{font-size:14px!important;line-height:17px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chaincard .node-body{height:48px;min-height:48px}.chaincard .mini-model{width:80px;height:48px}
+.chaincard .node-meta{font-size:11px!important;line-height:16px}.chaincard .node-score small{font-size:11px!important}
+.chaincard .podium-badge{font-size:11px!important;padding:3px 5px}
+.chaincard .node-reps{height:34px;max-height:34px;overflow:hidden;display:block;font-size:11px;line-height:17px;text-align:left;white-space:normal}
+.chaincard .node-reps>span{display:inline;white-space:nowrap}
+.chaincard .dc-country{font-size:9px;margin-left:3px;color:var(--sub)}
+.chaincard.dc-foreign-card .node-score{flex-direction:column;align-items:flex-start;gap:1px}
+.chaincard.dc-foreign-card .node-score strong{font-size:14px!important;line-height:18px;max-width:110px;white-space:normal;overflow-wrap:anywhere;color:var(--text)}
+.chaincard.dc-foreign-card .node-meta{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dc-company-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:12px 0}
+.dc-company-grid article{border:1px solid var(--border);border-radius:8px;padding:10px;background:var(--card);min-width:0}
+.dc-company-grid article>small{display:block;color:var(--sub);font-size:11px;margin-top:5px}
+.dc-company-grid article p{font-size:13px;line-height:1.55;margin:8px 0;overflow-wrap:anywhere}
+.dc-company-grid a{color:var(--accent);text-decoration:none;overflow-wrap:anywhere}
+.dc-company-grid .dc-source{font-size:11px}
+.dc-company-grid button{padding:3px 0;background:none;border:0;color:var(--accent)}
+.dc-industry-panel{padding-bottom:12px}.dc-industry-panel .dc-role{font-size:14px;line-height:1.7;margin:12px 0}
+.dc-industry-panel>.sector-relation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sector-company-links>a{display:inline-block;padding:6px 8px;border:1px solid var(--border);border-radius:6px;color:var(--accent);background:var(--card);font-size:12px;text-decoration:none}
+@media(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse){.dc-company-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.dc-company-grid article{padding:8px}.dc-company-grid article b{font-size:13px}.dc-industry-panel>.sector-relation-grid{grid-template-columns:1fr}}

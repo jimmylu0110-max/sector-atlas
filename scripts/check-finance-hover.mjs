@@ -1,0 +1,9 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const source=fs.readFileSync('dist/client/compact-charts.js','utf8');const snippet=source.slice(source.indexOf('/* Hover reads'),source.indexOf("document.addEventListener('keydown'",source.indexOf('/* Hover reads')));
+const listeners={},frames=[];let date=null;const points=[10,30,50].map((x,i)=>({isConnected:true,getAttribute:key=>key==='x'?x:key==='width'?10:null,date:['2025-03-31','2025-06-30','2025-09-30'][i]}));
+const svg={querySelectorAll:()=>points,getBoundingClientRect:()=>({left:0,width:460})};const ctx=vm.createContext({document:{addEventListener:(type,fn)=>listeners[type]=fn},requestAnimationFrame:fn=>(frames.push(fn),frames.length),showCompactPoint:p=>date=p.date});vm.runInContext(snippet,ctx);
+for(let i=0;i<5;i++)listeners.pointermove({pointerType:'mouse',buttons:0,clientX:33,clientY:20,target:{closest:()=>svg}});assert.equal(frames.length,1);frames.shift()();assert.equal(date,'2025-06-30','Hover selects nearest fiscal observation');
+listeners.pointermove({pointerType:'mouse',buttons:1,target:{closest:()=>{throw Error('Drag must not hover')}}});
+const rctx=vm.createContext({financialPointReadout:(_co,_key,row,basis)=>`<b>${row.date} · ${basis}</b>`});vm.runInContext(source.slice(source.indexOf('function compactPointReadout('),source.indexOf('function compactFinancePlot(')),rctx);assert.ok(rctx.compactPointReadout({},'eps',{date:'2026-06-30'},'季度').includes('2026 Q2'));assert.ok(rctx.compactPointReadout({},'eps',{date:'2026-06-30'},'TTM').includes('近十二個月'));
+assert.ok(!source.includes('class="compact-plot-help"'));assert.ok(!fs.readFileSync('dist/client/atlas.js','utf8').includes('class="data-note compact-finance-note"'));
+console.log('Financial hover selects the nearest quarter, coalesces events, keeps TTM distinct and removes helper copy.');

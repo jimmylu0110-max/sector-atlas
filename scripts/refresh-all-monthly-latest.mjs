@@ -1,0 +1,6 @@
+import fs from 'node:fs';import vm from 'node:vm';
+const ctx=vm.createContext({Date,URL,AbortSignal,Response,Request});vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').split('export default')[0],ctx);
+const file='dist/client/monthly-revenue.json',out=JSON.parse(fs.readFileSync(file)),sources=['https://openapi.twse.com.tw/v1/opendata/t187ap05_L','https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O'];
+const results=await Promise.allSettled(sources.map(async url=>{const r=await fetch(url,{signal:AbortSignal.timeout(40000)});if(!r.ok)throw Error(r.status);const rows=ctx.normalizeOfficialMonthly(await r.json());if(Object.keys(rows).length<100)throw Error('invalid or incomplete schema');return rows}));
+let count=0;for(const result of results){if(result.status!=='fulfilled'){console.log('Unavailable',String(result.reason));continue}for(const [symbol,rows] of Object.entries(result.value)){const prior=new Map((out.rows[symbol]||[]).map(r=>[r.date,r]));for(const r of rows){prior.set(r.date,{...prior.get(r.date),...r});count++}out.rows[symbol]=[...prior.values()].sort((a,b)=>a.date.localeCompare(b.date))}}
+out.fetchedAt=new Date().toISOString();out.latestOfficialRefresh={at:out.fetchedAt,sourcesSucceeded:results.filter(r=>r.status==='fulfilled').length,updated:count};fs.writeFileSync(file,JSON.stringify(out));console.log(out.latestOfficialRefresh);

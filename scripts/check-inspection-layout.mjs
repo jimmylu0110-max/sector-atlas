@@ -1,0 +1,11 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const header={style:{height:'',minHeight:'',maxHeight:'',overflow:'',boxSizing:''},getBoundingClientRect:()=>({height:83})};
+const pane={isConnected:true,scrollTop:208,scrollLeft:0};
+const root={isConnected:true,scrollTop:10,scrollLeft:0,querySelectorAll:s=>s.includes('.trade-chart-head')?[header]:[pane]};
+const page={isConnected:true,scrollTop:512,scrollLeft:0};
+let cancel=0;const c=vm.createContext({document:{scrollingElement:page,querySelector:()=>null},WeakMap,matchMedia:()=>({matches:true}),tradeChartElement:()=>({closest:()=>root}),updateInspection:()=>{pane.scrollTop=0;root.scrollTop=0;page.scrollTop=0},cancelTouchInspection:()=>cancel++});
+vm.runInContext(fs.readFileSync('dist/client/inspection-layout.js','utf8'),c);
+c.updateInspection({id:'price'});assert.equal(header.style.height,'83px');assert.equal(pane.scrollTop,208);assert.equal(root.scrollTop,10);assert.equal(page.scrollTop,512);
+header.getBoundingClientRect=()=>({height:120});c.updateInspection({id:'price'});assert.equal(header.style.height,'83px','Repeated inspection retains original geometry');
+c.cancelTouchInspection('price');assert.equal(header.style.height,'');assert.equal(cancel,1);
+console.log('Long-press locks geometry, preserves scrollers, and restores styles on dismissal.');

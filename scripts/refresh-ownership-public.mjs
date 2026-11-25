@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+export function parsePublicOwnership(html,symbol){
+ if(!new RegExp('StockHolders.aspx\\?stock='+symbol+'(?:["&\\s]|$)','i').test(html)&&!html.includes('股票代號：'+symbol))throw Error('identity_not_verified');
+ const part=html.split('majorchartweek = new Highcharts.Chart(')[1]?.split('<!--Chart2')[0];if(!part)throw Error('no_weekly_chart');
+ const dates=[...(part.match(/categories:\s*\[([^\]]+)\]/)?.[1]||'').matchAll(/'(\d{8})'/g)].map(m=>m[1]);
+ const read=level=>{const m=part.match(new RegExp("data:\\s*\\[([^\\]]+)\\],\\s*name:\\s*'大股東持有率\\(>"+level+"張\\)'"));return m?m[1].split(',').map(x=>x.trim()==='null'?null:Number(x)):[]};
+ const a=read(400),b=read(1000);if(!dates.length||dates.length!==a.length||dates.length!==b.length)throw Error('misaligned_series');
+ return dates.flatMap((d,i)=>{if(d<'20250101'||!Number.isFinite(a[i])||!Number.isFinite(b[i]))return[];if(b[i]<0||a[i]<b[i]||a[i]>100.02)throw Error('invalid_ratio');return[{date:d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6),over400:a[i],over1000:b[i]}]});
+}
+const path='dist/client/ownership-history.json',out=JSON.parse(fs.readFileSync(path)),directory=JSON.parse(fs.readFileSync('dist/client/stock-directory.json')).rows;
+out.coverage??={};out.sources??={};let next=0,done=0,stopped=false;const checkedAt=new Date().toISOString();const targets=process.argv.includes('--retry')?directory.filter(c=>!out.coverage[c.symbol]?.twoCalendarYears):directory;
+function save(){out.fetchedAt=checkedAt;out.source='TDCC 集保戶股權分散表；歷史由神秘金字塔公開整理資料補充';fs.writeFileSync(path,JSON.stringify(out));}
+await Promise.all(Array.from({length:4},async()=>{while(next<targets.length&&!stopped){const co=targets[next++],url='https://norway.twsthr.info/StockHolders.aspx?stock='+co.symbol;try{const r=await fetch(url,{signal:AbortSignal.timeout(18000)});if([403,429].includes(r.status)){stopped=true;throw Error('access_limited_'+r.status)}if(!r.ok)throw Error('HTTP '+r.status);const rows=parsePublicOwnership(await r.text(),co.symbol);if(!rows.length)throw Error('no_history');const by=new Map((out.series[co.symbol]||[]).map(r=>[r.date,r]));for(const row of rows)by.set(row.date,row);out.series[co.symbol]=[...by.values()].sort((a,b)=>a.date.localeCompare(b.date));out.sources[co.symbol]=url;out.coverage[co.symbol]={status:'ok',first:rows[0].date,last:rows.at(-1).date,weeks:rows.length,twoCalendarYears:rows.some(r=>r.date.startsWith('2025'))&&rows.some(r=>r.date.startsWith('2026')),checkedAt};}catch(e){out.coverage[co.symbol]={...out.coverage[co.symbol],status:'partial',error:e.message,checkedAt}}
+done++;if(done%100===0){save();console.log('ownership',done,'ok',Object.values(out.coverage).filter(c=>c.status==='ok').length)}await new Promise(r=>setTimeout(r,200));}}));save();console.log('complete',done,'two years',Object.values(out.coverage).filter(c=>c.twoCalendarYears).length,'stopped',stopped);

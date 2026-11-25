@@ -1,0 +1,13 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const src=fs.readFileSync('dist/client/compact-charts.js','utf8');const rows=[{date:'2026-01-31'},{date:'2026-03-31'}],bars=[{date:'2026-01-30',c:100},{date:'2026-01-05',c:90},{date:'2026-03-31',c:120}];
+const c=vm.createContext({finite:Number.isFinite,quoteFor:()=>({bars}),decimal:String});vm.runInContext(src.slice(src.indexOf('function financeMonthId'),src.indexOf('function compactFinancePlot')),c);
+const d={W:460,H:142,L:60,R:56,T:14,B:26};assert.equal(c.financeMonthX('2026-01-30',rows,d),64);assert.equal(c.financeMonthX('2026-01-31',rows,d),64);assert.equal(c.financeMonthX('2026-03-31',[rows[1]],d),64);assert.equal(c.financeMonthlyPrices({},rows)[0].value,100);assert.equal(c.financeMonthlyPrices({},rows).length,2);assert.ok(c.financePriceOverlay({},rows,d).includes('M64.0'));
+console.log('PASS: monthly close includes first month, uses last trading date, shares month X, and single points align left.');
+const axis=c.financePlotScale([2.9,1.7],14,116,{zero:true});assert.equal(axis.y(0),116,'Financial columns have an explicit zero baseline');
+assert.equal(c.financeInspectMonths({},rows).join(','),'2026-01,2026-03');bars.push({date:'2026-02-27',c:110});assert.equal(c.financeInspectMonths({},rows).join(','),'2026-01,2026-02,2026-03','Intermediate monthly price is inspectable without a quarterly financial point');
+const all=[{date:'2025-06-30',value:32,currency:'TWD'},{date:'2026-03-31',value:36,currency:'TWD'},{date:'2026-06-30',value:40,currency:'TWD'}];
+const [margin]=c.financeGrowthPoints(all,all.slice(-1),'季度','margin');assert.equal(margin.qoq,4);assert.equal(margin.yoy,8);
+const [sales]=c.financeGrowthPoints(all,all.slice(-1),'季度','growth');assert.ok(Math.abs(sales.qoq-100/9)<1e-8);assert.equal(sales.yoy,25);
+assert.equal(c.financeGrowthPoints(all,[{...all[2],currency:'USD'}],'季度','growth')[0].yoy,null,'Do not compare mismatched currencies');
+assert.equal(c.financeGrowthPoints(all,[{date:'2026-12-31',value:50,currency:'TWD'}],'季度','growth')[0].qoq,null,'Do not bridge an unavailable quarter');
+console.log('PASS: zero baseline, precise QoQ and YoY, missing quarters and intermediate monthly inspection.');

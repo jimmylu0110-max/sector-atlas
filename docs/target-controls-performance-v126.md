@@ -1,0 +1,7 @@
+# Target controls and interaction performance
+
+Chart pointerdown previously excluded only buttons: checkbox and label presses entered the chart drag handler, prevented native activation and scheduled a redraw that removed the pressed input. Interactive controls now bypass the drag handler. Target controls are created once per chart and updated in place. Hiding removes both labels and SVG connectors even when plot geometry is unavailable; visibility persists through redraws, stock changes and local storage events. Unchanged geometry and source rows reuse the label layer.
+
+Performance changes: reuse the deduplicated company directory until industry membership or primary mappings change; skip drag redraw when the bar window and cursor are unchanged; score in slices of at most 16 companies and approximately 6ms between yields, pausing subsequent slices during interaction. Existing complete-batch publication remains intact. A single company's computation can exceed the slice budget; no hard frame-rate or zero-latency claim is made.
+
+Regression coverage at 390/820/1440: mouse and touch checkbox pointerdown are not cancelled or captured by chart dragging, actual checkbox clicks hide/show all targets and connectors, hidden state survives chart redraw, bank filter remains active, unchanged repaint preserves control and label DOM, source values and dates remain intact. Full existing Worker/browser validation also runs.

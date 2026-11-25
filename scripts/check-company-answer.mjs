@@ -1,0 +1,18 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';import {webcrypto} from 'node:crypto';import {DatabaseSync} from 'node:sqlite';
+const sqlite=new DatabaseSync(':memory:');const DB={prepare(sql){const s=sqlite.prepare(sql);const statement=args=>({run:async()=>s.run(...args),first:async()=>s.get(...args),bind:(...a)=>statement(a)});return statement([])}};
+let calls=0;const ctx=vm.createContext({URL,Request,Response,AbortSignal,Date,TextEncoder,crypto:webcrypto,fetch:async()=>{calls++;return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'產品白話解釋',annotations:[{type:'url_citation',url:'https://example.com/company',title:'公司來源'}]}]}]}))}});
+vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').split('export default')[0],ctx);
+const env={DB,OPENAI_API_KEY:'test-only',OPENAI_COMPANY_MODEL:'test-only'};
+const request=(body={},headers={})=>new Request('https://atlas.test/api/company-answer',{method:'POST',headers:{origin:'https://atlas.test','oai-authenticated-user-id':'test',...headers},body:JSON.stringify({symbol:'3592',name:'瑞鼎',market:'TW',...body})});
+assert.equal((await ctx.companyAnswerResponse(request(),{})).status,503);
+assert.equal((await ctx.companyAnswerResponse(request({}, {'oai-authenticated-user-id':''}),env)).status,401);
+assert.equal((await ctx.companyAnswerResponse(request({}, {origin:'https://other.test'}),env)).status,403);
+assert.equal((await ctx.companyAnswerResponse(request({symbol:'bad symbol'}),env)).status,400);
+assert.equal(calls,0);
+let answer=await (await ctx.companyAnswerResponse(request(),env)).json();assert.equal(answer.status,'ok');assert.equal(answer.sources.length,1);
+answer=await (await ctx.companyAnswerResponse(request(),env)).json();assert.equal(answer.cached,true);assert.equal(calls,1,'cache avoids a repeated paid request');
+assert.throws(()=>ctx.extractCompanyAnswer({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'uncited',annotations:[]}]}]}));
+for(let i=1;i<30;i++)assert.equal((await ctx.companyAnswerResponse(request({question:'問題'+i}),env)).status,200);
+assert.equal((await ctx.companyAnswerResponse(request({question:'超過上限'}),env)).status,429);
+ctx.fetch=async()=>{throw Error('offline')};assert.equal((await ctx.companyAnswerResponse(request({question:'next'}, {'oai-authenticated-user-id':'other'}),env)).status,502);
+console.log('AI configuration, identity, origin, validation, citations, cache, daily limit and failure recovery passed.');

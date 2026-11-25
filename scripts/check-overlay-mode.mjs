@@ -1,0 +1,12 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const source=fs.readFileSync('dist/client/multi-overlays.js','utf8');let removed=0,rendered=0,captured='';
+const node={remove(){removed++}},svg={querySelectorAll:()=>[node]},summary={querySelector:()=>node},stage={querySelector:()=>svg,querySelectorAll:()=>[node],insertAdjacentHTML(position,html){assert.equal(position,'afterend');rendered++;captured=html}},chart={dataset:{tradeChart:'test'},querySelector:s=>s==='.trade-chart-stage'?stage:s==='.overlay-cursor-readouts'?node:summary},terminal={dataset:{terminalView:'finance'}},state={overlayValues:[],all:[{date:'2026-10-02'}],start:0,count:1,cursor:0};
+const ctx=vm.createContext({esc:String,decimal:(n,d)=>n.toFixed(d),financeCardData:()=>({basis:'季度'}),financialOverlayChanges:()=>'<em>季 +10% · 年 +20%</em>',terminalExpanded:false,$:s=>s==='.stock-terminal'?terminal:chart,tradeChartStore:new Map([['test',state]]),analysisOverlays:new Set(['finance:revenue']),multiOverlaySeries:()=>[],renderTradeChartWithBroker(){throw Error('Price range must not change')}});
+vm.runInContext(source.slice(source.indexOf('function terminalAllowsFinancialOverlay'),source.indexOf("document.addEventListener('click'",source.indexOf('function terminalAllowsFinancialOverlay'))),ctx);
+ctx.applyFinancialOverlay({});assert.equal(rendered,0);assert.equal(removed,4,'Compact view removes existing overlays and readouts');
+ctx.terminalExpanded=true;terminal.dataset.terminalView='technical';ctx.applyFinancialOverlay({});assert.equal(rendered,0);
+terminal.dataset.terminalView='finance';ctx.applyFinancialOverlay({});assert.equal(rendered,1,'Expanded financial mode restores rendering');assert.equal(ctx.analysisOverlays.size,1,'Saved selections survive mode changes');
+console.log('Compact and technical charts exclude overlays; expanded finance mode retains saved selections.');
+
+ctx.multiOverlaySeries=()=>[{id:'finance:revenue',def:{label:'季度營收',unit:'億',color:'#abc'},cursor:{value:12.5,sourceDate:'2026-06-30'},scale:{lo:10,hi:20}}];const html=ctx.financialOverlayReadouts({},ctx.multiOverlaySeries(),'2026-10-02');assert.ok(html.includes('營收 12.50億'));assert.ok(html.includes('2026-06-30'));assert.ok(html.includes('data-cursor-date=\"2026-10-02\"'));assert.ok(html.includes('季 +10%'));assert.ok(captured.includes('overlay-cursor-readouts'));
+console.log('Cursor values, financial period and growth readouts mount immediately below price/volume.');

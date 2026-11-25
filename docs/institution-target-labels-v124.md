@@ -1,0 +1,7 @@
+# Institution target labels — v124
+
+The K-line price rail shows yellow HTML buttons with institution and sourced TWD target. Clicking a label opens the existing institution selection and source/date dialogue. Choices remain persisted across stocks. SVG connector endpoints use the candle price transform; screen-space labels avoid overlapping other target labels and the default close-price badge. Above/below visible price range is explicitly marked with an arrow and anchored at the chart edge, without compressing the candles. ResizeObserver updates marker positions when split panes change size. Inspection cursor retains higher stacking precedence.
+
+Existing sources checked: UDN 9797298 (Goldman TSMC 3300), Economic Daily 9797957 (Morgan Stanley TSMC 3088, UMC 188), Economic Daily 9799162 (JPMorgan 3300, UBS 3650), Yuanta syndicated news 202609240102101 (Goldman Nanya PCB 2500, Kinsus 1125, Unimicron 1220), MoneyDJ b7f899f8-a1b9-43f2-b0ca-d2c2dc524126 (BofA Nanya PCB 2000), Business Today 202609290029 (Goldman Auras 4513, Citi Auras 4350, Shuang Hong 1800). These are media reports, labelled with publication dates rather than represented as original bank reports. No inferred targets were added.
+
+Validation: page boot/selection tests at 390, 820 and 1440 pixels; target count, bank filtering, persistence, exact sourced values, source/date metadata, repeated-render deduplication, out-of-range direction/anchor and collision checks. Worker/browser asset validation.

@@ -1,0 +1,11 @@
+/* FLIP only reordered, visible rows. Layout and stored scroll positions stay untouched. */
+(()=>{
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)'),running=new Set();let before=null,frame=0,depth=0;
+ function rows(){const result=new Map();for(const wrap of document.querySelectorAll('[data-table-drag]')){const scope=wrap.dataset.tableDrag;for(const [index,row]of Array.from(wrap.querySelectorAll('tbody tr')).entries()){const symbol=row.dataset.momentumStock||row.querySelector('[data-company]')?.dataset.company;if(!symbol)continue;const box=row.getBoundingClientRect();result.set(scope+'|'+symbol,{row,index,top:box.top,height:box.height,width:box.width,visible:box.bottom>0&&box.top<innerHeight&&box.right>0&&box.left<innerWidth})}}return result}
+ function allowed(){return !document.hidden&&!reduced.matches&&!(typeof mobileInteractionBusy==='function'&&mobileInteractionBusy())}
+ function settle(){frame=0;const previous=before;before=null;if(!previous||!allowed())return;const next=rows();for(const [key,now]of next){const old=previous.get(key);if(!old||old.index===now.index||!old.visible||!now.visible||Math.abs(old.height-now.height)>2||Math.abs(old.width-now.width)>2)continue;const dy=old.top-now.top;if(Math.abs(dy)<2||Math.abs(dy)>innerHeight)continue;const animation=now.row.animate?.([{transform:`translateY(${dy}px)`},{transform:'translateY(0)'}],{duration:320,easing:'cubic-bezier(.2,.7,.2,1)'});if(animation){running.add(animation);animation.onfinish=animation.oncancel=()=>running.delete(animation)}}}
+ function wrap(fn){return function(...args){const outer=depth++===0;if(outer&&allowed()&&!before)before=rows();try{return fn.apply(this,args)}finally{depth--;if(outer&&before&&!frame)frame=requestAnimationFrame(settle)}}}
+ renderMomentumBoard=wrap(renderMomentumBoard);renderIndustry=wrap(renderIndustry);renderPanel=wrap(renderPanel);
+ function cancel(){for(const animation of running)animation.cancel();running.clear();before=null;if(frame)cancelAnimationFrame(frame);frame=0}
+ document.addEventListener('pointerdown',cancel,{passive:true});document.addEventListener('wheel',cancel,{passive:true});document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});reduced.addEventListener?.('change',cancel);
+})();

@@ -1,0 +1,127 @@
+{
+  "checkedAt": "2026-10-07",
+  "targets": {
+    "2330.TW": [
+      {
+        "institution": "高盛",
+        "price": 3300,
+        "date": "2026-10-06",
+        "source": "https://udn.com/news/story/6811/9797298",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      },
+      {
+        "institution": "摩根士丹利",
+        "price": 3088,
+        "date": "2026-10-06",
+        "source": "https://money.udn.com/money/story/5607/9797957",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      },
+      {
+        "institution": "摩根大通",
+        "price": 3300,
+        "date": "2026-10-07",
+        "source": "https://money.udn.com/money/story/5607/9799162",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      },
+      {
+        "institution": "瑞銀",
+        "price": 3650,
+        "date": "2026-10-07",
+        "source": "https://money.udn.com/money/story/5607/9799162",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      }
+    ],
+    "2303.TW": [
+      {
+        "institution": "摩根士丹利",
+        "price": 188,
+        "date": "2026-10-06",
+        "source": "https://money.udn.com/money/story/5607/9797957",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      }
+    ],
+    "8046.TW": [
+      {
+        "institution": "高盛",
+        "price": 2500,
+        "date": "2026-09-24",
+        "source": "https://www.yuanta.com.tw/eYuanta/Securities/News/GetAPItem?Type=StockTodayNews&id=202609240102101",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      },
+      {
+        "institution": "美銀",
+        "price": 2000,
+        "date": "2026-10-02",
+        "source": "https://www.moneydj.com/KMDJ/News/NewsViewer.aspx?a=b7f899f8-a1b9-43f2-b0ca-d2c2dc524126",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      }
+    ],
+    "3189.TW": [
+      {
+        "institution": "高盛",
+        "price": 1125,
+        "date": "2026-09-24",
+        "source": "https://www.yuanta.com.tw/eYuanta/Securities/News/GetAPItem?Type=StockTodayNews&id=202609240102101",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      }
+    ],
+    "3037.TW": [
+      {
+        "institution": "高盛",
+        "price": 1220,
+        "date": "2026-09-24",
+        "source": "https://www.yuanta.com.tw/eYuanta/Securities/News/GetAPItem?Type=StockTodayNews&id=202609240102101",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      }
+    ],
+    "3017.TW": [
+      {
+        "institution": "高盛",
+        "price": 4513,
+        "date": "2026-09-29",
+        "source": "https://www.businesstoday.com.tw/article/category/183008/post/202609290029/",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      },
+      {
+        "institution": "花旗",
+        "price": 4350,
+        "date": "2026-09-29",
+        "source": "https://www.businesstoday.com.tw/article/category/183008/post/202609290029/",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      }
+    ],
+    "3324.TWO": [
+      {
+        "institution": "花旗",
+        "price": 1800,
+        "date": "2026-09-29",
+        "source": "https://www.businesstoday.com.tw/article/category/183008/post/202609290029/",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD"
+      }
+    ]
+  }
+}

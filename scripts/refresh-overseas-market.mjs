@@ -1,0 +1,12 @@
+import fs from 'node:fs';import vm from 'node:vm';
+const root='dist/client/',chainText=fs.readFileSync(root+'chain-data.js','utf8'),groups=JSON.parse(chainText.match(/const chain=(\[[\s\S]*?\]);/)[1]);
+const symbols=new Set(groups.flatMap(g=>(g.companies||'').split('|').map(s=>s.split(' ')[0])).filter(s=>/^[A-Z][A-Z0-9-]*$/.test(s)));
+for(const file of ['ai-data-center.js','map-taxonomy-expansion.js'])for(const m of fs.readFileSync(root+file,'utf8').matchAll(/dcForeign\('[^']*','([^']+)'/g))if(/^[A-Z0-9][A-Z0-9.-]*$/.test(m[1]))symbols.add(m[1]);
+if(process.argv.includes('--new-only'))for(const s of [...symbols])if(!s.includes('.'))symbols.delete(s);
+const ctx=vm.createContext({fetch,Request,Response,URL,URLSearchParams,AbortSignal,console,TextDecoder,TextEncoder,setTimeout,clearTimeout,caches:{default:{match:async()=>null,put:async()=>{}}}});
+vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').split('export default')[0],ctx);
+const snapshot=JSON.parse(fs.readFileSync(root+'snapshot.json')),coverage={checkedAt:new Date().toISOString(),symbols:[...symbols],rows:{}};let index=0;const queue=[...symbols];
+await Promise.all(Array.from({length:3},async()=>{while(index<queue.length){const s=queue[index++];const [q,f]=await Promise.all([ctx.quoteResponse(new Request('https://atlas.local/api/quotes?symbols='+s)).then(r=>r.json()),ctx.fundamentalsResponse(new Request('https://atlas.local/api/fundamentals?symbol='+s)).then(r=>r.json())]);
+if(q.quotes?.[s]?.bars?.length)snapshot.quotes[s]=q.quotes[s];if(Object.keys(f.values||{}).length||Object.values(f.quarterly||{}).some(a=>a.length))snapshot.fundamentals[s]=f;
+coverage.rows[s]={quoteDate:q.quotes?.[s]?.date||null,bars:q.quotes?.[s]?.bars?.length||0,financialDate:f.latestReportDate||null,fields:Object.keys(f.quarterly||{}).filter(k=>f.quarterly[k]?.length),missingFields:f.missingFields||[],status:q.quotes?.[s]&&f.latestReportDate&&!f.missingFields?.length?'ok':'partial'};console.log(s,coverage.rows[s].quoteDate,coverage.rows[s].financialDate);}}));
+snapshot.overseasRefreshedAt=coverage.checkedAt;fs.writeFileSync(root+'snapshot.json',JSON.stringify(snapshot));fs.writeFileSync(root+'overseas-data-coverage.json',JSON.stringify(coverage));console.log('US coverage',Object.keys(coverage.rows).length,Object.values(coverage.rows).filter(x=>x.status==='ok').length);

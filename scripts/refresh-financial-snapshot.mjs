@@ -1,0 +1,10 @@
+import fs from 'node:fs';import vm from 'node:vm';
+const root='dist/client/',snapshot=JSON.parse(fs.readFileSync(root+'snapshot.json'));
+const context=vm.createContext({fetch,Request,Response,URL,URLSearchParams,AbortSignal,console,TextDecoder,TextEncoder,setTimeout,clearTimeout,caches:{default:{match:async()=>null,put:async()=>{}}}});
+vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').split('export default')[0],context);
+const mergeContext=vm.createContext({finite:Number.isFinite});const source=fs.readFileSync(root+'research.js','utf8');vm.runInContext(source.slice(source.indexOf('function mergeFinancialPayload('),source.indexOf('let financialRequestsRunning=')),mergeContext);
+const symbols=Object.keys(snapshot.fundamentals).sort((a,b)=>Number(b==='2408.TW')-Number(a==='2408.TW')),report={checkedAt:new Date().toISOString(),rows:{}};let index=0;
+const save=()=>{snapshot.financialRefreshedAt=report.checkedAt;fs.writeFileSync(root+'snapshot.json',JSON.stringify(snapshot));fs.writeFileSync(root+'financial-refresh-coverage.json',JSON.stringify(report));};
+await Promise.all(Array.from({length:3},async()=>{while(index<symbols.length){const symbol=symbols[index++],before=snapshot.fundamentals[symbol];try{const response=await context.fundamentalsResponse(new Request('https://atlas.local/api/fundamentals?symbol='+symbol));const data=await response.json();const count=Object.values(data.quarterly||{}).flat().length;
+if(!response.ok||!count)throw Error(data.error||'no observations');snapshot.fundamentals[symbol]=mergeContext.mergeFinancialPayload(before,data);report.rows[symbol]={status:'checked',previousPeriod:before.period,latestReportDate:data.latestReportDate,observations:count};
+}catch(e){report.rows[symbol]={status:'retained',reason:e.message,previousPeriod:before.period};}if(Object.keys(report.rows).length%10===0){save();console.log('Checked',Object.keys(report.rows).length,'/',symbols.length)}}}));save();console.log('Financial refresh complete',JSON.stringify(Object.values(report.rows).reduce((a,r)=>(a[r.status]=(a[r.status]||0)+1,a),{})));

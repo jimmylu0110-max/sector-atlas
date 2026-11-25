@@ -1,0 +1,72 @@
+function rankingQuoteSignature(co){const q=quoteFor(co),live=(typeof marketRankingQuotes==='object'?marketRankingQuotes[co.yahoo]:null)||intradayVolume[co.yahoo];return [q?.date,q?.asOf,q?.price,q?.bars?.length,q?.bars?.at(-1)?.c,live?.sessionDate,live?.asOf,live?.price,live?.relativeVolume].join('|')}
+/* Score into a separate buffer; commit a complete pass only after interaction ends. */
+let rankingBatchPublished=new Map(),rankingBatchPending=false,rankingBatchRunning=false,rankingBatchDone=0,rankingBatchTotal=0,rankingLastInteraction=0,rankingBatchPaint=false;
+const batchOriginalContinuity=continuitySortValue;
+continuitySortValue=function(co){return rankingBatchPaint&&rankingBatchPublished.has(co.yahoo)?rankingBatchPublished.get(co.yahoo).continuity:batchOriginalContinuity(co)};
+const batchOriginalDetail=technicalDetail,batchOriginalTechnical=technical,batchOriginalChips=chipScore,batchOriginalReport=companyReportScores,batchOriginalRender=renderMomentumBoard;
+technicalDetail=function(co){return rankingBatchPaint&&rankingBatchPublished.has(co.yahoo)?rankingBatchPublished.get(co.yahoo).detail:batchOriginalDetail(co)};
+technical=function(co){return rankingBatchPaint&&rankingBatchPublished.has(co.yahoo)?rankingBatchPublished.get(co.yahoo).technical:batchOriginalTechnical(co)};
+chipScore=function(co){return rankingBatchPaint&&rankingBatchPublished.has(co.yahoo)?rankingBatchPublished.get(co.yahoo).chips:batchOriginalChips(co)};
+companyReportScores=function(co){return typeof sharedWeightedRows!=='undefined'&&sharedWeightedRows.get(co.yahoo)?.checkedAt?sharedWeightedReport(co):rankingBatchPaint&&rankingBatchPublished.has(co.yahoo)?rankingBatchPublished.get(co.yahoo).report:batchOriginalReport(co)};
+function batchInteractionBusy(){return Date.now()-rankingLastInteraction<2500||typeof mobileInteractionBusy==='function'&&mobileInteractionBusy()}
+let batchStatusTimer=0;function paintBatchStatus(){if(batchStatusTimer)return;batchStatusTimer=setTimeout(()=>{batchStatusTimer=0;if(typeof paintQuoteFreshness==='function')paintQuoteFreshness()},500)}
+function paintPublishedBoard(...args){rankingBatchPaint=true;try{preserveRankingViewport(momentumBoard,()=>batchOriginalRender(...args))}finally{rankingBatchPaint=false}paintBatchStatus();if(typeof paintQuoteFreshness==='function')paintQuoteFreshness();if(typeof syncMomentumSelection==='function')syncMomentumSelection()}
+renderMomentumBoard=function(...args){const userAction=args[0]?.userAction;if(userAction||!rankingBatchPublished.size&&!batchInteractionBusy())paintPublishedBoard(...args);rankingBatchPending=true;paintBatchStatus()};
+for(const event of ['pointerdown','pointermove','wheel','keydown','touchstart'])document.addEventListener(event,e=>{if(event==='pointermove'&&e.buttons===0)return;rankingLastInteraction=Date.now()},{passive:true,capture:true});
+const rankingBatchErrors=new Map();
+function calculateCompanyBatchEntry(co){
+ const attempt=(key,fn,fallback=null)=>{try{return fn()}catch{rankingBatchErrors.set(co.yahoo+':'+key,Date.now());return fallback}};
+ const detail=attempt('technical',()=>batchOriginalDetail(co),{score:null,rows:[],parts:{},reason:'計算暫未完成，稍後重試'});
+ const entry={inputSignature:attempt('signature',()=>rankingQuoteSignature(co)),detail,technical:attempt('technical-score',()=>batchOriginalTechnical(co)),chips:attempt('chips',()=>batchOriginalChips(co)),continuity:attempt('continuity',()=>continuitySortValue(co)),report:attempt('report',()=>batchOriginalReport(co),{total:null,scores:{},weights:{},sourceDates:{}}),chipDate:attempt('chip-date',()=>chipDetail(co).date),quoteDate:attempt('quote-date',()=>quoteFor(co)?.date),quoteAsOf:attempt('quote-time',()=>quoteFor(co)?.asOf)};
+ if(typeof synchronizedWeightedReport==='function')entry.report=attempt('weighted',()=>synchronizedWeightedReport(co,entry),entry.report);
+ return entry;
+}
+async function calculateRankingBatch(){
+ if(rankingBatchRunning||!rankingBatchPending||document.hidden)return;
+ rankingBatchRunning=true;rankingBatchPending=false;rankingBatchErrors.clear();
+ try{
+  const companies=uniqCompanies().filter(co=>co.market==='TW'),next=new Map();rankingBatchTotal=companies.length;rankingBatchDone=0;
+  const weightedVersion=typeof sharedWeightedSnapshot!=='undefined'?sharedWeightedSnapshot?.version:null;
+  for(let i=0;i<companies.length;){
+   if(document.hidden){rankingBatchPending=true;return}
+   const deadline=performance.now()+6;let processed=0;
+   do{const co=companies[i++];next.set(co.yahoo,calculateCompanyBatchEntry(co));processed++}while(i<companies.length&&processed<16&&performance.now()<deadline);
+   rankingBatchDone=i;paintBatchStatus();await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  if(typeof sharedWeightedSnapshot!=='undefined'&&sharedWeightedSnapshot?.version!==weightedVersion&&typeof synchronizedWeightedReport==='function')for(const co of companies){const entry=next.get(co.yahoo);try{entry.report=synchronizedWeightedReport(co,entry)}catch{rankingBatchErrors.set(co.yahoo+':weighted',Date.now())}}
+  const readyAt=Date.now();
+  while(batchInteractionBusy()&&Date.now()-readyAt<2000&&!document.hidden)await new Promise(resolve=>setTimeout(resolve,100));
+  if(document.hidden){rankingBatchPending=true;return}
+  rankingBatchPublished=next;
+  // A failed table render cannot prevent the map from receiving the same frame.
+  try{if(typeof publishMapScores==='function')publishMapScores()}catch{rankingBatchErrors.set('map-render',Date.now())}
+  try{preserveIndustryViewport(()=>{paintPublishedBoard({userAction:true});if(active&&!selectedCompany)renderPanel({industryBatchCommit:true})})}catch{rankingBatchErrors.set('table-render',Date.now())}
+ }catch{rankingBatchErrors.set('batch',Date.now())}
+ finally{rankingBatchRunning=false;if(rankingBatchErrors.size)setTimeout(()=>{rankingBatchPending=true},5000)}
+}
+
+setInterval(calculateRankingBatch,1000);
+setInterval(()=>{rankingBatchPending=true},30000);
+rankingBatchPending=true;
+const detailedBreakout=technicalBreakout;
+technicalBreakout=function(q){const result=detailedBreakout(q),bars=q?.bars||[];if(bars.length<65)return result;const closes=bars.map(b=>b.c),price=closes.at(-1),labels=[5,10,20,60,120].filter(n=>closes.length>=n).map(n=>{const avg=avgLast(closes,n),distance=(price/avg-1)*100;return `${n}MA ${distance>=0?'+':''}${distance.toFixed(1)}%`});const m5=avgLast(closes,5),m20=avgLast(closes,20),m60=avgLast(closes,60),structure=m5>m20&&m20>m60?'多頭排列':m5<m20&&m20<m60?'空頭排列':'均線交錯';return {...result,line:result.line+' · '+structure,detail:(result.detail||'')+'；'+labels.join('／')};};
+
+// Industry ranks use the same complete scoring frame as the main leaderboard.
+// Individual network responses only request a batch; they cannot redraw a table.
+const batchIndustryPanel=renderPanel;
+renderPanel=function(options={}){
+ const panel=document.querySelector('#panel'),same=!selectedCompany&&active&&panel?.dataset.stableIndustry===active&&panel.querySelector('.industry-ranking');
+ if(same&&!options.userAction&&!options.industryBatchCommit){rankingBatchPending=true;paintBatchStatus();return}
+ const prior=rankingBatchPaint;if(!selectedCompany)rankingBatchPaint=true;
+ try{return batchIndustryPanel(options)}finally{rankingBatchPaint=prior}
+};
+
+function preserveIndustryViewport(work){
+ const panel=document.querySelector('#panel'),anchor=!selectedCompany&&panel?.querySelector('.industry-ranking')?industryViewportAnchor(panel):null;
+ const identity=industryAnchorIdentity(panel,anchor),top=identity?.top;
+ const scroller=panel&&panel.scrollHeight>panel.clientHeight&&/(auto|scroll)/.test(getComputedStyle(panel).overflowY)?panel:document.scrollingElement;
+ work();
+ if(!identity||!scroller)return;
+ const next=findIndustryAnchor(panel,identity);
+ if(next){const delta=next.getBoundingClientRect().top-top;if(Math.abs(delta)>1)scroller.scrollTop+=delta}
+}

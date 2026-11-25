@@ -1,0 +1,27 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const listeners={},timers=new Map();let seq=0,updates=0,stopped=0;
+const state={pointers:new Map([[1,{}]]),drag:{},plotGeometry:{}};
+const terminal={classList:{add(){}},querySelector:()=>chart},chart={dataset:{tradeChart:'test'},classList:{add(){}},closest:()=>terminal},svg={closest:()=>chart,matches:()=>false};
+const context=vm.createContext({document:{addEventListener:(type,fn)=>listeners[type]=fn},setTimeout:fn=>{timers.set(++seq,fn);return seq},clearTimeout:id=>timers.delete(id),cancelAnimationFrame(){},requestAnimationFrame:fn=>{timers.set(++seq,fn);return seq},tradeChartStore:new Map([['test',state]])});
+vm.runInContext(fs.readFileSync('dist/client/touch-terminal.js','utf8'),context);
+context.updateInspection=()=>updates++;
+const event=(x=20,y=30)=>({pointerType:'touch',pointerId:1,clientX:x,clientY:y,target:{closest:()=>svg},preventDefault(){},stopImmediatePropagation(){stopped++}});
+function flush(){const queue=[...timers.values()];timers.clear();queue.forEach(fn=>fn())}
+listeners.pointerdown(event());flush();assert.equal(updates,1);assert.equal(state.drag,null,'Hold stops chart panning');
+listeners.pointermove(event(30,50));listeners.pointermove(event(50,80));assert.equal(stopped,2);flush();assert.equal(updates,2,'Multiple pointer moves coalesce into one frame');
+listeners.pointerup({...event(),type:'pointerup'});assert.equal(updates,3,'Final pointer position is retained');
+listeners.pointerdown(event());listeners.pointermove(event(80));flush();assert.equal(updates,3,'Moving before hold remains a pan');
+listeners.pointerdown(event());listeners.pointerdown({...event(),pointerId:2});flush();assert.equal(updates,3,'Second finger cancels long-press and permits pinch');
+let cancelled=0;context.cancelTouchInspection=()=>cancelled++;listeners.pointerdown(event());listeners.pointerup({...event(),type:'pointerup'});assert.equal(cancelled,1,'A short tap dismisses retained inspection');
+const chip={matches:()=>true,closest:()=>terminal};listeners.pointerdown({...event(),target:{closest:()=>chip}});state.pointers.clear();flush();assert.equal(updates,4,'Chip long press inspects without requiring a price-chart pointer');
+const atlas=fs.readFileSync('dist/client/atlas.js','utf8');assert.ok(atlas.includes("selectedCompany=null;renderPanel();drawMap();renderMomentumBoard();requestAnimationFrame"),'Ranking opens the industry before scrolling');
+const research=fs.readFileSync('dist/client/research.js','utf8');assert.ok(!research.includes("[data-company]'))$('#viewport').scrollIntoView"),'Stock selection must not jump to the map');
+console.log('Touch hold, frame coalescing, release, pan/pinch handoff, and industry-first ranking navigation passed.');
+context.chartClamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+const geo={min:50,max:150},a=context.inspectionTargets(geo,{x:200,y:40},60,100),b=context.inspectionTargets(geo,{x:200,y:220},60,100);
+assert.equal(a.index,b.index);assert.equal(a.closeY,136);assert.equal(b.closeY,136,'Vertical pointer motion never changes the inspected candle close');assert.equal(a.pointerPrice,140);assert.equal(b.pointerPrice,65);assert.notEqual(a.pointerY,b.pointerY,'Free pointer cross follows actual pointer height');
+const edge=context.inspectionTargets(geo,{x:1000,y:900},60,100);assert.equal(edge.index,59);assert.equal(edge.pointerPrice,50);
+const scaled={createSVGPoint:()=>({x:0,y:0,matrixTransform(m){return {x:this.x*m.scale+m.x,y:this.y*m.scale+m.y}}}),getScreenCTM:()=>({scale:.5,x:20,y:30})};assert.equal(context.inspectionScreenPoint(scaled,200,136).y,98,'Labels use the actual SVG transform, including letterboxing');
+console.log('Candle-close snapping, independent pointer prices, plot boundaries, and transformed label alignment passed.');

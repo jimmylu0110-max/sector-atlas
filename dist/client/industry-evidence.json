@@ -1,0 +1,15 @@
+{
+  "version": "2026-10-11",
+  "companies": {
+    "2330.TW": {
+      "label": "先進晶圓代工；不套用至全部晶圓製造公司",
+      "items": {
+        "outlook": {"value": 4, "date": "2026-07-16", "expires": "2026-10-15", "text": "公司預估2026美元營收成長略高於40%；依公開成長指引≥20%給4/4，屬公司展望，並非保證。", "source": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000451/a2q26presentatione.htm"},
+        "balance": {"value": 0, "date": "2026-06-30", "expires": "2026-10-15", "text": "存貨週轉87天，前季80天。此子項以存貨週轉改善為代理：下降給3、持平1.5、增加0；不能由此判定全行業供過於求。", "source": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000451/a2q26presentatione.htm"},
+        "exposure": {"value": 2.31, "date": "2026-06-30", "expires": "2026-10-15", "text": "7奈米及以下占晶圓營收77%（2/3/5/7奈米合計）；相關收入比重77%×3=2.31。分母為晶圓營收，不是公司總營收。", "source": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000451/a2q26presentatione.htm"},
+        "execution": {"value": 3, "date": "2026-06-30", "expires": "2026-10-15", "text": "2奈米已有3%晶圓營收；依里程碑規則：研發0、認證1、試產2、已實現營收3。", "source": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000451/a2q26presentatione.htm"}
+      },
+      "newsExclusions": ["2026.*營收.*40%", "2奈米.*營收", "2nm.*revenue"]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+import {execFileSync} from 'node:child_process';
+import {readFileSync,existsSync} from 'node:fs';
+for(const f of ['taxonomy-reference.js','industry-taxonomy.js','weighted-ranking.js','fast-industry-selection.js','member-navigation.js','ranking-continuity.js','mobile-navigation.js','trading-activity.js','rank-moves.js','terminal-layout-stability.js','limit-lights.js','universe.js','market-universe.js','plans.js','account.js','app.js','company.js','chain-data.js','research.js','models.js','atlas.js','analysis-workspace.js','compact-charts.js','terminal-workspace.js','price-alerts.js','institutional-data.js','chart-preferences.js','multi-overlays.js','sector-drilldown.js','mobile-stability.js','touch-terminal.js','stock-search.js','company-report.js','product-research.js','ma-axis.js','ranking-layout.js','financial-visibility.js','technical-workspace.js'])execFileSync(process.execPath,['--check','dist/client/'+f]);
+execFileSync(process.execPath,['--check','dist/server/index.js']);
+execFileSync(process.execPath,['--check','dist/client/ai-data-center.js']);
+execFileSync(process.execPath,['scripts/check-weighted-ranking.mjs']);
+execFileSync(process.execPath,['scripts/check-score-policy.mjs']);
+execFileSync(process.execPath,['scripts/check-shared-ranking.mjs']);
+execFileSync(process.execPath,['scripts/check-intraday.mjs']);
+execFileSync(process.execPath,['scripts/check-all-market.mjs']);
+execFileSync(process.execPath,['scripts/check-industry-navigation.mjs']);
+execFileSync(process.execPath,['scripts/check-selection-limit-refresh.mjs']);
+execFileSync(process.execPath,['scripts/check-page-boot.mjs']);
+execFileSync(process.execPath,['scripts/check-history-products.mjs']);
+execFileSync(process.execPath,['--check','dist/client/selection-polish.js']);
+for(const m of readFileSync('dist/client/index.html','utf8').matchAll(/(?:src|href)="([^"#]+)"/g)){if(!/^\/(?:signin-with-chatgpt|signout-with-chatgpt)(?:\?|$)/.test(m[1])&&!m[1].includes(':')&&m[1]!=='./'&&!existsSync('dist/client/'+m[1].split('?')[0]))throw Error('missing '+m[1])}
+execFileSync(process.execPath,['scripts/check-membership.mjs']);execFileSync(process.execPath,['scripts/check-newebpay.mjs']);
+for(const f of ['stock-directory.json','market-universe.json','institutional-history.json','snapshot.json'])JSON.parse(readFileSync('dist/client/'+f,'utf8'));
+execFileSync(process.execPath,['scripts/check-market-integrity.mjs']);
+execFileSync(process.execPath,['scripts/build-ranking-seed.mjs','--check']);
+console.log('Validated authored Worker and browser assets');

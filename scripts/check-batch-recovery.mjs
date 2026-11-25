@@ -1,0 +1,16 @@
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const source=readFileSync('dist/client/ranking-batches.js','utf8');
+let failOne=true,failUniverse=false,mapPaints=0;
+const co=[{market:'TW',yahoo:'bad'},{market:'TW',yahoo:'good'}];
+const c=vm.createContext({Map,Date,performance,document:{hidden:false},setTimeout:(fn,delay)=>{if(delay===5000)return;queueMicrotask(fn)},rankingBatchRunning:false,rankingBatchPending:true,rankingBatchPublished:new Map(),rankingQuoteSignature:()=>'',uniqCompanies:()=>{if(failUniverse)throw Error('source');return co},batchOriginalDetail:()=>({score:80}),batchOriginalTechnical:co=>{if(failOne&&co.yahoo==='bad')throw Error('malformed');return 80},batchOriginalChips:()=>60,continuitySortValue:()=>70,batchOriginalReport:()=>({total:70}),chipDetail:()=>({date:'2026-10-28'}),quoteFor:()=>({date:'2026-10-28'}),paintBatchStatus(){},batchInteractionBusy:()=>false,publishMapScores:()=>{mapPaints++},preserveIndustryViewport:fn=>fn(),paintPublishedBoard:()=>{throw Error('isolated render')},active:null,selectedCompany:null});
+vm.runInContext('let rankingBatchTotal=0,rankingBatchDone=0;'+source.slice(source.indexOf('const rankingBatchErrors='),source.indexOf('\nsetInterval(calculateRankingBatch')),c);
+await c.calculateRankingBatch();
+assert.equal(c.rankingBatchRunning,false);
+assert.equal(c.rankingBatchPublished.get('bad').technical,null);
+assert.equal(c.rankingBatchPublished.get('good').technical,80);
+assert.equal(mapPaints,1,'table error must not block map publication');
+failUniverse=true;c.rankingBatchPending=true;await c.calculateRankingBatch();assert.equal(c.rankingBatchRunning,false,'fatal failure releases running flag');
+failUniverse=false;failOne=false;c.rankingBatchPending=true;await c.calculateRankingBatch();assert.equal(c.rankingBatchPublished.get('bad').technical,80,'next pass repairs failed company');
+console.log('PASS malformed company, table render isolation, fatal lock recovery and next-pass retry');

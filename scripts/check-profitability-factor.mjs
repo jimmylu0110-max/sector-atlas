@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const source=readFileSync('dist/client/research.js','utf8'),code=source.slice(source.indexOf('function buildCompanyFacts('),source.indexOf('\nrenderCompany=function',source.indexOf('function buildCompanyFacts(')));
+const members=Array.from({length:6},(_,i)=>({yahoo:'C'+i,market:'TW',groupId:'sector'})),values=[8.9,5,7,10,12,16],fundamentals=Object.fromEntries(members.map(p=>[p.yahoo,{values:{TotalRevenue:{asOfDate:'2026-06-30'}}}]));
+const ctx={chain:[{id:'sector'}],fundamentals,ownership:{series:{}},quoteFor:()=>null,avgLast:()=>null,visibleCompanies:()=>members,technical:()=>null,peRatio:()=>null,finite:Number.isFinite,margin:p=>values[Number(p.yahoo.slice(1))],decimal:(v,n=1)=>v.toFixed(n),quantifiedCompanyFactors:()=>[]};
+vm.createContext(ctx);vm.runInContext(code,ctx);
+let factor=ctx.buildCompanyFacts(members[0]).find(f=>f.head?.startsWith('營益率'));
+assert.equal(factor.good,false);assert.equal(factor.head,'營益率低於同業');assert.match(factor.body,/營益率 8.90%，低於同業中位數 9.45%/);assert.match(factor.body,/同板塊、同期間 6 檔/);
+for(let i=3;i<6;i++)delete fundamentals[members[i].yahoo];
+factor=ctx.buildCompanyFacts(members[0]).find(f=>f.head?.startsWith('營益率'));
+assert.equal(factor,undefined,'insufficient same-period peers must not create a positive/negative label');
+console.log('PASS profitability compares same-period peers and abstains when coverage is insufficient');

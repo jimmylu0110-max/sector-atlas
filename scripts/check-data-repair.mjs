@@ -1,0 +1,10 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const source=fs.readFileSync('dist/server/index.js','utf8');
+let calls=[];let replies=[];
+const c=vm.createContext({Request,Response,URL,URLSearchParams,AbortSignal,Date,Map,Set,setTimeout,clearTimeout,caches:{default:{}},fetch:async u=>{calls.push(String(u));const result=replies.shift();if(result instanceof Error)throw result;return new Response(result)},console});
+vm.runInContext(source.split('export default')[0],c);vm.runInContext('cacheRead=async()=>null;cacheWrite=async(c,k,r)=>r;',c);
+const xml='<rss><channel></channel></rss>';
+replies=[xml,xml];let r=await c.companyNewsResponse(new Request('https://example.com/api/company-news?symbol=2330&name=台積電'));assert.equal(r.status,200);assert.equal((await r.json()).searchVersion,3);assert.equal(calls.length,2);assert.ok(new URL(calls[1]).searchParams.get('q').includes('"台積電"'));
+replies=[xml,new Error('outage')];r=await c.companyNewsResponse(new Request('https://example.com/api/company-news?symbol=2330&name=台積電'));assert.equal(r.status,502,'Partial failed searches must not be scored as no news');
+const rows=Array.from({length:40},(_,i)=>({yahoo:String(i),report:{total:i>=20?null:70}}));const batch=c.rankingRepairBatch(rows,0);assert.equal(batch.length,16);assert.equal(batch[8].yahoo,'20');assert.equal(new Set(batch.map(r=>r.yahoo)).size,16);
+console.log('PASS: broadened news search, outage distinction, missing-first fair repair batch');

@@ -1,0 +1,19 @@
+.paired-chip-readouts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;padding:2px 0}
+.paired-chip-readouts>div{display:flex;align-items:baseline;gap:3px 6px;flex-wrap:wrap;min-width:0;font-variant-numeric:tabular-nums}
+.paired-chip-readouts label{display:inline-flex;align-items:center;gap:3px;font-size:11px;white-space:nowrap;cursor:pointer}
+.paired-chip-readouts input{width:12px;height:12px;margin:0;accent-color:var(--pair-color)}
+.paired-chip-readouts i{width:12px;border-top:2px solid var(--pair-color)}
+.paired-chip-readouts i.pair-dashed{border-top-style:dashed}
+.paired-chip-readouts strong{font-size:13px;color:var(--pair-color);min-width:55px}
+.paired-chip-readouts small,.paired-chip-date{font-size:10px;color:var(--sub)}
+.paired-chip-date{height:14px;line-height:14px}
+.stock-terminal:not(.expanded) .paired-chip-module .paired-chip-svg{height:135px!important;min-height:135px!important;max-height:135px!important}
+.paired-chip-svg text{font-size:10px;paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round;fill:var(--ink)}
+.paired-chip-module .terminal-module-note{font-size:10px;line-height:1.3}
+@media(max-width:600px){.paired-chip-readouts{gap:4px}.paired-chip-readouts>div{gap:2px 4px}.paired-chip-readouts small{flex-basis:100%}.paired-chip-readouts strong{font-size:12px}}
+/* Reserve equal rows for missing values, positive values and negative values. */
+@media(max-width:600px),(pointer:coarse){
+ .paired-chip-readouts>div{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:18px 20px 16px;gap:0;align-items:center}
+ .paired-chip-readouts label,.paired-chip-readouts strong,.paired-chip-readouts small{white-space:nowrap;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;line-height:16px}
+ .stock-terminal.inspection-active .broker-chip-pane,.stock-terminal.inspection-active .terminal-price-dock{overflow-anchor:none;scroll-behavior:auto}
+}

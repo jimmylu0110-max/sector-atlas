@@ -1,0 +1,8 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const source=fs.readFileSync('dist/client/atlas.js','utf8'),stocks=Array.from({length:1000},(_,i)=>({yahoo:String(1000+i)+'.TW',market:'TW',groupId:'test'})),requests=[];
+const context=vm.createContext({Set,Map,Array,Date,Promise,Math,Number,AbortSignal,intradayBusy:false,document:{hidden:false,querySelectorAll:()=>[{dataset:{momentumStock:'1998.TW'}}]},selectedCompany:'1999.TW',momentumSourceSymbol:null,market:'TW',uniqCompanies:()=>stocks,monitoredQuoteSymbols:()=>stocks.map(c=>c.yahoo),rankingScores:()=>({}),momentumScoreSort:()=>0,intradayVolume:{},finite:Number.isFinite,fetch:async(url,options)=>{requests.push({url,options});return{ok:true,json:async()=>({rows:{},fetchedAt:'now'})}},renderMomentumBoard(){},drawMap(){},renderRanks(){},updateScoreNote(){},renderPanel(){}});
+vm.runInContext(source.slice(source.indexOf('async function loadMomentumIntraday()'),source.indexOf('setInterval(loadMomentumIntraday')),context);
+await context.loadMomentumIntraday();assert.equal(requests.length,8);assert(requests[0].url.includes('1999.TW'));assert(requests[0].url.includes('1998.TW'));assert(requests.every(r=>r.options.cache==='no-store'));assert.equal(context.intradayBusy,false);
+await context.loadMomentumIntraday();assert.equal(requests.length,16,'next refresh is not blocked');
+const server=fs.readFileSync('dist/server/index.js','utf8');assert(server.includes('?range=5d&interval=1m`,6500)'));assert(server.includes("public, max-age=5"));
+console.log('PASS: selected/visible stocks first, bounded eight batches, no browser cache, busy clears for next poll, upstream deadline below client deadline');

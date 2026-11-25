@@ -1,0 +1,13 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+let resolveSeed;const seed=new Promise(r=>{resolveSeed=r});
+let now=Date.parse('2026-10-12T08:00:00Z'),calls=[];
+class Clock extends Date{constructor(...args){super(...(args.length?args:[now]))}static now(){return now}}
+const c=vm.createContext({Date:Clock,AbortSignal,Map,Set,flowBusy:false,flowDays:{20261012:{markets:{TWSE:'no_data',TPEX:'no_data'},details:{}}},quotes:{},selectedCompany:null,screenerDrawer:{hidden:true},readSavedMarket:()=>({}),writeSavedMarket(){},drawMap(){},renderRanks(){},renderMomentumBoard(){},refreshAnalysisWorkspace(){},fetch:async url=>{if(url.includes('institutional-history'))return seed;calls.push(url);const date=url.split('=')[1];return {ok:true,json:async()=>({date,markets:{TWSE:'ok',TPEX:'ok'},details:{2330:{foreign:100,trust:20}},rows:{2330:120}})}}});
+const code=fs.readFileSync('dist/client/institutional-data.js','utf8').split('setInterval(')[0];vm.runInContext(code,c);await c.loadFlows();
+assert.ok(calls.some(x=>x.endsWith('20261012')),'Current date checked even before K-line adds a bar');assert.equal(c.flowDays['20261012'].markets.TWSE,'ok','no_data is retried');
+const n=calls.length;await c.loadFlows();assert.equal(calls.length,n,'Throttle repeated renders');now+=30000;await c.loadFlows();assert.equal(calls.length,n+1,'Latest report rechecked in 30 seconds while history is still pending');resolveSeed({ok:true,json:async()=>({days:{}})});
+let failure=false,count=0;
+const m=vm.createContext({Date:Clock,AbortSignal,marginHistory:new Map(),analysisCompany:()=>null,refreshAnalysisWorkspace(){},fetch:async()=>{count++;if(failure)throw Error('offline');return {ok:true,json:async()=>({status:'ok',rows:[{date:'2026-10-09',value:25}]})}}});
+const src=fs.readFileSync('dist/client/technical-workspace.js','utf8');vm.runInContext(src.slice(src.indexOf('function mergeMarginRows('),src.indexOf('function applyMarginBatch(')),m);vm.runInContext(src.slice(src.indexOf('function loadMarginHistory'),src.indexOf('setInterval(',src.indexOf('function loadMarginHistory'))),m);
+const flush=()=>new Promise(r=>setImmediate(r));m.loadMarginHistory({market:'TW',symbol:'2330'});await flush();assert.equal(count,1);m.loadMarginHistory({market:'TW',symbol:'2330'});assert.equal(count,1);now+=601000;failure=true;m.loadMarginHistory({market:'TW',symbol:'2330'});await flush();assert.equal(m.marginHistory.get('2330').rows[0].value,25,'Failed refresh retains last verified history');
+console.log('Daily institutional retry, current-day discovery, throttling and margin retention passed');

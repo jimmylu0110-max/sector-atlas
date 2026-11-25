@@ -1,0 +1,14 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const source=fs.readFileSync('dist/client/terminal-workspace.js','utf8');
+let writes=0,placement;
+const ctx=vm.createContext({terminalModuleOrder:[],terminalCollapsedModules:new Set(),localStorage:{setItem(){writes++}},analysisDefinitions:()=>({'finance:eps':{},'chips:trust':{},'chips:foreign':{}}),changeAnalysisPlacement:(id,place)=>placement={id,place}});
+vm.runInContext(source.slice(source.indexOf('function saveModuleArrangement('),source.indexOf('analysisActions=function')),ctx);
+const ids=['finance:eps','chips:trust','chips:foreign'];assert.deepEqual([...ctx.orderedTerminalModules(ids)],ids);
+ctx.moveTerminalModule('chips:foreign','left','finance:eps',false);assert.deepEqual([...ctx.orderedTerminalModules(ids)],['chips:foreign','finance:eps','chips:trust']);assert.equal(placement.place,'left');
+ctx.moveTerminalModule('finance:eps','right','chips:trust',true);assert.deepEqual([...ctx.orderedTerminalModules(ids)],['chips:foreign','chips:trust','finance:eps']);assert.equal(placement.place,'right');
+const before=[...ctx.terminalModuleOrder];ctx.moveTerminalModule('chips:trust','left','chips:trust');assert.deepEqual([...ctx.terminalModuleOrder],before);assert.equal(writes,2);
+vm.runInContext(source.slice(source.indexOf('function terminalModuleTitle('),source.indexOf('function setTerminalWorkbench(')),ctx);assert.match(ctx.terminalModuleTitle('finance:eps','EPS'),/aria-expanded="true"/);ctx.terminalCollapsedModules.add('finance:eps');assert.match(ctx.terminalModuleTitle('finance:eps','EPS'),/aria-expanded="false"/);
+let refreshes=0;const workbench={hidden:false},toggle={setAttribute(k,v){this[k]=v}},host={dataset:{open:'true'}};const terminal={querySelector:s=>({'.terminal-workbench':workbench,'[data-terminal-workbench-toggle]':toggle,'.terminal-library-host':host}[s])};
+Object.assign(ctx,{$:()=>terminal,refreshAnalysisWorkspace:()=>refreshes++});vm.runInContext(source.slice(source.indexOf('function setTerminalWorkbench('),source.indexOf("try{terminalPricePinned=localStorage")),ctx);ctx.setTerminalWorkbench(false);assert.equal(workbench.hidden,true);assert.equal(toggle['aria-expanded'],'false');assert.equal(host.dataset.open,undefined);assert.equal(refreshes,1);ctx.setTerminalWorkbench(true);assert.equal(workbench.hidden,false);
+const research=fs.readFileSync('dist/client/research.js','utf8');assert.ok(research.indexOf('class="trade-chart-actions"')>research.indexOf('class="trade-chart-stage"'));assert.match(research,/volume-cursor-line.*vy\(focus.v\)/);assert.match(research,/compactVolumeCursor\(focus.v\)/);
+console.log('Module reordering, cross-column placement, self-drop guard, collapse state, immediate workbench closing and cursor-volume reference passed.');

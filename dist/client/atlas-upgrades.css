@@ -1,0 +1,55 @@
+.industry-family-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0;font-size:.875rem}.industry-family-controls select{max-width:100%;padding:8px;background:var(--panel);color:inherit;border:1px solid currentColor;border-radius:8px}.industry-family-controls details{max-width:650px}.ranking-batch-status{display:block;text-align:right;font-size:.75rem;line-height:1.5;white-space:normal}.rack-sketch{position:relative;max-width:600px;margin:20px auto}.rack-sketch img{display:block;width:70%;margin:auto}.rack-sketch button{position:absolute;max-width:34%;padding:6px;font-size:.8rem;line-height:1.3;background:var(--panel,#202d35);color:var(--text,#eee);border:1px solid currentColor;border-radius:6px}.rack-sketch button:nth-of-type(odd){left:0}.rack-sketch button:nth-of-type(even){right:0}.rack-sketch button::after{content:'';position:absolute;width:35px;height:1px;background:currentColor;top:50%}.rack-sketch button:nth-of-type(odd)::after{left:100%}.rack-sketch button:nth-of-type(even)::after{right:100%}.target-controls{font-size:.8rem;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 8px}.institution-target-mark{pointer-events:none}.institution-target-mark rect{fill:var(--panel,#24313a);stroke:#b990ed;stroke-width:.6}.institution-target-mark text{fill:var(--text,#fff);font-size:9px!important}.institution-target-mark line{stroke:#b990ed;stroke-dasharray:3 3;opacity:.7}.target-dialog{max-width:520px;width:90%;background:var(--panel,#202d35);color:var(--text,#eee);border:1px solid currentColor;border-radius:12px}.target-dialog label{display:block;margin:10px 0}.target-dialog input{max-width:100%;display:block}.target-dialog small{display:block;line-height:1.5}
+
+.target-dialog .target-bank{display:inline-flex;align-items:center;gap:5px;margin:6px 10px 6px 0;font-size:.875rem}.target-bank input{display:inline-block}.target-dialog fieldset{border:1px solid var(--border,#789);margin:12px 0}.industry-selected-outside{margin:8px 0}.industry-selected-outside summary{padding:8px;cursor:pointer}
+
+/* Explicit viewport restoration owns ranking updates; avoid a second browser anchor adjustment. */
+#momentumBoard,#panel{overflow-anchor:none}
+.reference-segment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.reference-segment-grid article{min-width:0;padding:12px;border:1px solid var(--border,#53626c);border-radius:10px}
+.reference-segment-grid .sector-detail-link{width:100%;text-align:left;margin-bottom:8px}
+.reference-segment-grid .sector-company-links{display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse){.reference-segment-grid{grid-template-columns:1fr}.reference-segment-grid article{padding:10px}}
+.institution-target-labels{position:absolute;inset:0;pointer-events:none;z-index:7}
+.institution-target-labels .institution-target-mark{position:absolute;box-sizing:border-box;height:22px;min-width:0;min-height:0;padding:1px 0;border:1px solid #a77800;border-radius:3px;background:#ffdc58!important;color:#211b05!important;pointer-events:auto;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:hidden;line-height:1;font:600 9px/1.05 system-ui;letter-spacing:-.3px;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 1px 2px #0003}
+.institution-target-mark span{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:9px}
+.institution-target-mark b{font-size:10px;font-weight:750}
+.institution-target-labels .institution-target-mark:focus-visible{outline:2px solid #8b6700;outline-offset:2px}
+.institution-target-guide{fill:none;stroke:#bc8f00;stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}
+.target-controls label{display:inline-flex;align-items:center;gap:4px;min-height:30px;cursor:pointer;touch-action:manipulation;user-select:none}
+.trade-chart .target-controls{gap:5px;padding:2px 4px;font-size:12px;line-height:1.3}
+.trade-chart .target-controls [data-target-edit]{font-size:12px!important;line-height:1.2;min-width:0;min-height:30px;height:30px;padding:4px 7px!important;border-radius:6px;white-space:nowrap;flex:none}
+/* Keep iOS input focus at the normal viewport scale without disabling pinch zoom. */
+@media(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse),(pointer:coarse){.topbar .search input#search{font-size:16px!important;line-height:1.4}.topbar .search{min-width:0}.target-dialog input:not([type=checkbox]){font-size:16px}}
+.target-controls input{width:16px;height:16px;margin:0;flex:none;accent-color:#c89d10;touch-action:manipulation}
+.target-controls small{min-width:10em;font-variant-numeric:tabular-nums}
+.momentum-updated [data-quote-freshness],.momentum-updated [data-quote-check]{display:block;height:18px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Reserve the same metadata footprint before, during and after a scoring pass. */
+.momentum-head .momentum-updated{box-sizing:border-box;flex:0 0 100%;width:100%;max-width:100%;min-width:0;height:54px;min-height:54px;max-height:54px;line-height:18px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;contain:size layout paint}
+.momentum-updated .ranking-batch-status{display:block;box-sizing:border-box;width:100%;height:18px;min-height:18px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;contain:layout paint;font-variant-numeric:tabular-nums}
+@media(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse){.momentum-head .momentum-updated{flex:0 0 auto;width:100%;height:54px;text-align:left}}
+.momentum-table:not(.ranking-two-rows){--rank-identity:116px;--rank-price:96px;--rank-metric:112px;table-layout:fixed;width:calc(var(--rank-identity) + var(--rank-price) + var(--rank-columns,12)*var(--rank-metric))!important;font-variant-numeric:tabular-nums}
+.momentum-table:not(.ranking-two-rows) col{width:var(--rank-metric)}
+.momentum-table:not(.ranking-two-rows) col:first-child{width:var(--rank-identity)}
+.momentum-table:not(.ranking-two-rows) col:nth-child(2){width:var(--rank-price)}
+.momentum-table:not(.ranking-two-rows) th,.momentum-table:not(.ranking-two-rows) td{box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}
+.momentum-table.ranking-two-rows{font-variant-numeric:tabular-nums}
+.momentum-table.ranking-two-rows tbody tr{grid-template-rows:repeat(2,60px);min-height:120px}
+.momentum-table.ranking-two-rows td{white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse){.momentum-table:not(.ranking-two-rows){--rank-identity:94px;--rank-price:86px;--rank-metric:96px}.momentum-table.ranking-two-rows tbody tr{grid-template-rows:repeat(2,60px);min-height:120px}}
+
+.viewbar .view-actions{display:flex;gap:8px;flex-wrap:wrap}.account-sync-label{font-size:12px;line-height:18px;display:block;min-height:18px;max-width:180px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--sub)}
+.momentum-head{display:grid!important;grid-template-columns:minmax(0,1fr);grid-auto-flow:row;align-items:start}.momentum-head>div,.momentum-controls{min-width:0;max-width:100%}.momentum-head .momentum-updated{grid-column:1/-1;margin:0}.account-sync-label{grid-column:1/-1;width:180px;height:18px;contain:size layout paint}
+
+/* Two reserved status lines. */
+.momentum-updated [data-quote-check]{display:none!important}
+.momentum-head .momentum-updated{height:36px!important;min-height:36px!important;max-height:36px!important}
+
+/* Keep paired revenue values readable on narrow finance tiles. */
+.financial-tile strong{overflow-wrap:anywhere;white-space:normal}
+
+.financial-report-dates{font-size:12px;line-height:1.6;overflow-wrap:anywhere}.financial-report-dates p{margin:5px 0}.financial-report-dates .financial-date{font-size:11px}
+
+/* Keep browser scroll anchoring from following the bottom expand button or a reordered row. */
+#momentumBoard,.industry-ranking{overflow-anchor:none}
+#momentumBoard .momentum-table-wrap,.industry-ranking .momentum-table-wrap{scrollbar-gutter:stable;overflow-anchor:none}

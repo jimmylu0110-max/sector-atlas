@@ -1,0 +1,25 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const source=fs.readFileSync('dist/client/research.js','utf8');
+let width=1216;const styles=new Map(),storage=new Map([['atlas-panel-width','480']]),attrs=new Map();
+const c=vm.createContext({localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},mainLayout:{getBoundingClientRect:()=>({width,right:width}),style:{setProperty:(k,v)=>styles.set(k,v)}},paneSplitter:{setAttribute:(k,v)=>attrs.set(k,v)}});
+vm.runInContext(source.slice(source.indexOf('let paneRatio='),source.indexOf("paneSplitter.addEventListener('pointerdown'")),c);
+assert.equal(styles.get('--panel-share'),'0.4fr','Migrate old width to share');
+c.setPaneWidth(width-(width-16)*.65);const saved=storage.get('atlas-panel-ratio-v1');
+for(const next of [820,1600,1024,1920,700,1216]){width=next;c.applyPaneRatio();assert.equal(styles.get('--panel-share'),'0.65fr');assert.equal(storage.get('atlas-panel-ratio-v1'),saved,'Resize never rewrites preferred ratio');}
+assert.equal(attrs.get('aria-valuetext'),'左 35%、右 65%');
+const reloaded=vm.createContext({localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},mainLayout:c.mainLayout,paneSplitter:c.paneSplitter});vm.runInContext(source.slice(source.indexOf('let paneRatio='),source.indexOf("paneSplitter.addEventListener('pointerdown'")),reloaded);assert.equal(styles.get('--panel-share'),'0.65fr','Reload preserves share');
+console.log('Pane ratio preserved across tablet/desktop widths, zoom-sized layouts and reload');
+const handlers=new Map(),captured=new Set();
+Object.assign(c.paneSplitter,{addEventListener:(name,fn)=>handlers.set(name,fn),setPointerCapture:id=>captured.add(id),hasPointerCapture:id=>captured.has(id),releasePointerCapture:id=>captured.delete(id),classList:{add(){},remove(){}}});
+c.matchMedia=()=>({matches:false});c.window={addEventListener(){}};c.document={addEventListener(){}};
+vm.runInContext(source.slice(source.indexOf("paneSplitter.addEventListener('pointerdown'"),source.indexOf("if(typeof ResizeObserver==='function')")),c);
+const event=(x,extra={})=>({button:0,buttons:1,pointerId:1,pointerType:'touch',clientX:x,preventDefault(){},stopPropagation(){},...extra});
+handlers.get('pointerdown')(event(420));
+assert.equal(styles.get('--panel-share'),'0.65fr','Press must not jump');
+handlers.get('pointermove')(event(540));assert.equal(styles.get('--panel-share'),'0.55fr','Drag uses pointer delta');
+handlers.get('pointercancel')(event(540));assert.equal(storage.get('atlas-panel-ratio-v1'),'0.55');assert.equal(captured.size,0);
+handlers.get('pointermove')(event(660));assert.equal(styles.get('--panel-share'),'0.55fr','Cancelled drag stays stopped');
+const css=fs.readFileSync('dist/client/ranking-layout.css','utf8');
+assert.ok(!css.includes('var(--panel-width'),'Tablet CSS must not override saved ratio with legacy pixel width');
+assert.match(css,/main,body:has\(\.stock-terminal\) main\{[^}]*grid-template-columns:minmax\(0,var\(--workspace-share,\.6fr\)\) 16px minmax\(0,var\(--panel-share,\.4fr\)\)/);
+console.log('Tablet ratio override and touch drag/cancel regressions passed');

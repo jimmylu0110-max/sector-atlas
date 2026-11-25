@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';import vm from 'node:vm';import fs from 'node:fs';
+const source=fs.readFileSync('dist/server/index.js','utf8'),c=vm.createContext({valid:Number.isFinite});vm.runInContext(source.slice(source.indexOf('function mergeStoredFinancials('),source.indexOf('async function fundamentalsResponse(')),c);
+const rows=Object.fromEntries(['TotalRevenue','GrossProfit','OperatingIncome','NetIncome','DilutedEPS'].map(k=>[k,[{date:'2026-09-30',currency:'USD',value:10}]]));
+assert.equal(c.auditFinancialPeriods(rows).status,'consistent');
+assert.equal(c.auditFinancialPeriods({...rows,DilutedEPS:[{date:'2026-06-30',value:2}]}).missingLatestFields[0],'DilutedEPS');
+assert.equal(c.auditFinancialPeriods({...rows,DilutedEPS:[{date:'2026-09-30',currency:'TWD',value:2}]}).currencyConflict,true);
+const merged=c.mergeStoredFinancials({quarterly:rows,publishedReport:{date:'2026-09-30',publishedAt:'2026-10-22'}},{quarterly:{TotalRevenue:[{date:'2026-06-30',value:5,currency:'USD'}]},publishedReport:null});assert.equal(merged.latestReportDate,'2026-09-30');assert.equal(merged.quarterly.DilutedEPS[0].value,10);assert.equal(merged.publishedReport.publishedAt,'2026-10-22');
+const client=fs.readFileSync('dist/client/financial-report-date.js','utf8'),ctx=vm.createContext({fundamentals:{BE:{publishedReport:{date:'2026-09-30',publishedAt:'2026-10-22'},latestReportDate:'2026-09-30'}}});vm.runInContext(client.slice(0,client.indexOf('function decorateFinancialReportTimes')),ctx);
+assert.equal(ctx.financialReportTime({yahoo:'BE'},'2026-09-30'),'財報發布：2026-10-22');assert.match(ctx.financialReportTime({yahoo:'BE'},'2026-06-30'),/期間截至：2026-06-30/);
+console.log('PASS missing latest EPS, currency mismatch, retained newer report, accurate publication vs quarter end');

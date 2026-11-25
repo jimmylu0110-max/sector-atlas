@@ -1,0 +1,5 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const source=fs.readFileSync('dist/server/index.js','utf8'),context=vm.createContext({URL,Request,Response,AbortSignal});vm.runInContext(source.split('export default')[0],context);
+const html=`<form action="./StockHolders.aspx?stock=2330"><script>majorchartweek = new Highcharts.Chart({xAxis:{categories:['20250103','20261016']},series:[{ data: [89.78,87.33], name: '大股東持有率(>400張)'},{ data: [87.22,84.56], name: '大股東持有率(>1000張)'}]});</script>`;
+const rows=context.parsePublicOwnership(html,'2330');assert.equal(rows.length,2);assert.equal(rows[0].date,'2025-01-03');assert.equal(rows[1].over1000,84.56);assert.throws(()=>context.parsePublicOwnership(html,'2317'));assert.throws(()=>context.parsePublicOwnership(html.replace('87.22,84.56','87.22'),'2330'));assert.throws(()=>context.parsePublicOwnership(html.replace('87.22,84.56','97.22,84.56'),'2330'));
+console.log('Ownership source identity, dates, 400/1000-lot schema, mismatched lengths and invalid ratios passed.');

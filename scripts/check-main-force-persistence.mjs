@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+const db=new DatabaseSync(':memory:');
+const prepare=(query,args=[])=>({bind:(...a)=>prepare(query,a),all:async()=>({results:db.prepare(query).all(...args)}),run:async()=>db.prepare(query).run(...args)});
+let body='測試(2330) 最後更新日：2026/11/04 合計買超張數 200 合計賣超張數 100';
+const ctx=vm.createContext({console,Response,Request,URL,Date,TextDecoder,AbortSignal,caches:{default:{match:async()=>null,put:async()=>{}}},fetch:async()=>{if(body===null)throw Error('offline');return new Response(body)}});
+vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').split('export default')[0],ctx);
+const req=new Request('https://site/api/main-force?symbol=2330.TW'),env={DB:{prepare}},get=async()=>await(await ctx.mainForceResponse(req,env)).json();
+let r=await get();assert.equal(r.value,100);assert.equal(r.history.length,1);
+body=null;r=await get();assert.equal(r.value,100);assert.equal(r.date,'2026-11-04');assert.equal(r.refreshStatus,'upstream_unavailable');
+body='測試(2330) 最後更新日：2026/11/03 合計買超張數 90 合計賣超張數 110';r=await get();assert.equal(r.date,'2026-11-04','Older upstream cannot replace latest');assert.equal(r.history.length,2);
+body='測試(2330) 最後更新日：2026/11/04 合計買超張數 210 合計賣超張數 100';r=await get();assert.equal(r.history.length,2,'One observation per session');assert.equal(r.value,110,'Same-session corrections update');
+body='錯誤(9999) 最後更新日：2026/11/05 合計買超張數 100 合計賣超張數 1';r=await get();assert.equal(r.value,110,'Wrong-company data is rejected');
+assert.equal((await ctx.mainForceResponse(new Request('https://site/api/main-force?symbol=x'),env)).status,400);
+console.log('PASS: durable main-force snapshots, upstream failure retention, corrections, market identity and date ordering');

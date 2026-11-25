@@ -1,0 +1,17 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const ctx=vm.createContext({Intl,Date,Map,Number,Object,Array,Math});vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').split('export default')[0],ctx);
+assert.equal(ctx.dailyPriceChange('4806.TWO',13.4,10.4),null,'A multi-session / capital adjustment must not be shown as daily 28.85%');
+assert.ok(Math.abs(ctx.dailyPriceChange('2330.TW',109.5,100)-9.5)<1e-9);
+assert.ok(ctx.dailyPriceChange('NEW.TW',125,100,true)>10,'Verified unrestricted quotes are not capped');
+const official=ctx.normalizeDailyLimits({msgArray:[{c:'2330',ex:'tse',d:'20261005',u:'109.5',w:'90',y:'100',z:'109.5',h:'109.5',l:'100',t:'11:00:00'}]})['2330.TW'];
+const row={symbol:'2330.TW',sessionDate:'2026-10-05',status:'open',price:109.5,previousClose:95,asOf:1,changePct:15.26};ctx.applyOfficialSession(row,official);assert.ok(Math.abs(row.changePct-9.5)<1e-9);assert.equal(row.previousClose,100);
+const old={...row,sessionDate:'2026-10-02',price:99};ctx.applyOfficialSession(old,official);assert.equal(old.price,99);
+const noTrade={...official,officialPrice:null};const fallback={...row,price:105};ctx.applyOfficialSession(fallback,noTrade);assert.equal(fallback.price,105);
+const ui=vm.createContext({finite:Number.isFinite});vm.runInContext(fs.readFileSync('dist/client/limit-lights.js','utf8').split('const limitRankingCells=')[0],ui);
+assert.equal(ui.dailyLimitState(row).direction,'up','9.5% rounded tick is still an official limit');
+assert.equal(ui.dailyLimitState({...row,price:108}).direction,'past');
+assert.equal(ui.dailyLimitState({...row,price:110}),null,'Bad prices cannot light the limit');
+assert.equal(ui.dailyLimitState({...row,limitSessionDate:'2026-10-02'}),null,'Wrong-day limit cannot light');
+assert.equal(ui.dailyLimitState({...row,price:90,sessionLow:90}).direction,'down');
+const daily=ctx.normalizeDailyTrading({date:'20261002',tables:[{fields:['代號','收盤','成交股數','成交金額(元)','漲跌'],data:[['6171','24.50','342895','8406653','-0.85'],['4806','13.40','93354','1253218','-1.45']]}]},'TPEx');assert.ok(Math.abs(daily['6171.TWO'].r1+3.3530572)<.00001);
+console.log('Verified daily reference, gap rejection, unrestricted reported change, tick limits, stale-date guard, current/past lights, and official daily close reference.');

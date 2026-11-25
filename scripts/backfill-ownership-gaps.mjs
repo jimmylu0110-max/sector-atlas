@@ -1,0 +1,7 @@
+import fs from 'node:fs';import vm from 'node:vm';
+const file='dist/client/ownership-history.json',data=JSON.parse(fs.readFileSync(file)),ctx=vm.createContext({fetch,URL,URLSearchParams,Request,Response,AbortSignal,TextDecoder,setTimeout,clearTimeout});vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').split('export default')[0],ctx);
+const session=await ctx.tdccFormSession(),jobs=[];
+for(const [symbol,c]of Object.entries(data.coverage))if(!c.twoCalendarYears&&(!process.env.OWNERSHIP_SYMBOLS||process.env.OWNERSHIP_SYMBOLS.split(',').includes(symbol))){const first=c.first?.replaceAll('-','')||'99999999';for(const date of session.dates)if(date>='20250101'&&date<first)jobs.push({symbol,date})}
+const result={series:{},attempted:jobs.length,missing:[],checkedAt:new Date().toISOString()};let next=0,done=0;
+await Promise.all(Array.from({length:3},async()=>{while(next<jobs.length){const {symbol,date}=jobs[next++];try{const row=await ctx.tdccFormHistory(symbol,date);if(row)(result.series[symbol]??=[]).push(row);else result.missing.push({symbol,date,reason:'no_row'});}catch(e){result.missing.push({symbol,date,reason:e.message})}if(++done%50===0)console.log('official gaps',done,'of',jobs.length);await new Promise(r=>setTimeout(r,100))}}));
+fs.writeFileSync(process.env.OWNERSHIP_OUTPUT||'/tmp/ownership-official-gaps.json',JSON.stringify(result));console.log('official supplement',Object.values(result.series).reduce((n,a)=>n+a.length,0),'rows',result.missing.length,'unavailable');

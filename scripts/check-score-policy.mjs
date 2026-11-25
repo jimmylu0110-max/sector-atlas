@@ -1,0 +1,24 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const c=vm.createContext({Date}),policy=fs.readFileSync('dist/client/score-policy.js','utf8').split('var industryEvidence=')[0];vm.runInContext(policy,c);
+const scores={basic:80,industry:75,chips:60,technical:70,news:50};
+assert.equal(c.weightedComposition(scores,'ok').total,71);
+const noNews=c.weightedComposition({...scores,news:null},'empty');
+assert.ok(Math.abs(noNews.total-68.5/.95)<1e-9);assert.equal(noNews.weights.news,0);
+assert.equal(c.weightedComposition({...scores,news:null},'unavailable').total,null);
+assert.equal(c.weightedComposition({...scores,industry:null,news:null},'empty').total,null,'No news cannot hide missing industry evidence');
+const evidence={items:Object.fromEntries([['demand',4],['outlook',4],['balance',3],['advantage',3],['exposure',3],['execution',3]].map(([key,value])=>[key,{value,date:'2026-01-01',expires:'2026-12-31',text:'公開依據',source:'https://example.com/issuer'}]))};
+assert.equal(c.industryAssessment(evidence,Date.parse('2026-10-11')).score,100);
+assert.equal(c.industryAssessment(evidence,Date.parse('2027-01-01')).score,null);
+delete evidence.items.advantage;assert.equal(c.industryAssessment(evidence,Date.parse('2026-10-11')).score,null);
+const server=fs.readFileSync('dist/server/index.js','utf8');assert.ok(server.includes(policy),'Browser and server must use identical policy');
+console.log('Five weights, empty news vs failure, missing evidence, expiry and server/browser parity verified');
+
+const now=Date.parse('2026-10-23'),features=(g,d)=>({months:[{date:'2026-09-30',value:g}],profits:[{date:'2026-06-30',value:d}]});
+assert.equal(c.sectorCycleAssessment([features(20,5),features(20,5),features(20,5)],now).score,100);
+assert.equal(c.sectorCycleAssessment([features(-20,-5),features(-20,-5),features(-20,-5)],now).score,0);
+assert.equal(c.sectorCycleAssessment([features(20,5),features(20,5)],now).score,null);
+assert.equal(c.sectorCycleAssessment([features(20,5),features(20,5),features(20,5),{},{},{}],now).score,null);
+assert.equal(c.sectorCycleAssessment([features(20,5),features(20,5),features(20,5)],Date.parse('2027-10-23')).score,null);
+const mixed=c.sectorFeatures({quarterly:{TotalRevenue:[{date:'2026-06-30',value:100,currency:'TWD'},{date:'2025-06-30',value:100,currency:'TWD'}],OperatingIncome:[{date:'2026-06-30',value:20,currency:'USD'},{date:'2025-06-30',value:10,currency:'TWD'}]}});
+assert.equal(mixed.profits.length,0,'Currency mismatch must not produce profit growth');
+console.log('Sector bounds, minimum sample, coverage, expiry and currency checks passed');

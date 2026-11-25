@@ -1,0 +1,6 @@
+body.map-focus .mapviewport{overflow:hidden!important;touch-action:none!important;overscroll-behavior:none}
+body.map-focus #map{min-width:960px!important}
+#viewport #map{transition:none!important}
+body.map-focus .map-tools{z-index:4}
+.map-focus-selection{position:fixed;z-index:4;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:8px 12px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);color:var(--text);box-shadow:0 3px 12px #0003}
+.map-focus-selection[hidden]{display:none}.map-focus-selection strong{font-size:14px;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.map-focus-selection button{font-size:13px;white-space:nowrap;padding:6px 10px}

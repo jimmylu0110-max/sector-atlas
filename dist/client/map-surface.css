@@ -1,0 +1,7 @@
+/* Cards and links share a full-size 2D surface; never a zero-height 3D layer. */
+#viewport.mapviewport{perspective:none!important}
+#map{transform-style:flat!important;backface-visibility:visible!important;filter:none!important;transition:none!important}
+#map>#cards,#map>#lanes{position:absolute;inset:0;width:100%;height:100%;overflow:visible;transform:none!important;backface-visibility:visible}
+#map>#cards{z-index:2}
+#map>#lanes{z-index:1;pointer-events:none}
+#map>#links{z-index:0}
