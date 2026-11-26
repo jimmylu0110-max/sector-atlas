@@ -1,0 +1,27 @@
+name: backtest-data
+on:
+  workflow_dispatch:
+    inputs:
+      from: {description: 'start date', default: '2025-09-01'}
+      to: {description: 'end date', default: '2026-11-26'}
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      matrix:
+        part: [a, b, c]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Split range
+        id: r
+        run: |
+          node -e '
+          const f=Date.parse("${{ inputs.from }}"),t=Date.parse("${{ inputs.to }}"),n=3,i="abc".indexOf("${{ matrix.part }}"),s=(t-f)/n;
+          const a=new Date(f+i*s+(i?864e5:0)).toISOString().slice(0,10),b=new Date(i===n-1?t:f+(i+1)*s).toISOString().slice(0,10);
+          console.log("from="+a);console.log("to="+b)' >> "$GITHUB_OUTPUT"
+      - run: node scripts/backtest/fetch-history.mjs ${{ steps.r.outputs.from }} ${{ steps.r.outputs.to }} bt-data
+      - uses: actions/upload-artifact@v4
+        with: {name: 'bt-data-${{ matrix.part }}', path: bt-data, retention-days: 14}
