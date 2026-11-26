@@ -54,6 +54,18 @@ function applySectorCycle(rows,now=Date.now()){
  for(const members of groups.values()){const industry=sectorCycleAssessment(members.map(r=>r.sectorFeatures),now);for(const row of members){const scores={...row.report.scores,industry:industry.score};row.report={...weightedComposition(scores,row.report.newsStatus),industry};row.sourceDates={...row.sourceDates,industry:industry.date};row.report.sourceDates=row.sourceDates;row.report.stale=Object.entries({basic:200,technical:7,chips:7,news:3}).filter(([key,days])=>{if(!Number.isFinite(scores[key])&&!(key==='news'&&row.report.newsStatus==='empty'))return false;const raw=row.sourceDates[key]||'',date=/^\d{8}$/.test(raw)?raw.slice(0,4)+'-'+raw.slice(4,6)+'-'+raw.slice(6):raw;return !Number.isFinite(Date.parse(date))||now-Date.parse(date)>days*86400000}).map(([key])=>key);row.refreshIncomplete=!Number.isFinite(row.report.total)||row.report.stale.length>0}}
 }
 
+// Unified institutional-flow core (v2). One formula for ranking, weighted total and tiers.
+// Net buying is measured against the stock's own 20-day average volume, so a token
+// 10-share daily buy no longer earns full marks on a heavily traded stock.
+function chipAverageVolume(bars){const v=(bars||[]).slice(-20).map(b=>b?.v).filter(x=>Number.isFinite(x)&&x>=0);return v.length>=10?v.reduce((a,b)=>a+b,0)/v.length:null}
+function chipFlowPart(values,avgVolume){
+ if(!Array.isArray(values)||values.length!==5||!values.every(Number.isFinite))return null;
+ const clamp=x=>Math.max(0,Math.min(1,x)),buy=values.filter(v=>v>0).length,net=values.reduce((s,v)=>s+v,0),gross=values.reduce((s,v)=>s+Math.abs(v),0);
+ let streak=0;for(let i=4;i>=0&&values[i]>0;i--)streak++;
+ const base=Number.isFinite(avgVolume)&&avgVolume>0?5*avgVolume:null,ratio=base?net/base:null,strength=base?clamp(ratio/.10):gross?clamp(net/gross)*.5:0;
+ const parts={frequency:25*buy/5,strength:45*strength,streak:30*streak/5};
+ return {score:parts.frequency+parts.strength+parts.streak,parts,buy,net,streak,ratio,method:base?'volume':'fallback'};
+}
 var industryEvidence={companies:{}};
 function companyIndustryDetail(co){return industryEvidence.companies[co.yahoo]||sectorCycleAssessment([])}
 if(typeof document!=='undefined')fetch('/weighted-seed.json').then(r=>r.ok?r.json():null).then(data=>{if(!data?.rows)return;applySectorCycle(data.rows);industryEvidence.companies=Object.fromEntries(data.rows.map(r=>[r.yahoo,r.report.industry]));if(typeof selectedCompany!=='undefined'&&selectedCompany){const co=companyForSymbol(selectedCompany);if(co)refreshCompanyReport(co)}}).catch(()=>{});

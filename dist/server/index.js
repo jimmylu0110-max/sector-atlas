@@ -678,10 +678,10 @@ function continuityTechnicalDetail(q,live){const bars=q?.bars||[],a=bars.map(b=>
   ['上漲量能確認',5,price>previous?5*clamp((rv-.8)/1.2):0,`相對前收 ${(100*(price/previous-1)).toFixed(2)}%；上漲且量比2倍滿分`]
  ].map(([name,max,value,evidence])=>({name,max,value,evidence})),parts=Object.fromEntries(rows.map(r=>[r.name,r.value])),raw=rows.reduce((s,r)=>s+r.value,0),weak=price<m60;
  return{score:Math.round(Math.min(weak?25:100,raw)*10)/10,raw:Math.round(raw*10)/10,parts,rows,weak,date:useLive?live.sessionDate:q?.date,reason:weak?'跌破60MA：技術最高25分，排除進攻':'11項細分技術規則；不等同買進訊號'};}
-function continuityChipScore(symbol,flows,date){
+function continuityChipScore(symbol,flows,date,avgVolume){
  const market=symbol.endsWith('.TWO')?'TPEX':'TWSE',code=symbol.split('.')[0],days=Object.keys(flows).filter(d=>d<=date.replaceAll('-','')&&flows[d]?.markets?.[market]!=='no_data').sort().slice(-5);
  if(days.length!==5)return null;
- const assess=key=>{const values=days.map(d=>{const row=flows[d]?.details?.[code];return row&&(row.market||'TWSE')===market?row[key]:null});if(!values.every(valid))return null;const gross=values.reduce((s,v)=>s+Math.abs(v),0),net=values.reduce((s,v)=>s+v,0);let streak=0;for(let i=4;i>=0&&values[i]>0;i--)streak++;return 30*values.filter(v=>v>0).length/5+(gross?40*Math.max(0,net/gross):0)+30*streak/5};
+ const assess=key=>{const values=days.map(d=>{const row=flows[d]?.details?.[code];return row&&(row.market||'TWSE')===market?row[key]:null});return chipFlowPart(values,avgVolume)?.score??null};
  const foreign=assess('foreign'),trust=assess('trust');return valid(foreign)&&valid(trust)?Math.round((foreign+trust)/2*10)/10:null;
 }
 function continuityQuoteAtDate(q,date){const bars=(q?.bars||[]).filter(b=>b.date<=date),last=bars.at(-1);if(last?.date!==date)return null;const volumes=bars.slice(-21,-1).map(b=>b.v),average=volumes.length===20&&volumes.every(valid)?volumes.reduce((a,b)=>a+b,0)/20:null;return {...q,bars,date,price:last.c,rvol:average>0&&valid(last.v)?last.v/average:null,partial:q.date===date?q.partial:false};}
@@ -703,7 +703,7 @@ function continuityClosingSnapshot(quotes,flows,allowed,now=Date.now(),targetDat
  if(!date)return null;
  const flow=flows[date.replaceAll('-','')];if(flow?.markets?.TWSE!=='ok'||flow?.markets?.TPEX!=='ok')return null;
  const known=[],ranked=[],metrics={};
- for(const [symbol,raw]of Object.entries(quotes)){if(!allowed.has(symbol))continue;const q=continuityQuoteAtDate(raw,date);if(!q||q.partial===true)continue;const t=continuityTechnicalDetail(q),chips=continuityChipScore(symbol,flows,date);if(!valid(t.score)||!valid(chips))continue;known.push(symbol);metrics[symbol]=persistenceDetail(q,symbol,flows,date);if(!t.weak)ranked.push({symbol,tech:t.score,combined:t.score*.6+chips*.4})}
+ for(const [symbol,raw]of Object.entries(quotes)){if(!allowed.has(symbol))continue;const q=continuityQuoteAtDate(raw,date);if(!q||q.partial===true)continue;const t=continuityTechnicalDetail(q),chips=continuityChipScore(symbol,flows,date,chipAverageVolume(q.bars));if(!valid(t.score)||!valid(chips))continue;known.push(symbol);metrics[symbol]=persistenceDetail(q,symbol,flows,date);if(!t.weak)ranked.push({symbol,tech:t.score,combined:t.score*.6+chips*.4})}
  ranked.sort((a,b)=>b.combined-a.combined||b.tech-a.tech||a.symbol.localeCompare(b.symbol));
  if(known.length<Math.ceil(allowed.size*.8))return null;
  for(const symbol of known)if(metrics[symbol])metrics[symbol].percentile=0;
@@ -809,6 +809,18 @@ function applySectorCycle(rows,now=Date.now()){
  for(const members of groups.values()){const industry=sectorCycleAssessment(members.map(r=>r.sectorFeatures),now);for(const row of members){const scores={...row.report.scores,industry:industry.score};row.report={...weightedComposition(scores,row.report.newsStatus),industry};row.sourceDates={...row.sourceDates,industry:industry.date};row.report.sourceDates=row.sourceDates;row.report.stale=Object.entries({basic:200,technical:7,chips:7,news:3}).filter(([key,days])=>{if(!Number.isFinite(scores[key])&&!(key==='news'&&row.report.newsStatus==='empty'))return false;const raw=row.sourceDates[key]||'',date=/^\d{8}$/.test(raw)?raw.slice(0,4)+'-'+raw.slice(4,6)+'-'+raw.slice(6):raw;return !Number.isFinite(Date.parse(date))||now-Date.parse(date)>days*86400000}).map(([key])=>key);row.refreshIncomplete=!Number.isFinite(row.report.total)||row.report.stale.length>0}}
 }
 
+// Unified institutional-flow core (v2). One formula for ranking, weighted total and tiers.
+// Net buying is measured against the stock's own 20-day average volume, so a token
+// 10-share daily buy no longer earns full marks on a heavily traded stock.
+function chipAverageVolume(bars){const v=(bars||[]).slice(-20).map(b=>b?.v).filter(x=>Number.isFinite(x)&&x>=0);return v.length>=10?v.reduce((a,b)=>a+b,0)/v.length:null}
+function chipFlowPart(values,avgVolume){
+ if(!Array.isArray(values)||values.length!==5||!values.every(Number.isFinite))return null;
+ const clamp=x=>Math.max(0,Math.min(1,x)),buy=values.filter(v=>v>0).length,net=values.reduce((s,v)=>s+v,0),gross=values.reduce((s,v)=>s+Math.abs(v),0);
+ let streak=0;for(let i=4;i>=0&&values[i]>0;i--)streak++;
+ const base=Number.isFinite(avgVolume)&&avgVolume>0?5*avgVolume:null,ratio=base?net/base:null,strength=base?clamp(ratio/.10):gross?clamp(net/gross)*.5:0;
+ const parts={frequency:25*buy/5,strength:45*strength,streak:30*streak/5};
+ return {score:parts.frequency+parts.strength+parts.streak,parts,buy,net,streak,ratio,method:base?'volume':'fallback'};
+}
 // shared-score-policy:end
 const sharedRankingRule='weighted-35-20-25-15-5-v3';
 function sharedBasicScore(f){return basicFinancialPoint(f)?.score??null}
@@ -881,7 +893,7 @@ async function sharedRankingBatch(request,env,state,token){
   const point=basicFinancialPoint(f),basic=point?.score,technical=continuityTechnicalDetail(q?{...q,partial:false}:null).score,newsScore=newsStatus==='empty'?null:sharedNewsScore(news?{...news,rows:industryNewsFilter(news.rows||[],industry)}:null);
   if(point&&(!valid(scores.basic)||point.date>=(sourceDates.basic||''))){scores.basic=basic;sourceDates.basic=point.date;row.basicPoint=point}
   if(valid(technical)&&(q.date||'')>=(sourceDates.technical||'')){scores.technical=technical;sourceDates.technical=q.date}
-  const market=row.yahoo.endsWith('.TWO')?'TPEX':'TWSE',goodFlows=flows,date=q?.date||new Date().toISOString().slice(0,10),chips=continuityChipScore(row.yahoo,goodFlows,date);
+  const market=row.yahoo.endsWith('.TWO')?'TPEX':'TWSE',goodFlows=flows,date=q?.date||new Date().toISOString().slice(0,10),chipVolume=chipAverageVolume(q?.bars);if(valid(chipVolume))row.chipVolume=chipVolume;const chips=continuityChipScore(row.yahoo,goodFlows,date,row.chipVolume);
   const chipDate=Object.keys(goodFlows).filter(d=>d<=date.replaceAll('-','')&&goodFlows[d]?.markets?.[market]==='ok').sort().at(-1);
   if(valid(chips)&&(chipDate||'')>=(sourceDates.chips||'')){scores.chips=chips;sourceDates.chips=chipDate}
   if(newsStatus!=='unavailable'){scores.news=newsScore;sourceDates.news=news.lastSuccessfulFetch||news.persistedAt||news.fetchedAt||new Date().toISOString()}
@@ -896,7 +908,7 @@ async function sharedRankingBatch(request,env,state,token){
  }));
  // Daily institutional data covers the entire universe; never wait for each quote batch.
  await flowWork;
- for(const row of rows){const market=row.yahoo.endsWith('.TWO')?'TPEX':'TWSE',available=flows,latest=Object.keys(available).filter(d=>available[d]?.markets?.[market]==='ok').sort().at(-1),score=latest?continuityChipScore(row.yahoo,available,latest):null;if(valid(score)&&latest>=(row.sourceDates.chips||'')){row.report.scores.chips=score;row.sourceDates.chips=latest}}
+ for(const row of rows){const market=row.yahoo.endsWith('.TWO')?'TPEX':'TWSE',available=flows,latest=Object.keys(available).filter(d=>available[d]?.markets?.[market]==='ok').sort().at(-1),score=latest?continuityChipScore(row.yahoo,available,latest,row.chipVolume):null;if(valid(score)&&latest>=(row.sourceDates.chips||'')){row.report.scores.chips=score;row.sourceDates.chips=latest}}
  applySectorCycle(rows);
  payload.checked=rows.filter(r=>r.checkedAt).length;
  // Publish one complete batch atomically; an expired writer cannot overwrite a new lease.
@@ -1116,7 +1128,7 @@ async function globalBenchmarkResponse(request){
 // Computed once per trading day on the server, stored in D1, identical for every device.
 // Inputs: official closing bars, institutional flows, margin balances and TDCC holders.
 // Missing inputs are never treated as zero.
-const tierRule='tiers-v1',tierStart='2026-10-01',tierMinTurnover=5e6;
+const tierRule='tiers-v2',tierStart='2026-10-01',tierMinTurnover=5e6;
 const tierBounds=[[5,8],[20,25],[50,60],[100,120],[200,230]],tierNames=['領先','前段','預備','觀察','潛伏'];
 let tierLastKick=0;
 async function tierTables(db){
@@ -1182,9 +1194,9 @@ function tierAdjustedBars(map,date){
  for(let i=out.length-1;i>0;i--){const b=out[i],prev=list[i-1];if(valid(b.ref)&&b.ref>0&&valid(prev.c)&&prev.c>0&&Math.abs(b.ref/prev.c-1)>.005)factor*=b.ref/prev.c;if(factor!==1){const p=out[i-1];p.o*=factor;p.h*=factor;p.l*=factor;p.c*=factor}}
  return out;
 }
-function tierFlowAssess(days,code,key){const values=days.map(d=>d?.[code]?.[key]);if(values.length!==5||!values.every(valid))return null;const gross=values.reduce((s,v)=>s+Math.abs(v),0),net=values.reduce((s,v)=>s+v,0);let streak=0;for(let i=4;i>=0&&values[i]>0;i--)streak++;return(30*values.filter(v=>v>0).length/5+(gross?40*Math.max(0,net/gross):0)+30*streak/5)/100}
-function tierChipScore(code,flowDays,marginNow,marginBefore,owners,date){
- const f=tierFlowAssess(flowDays,code,'foreign'),t=tierFlowAssess(flowDays,code,'trust');if(!valid(f)||!valid(t))return{score:null};
+function tierFlowAssess(days,code,key,avgVolume){const r=chipFlowPart(days.map(d=>d?.[code]?.[key]),avgVolume);return r?r.score/100:null}
+function tierChipScore(code,flowDays,marginNow,marginBefore,owners,date,avgVolume){
+ const f=tierFlowAssess(flowDays,code,'foreign',avgVolume),t=tierFlowAssess(flowDays,code,'trust',avgVolume);if(!valid(f)||!valid(t))return{score:null};
  let got=60*1,max=60,parts={foreign:Math.round(f*300)/10,trust:Math.round(t*300)/10};got=f*30+t*30;
  const series=(owners[code]||[]).filter(r=>r.date<=date),last=series.at(-1),base=series.at(-3);
  if(last&&base&&Date.parse(date)-Date.parse(last.date)<=10*864e5){const v=25*tierClamp((last.v-base.v)/1);got+=v;max+=25;parts.holders=Math.round(v*10)/10}
@@ -1214,7 +1226,7 @@ async function tierComputeDate(db,seeds,owners,date,origin){
  const universe=new Set([...seeds.directory,...Object.keys(today)].filter(s=>/^\d{4}\.TWO?$/.test(s))),rows={},tech=[],chip=[];
  for(const symbol of universe){const bars=tierAdjustedBars(seeds.bars[symbol],date),last=bars.at(-1);if(last?.date!==date)continue;
   const volumes=bars.slice(-21,-1).map(b=>b.v),avgV=volumes.length===20&&volumes.every(valid)?volumes.reduce((a,b)=>a+b,0)/20:null,turnover=valid(last.t)?last.t:valid(last.v)?last.v*last.c:null;
-  const t=continuityTechnicalDetail({bars,price:last.c,date,rvol:avgV>0&&valid(last.v)?last.v/avgV:null,partial:false}),code=symbol.split('.')[0],c=tierChipScore(code,flowDays,marginNow,marginBefore,owners,date),liquid=valid(turnover)&&turnover>=tierMinTurnover;
+  const t=continuityTechnicalDetail({bars,price:last.c,date,rvol:avgV>0&&valid(last.v)?last.v/avgV:null,partial:false}),code=symbol.split('.')[0],c=tierChipScore(code,flowDays,marginNow,marginBefore,owners,date,avgV),liquid=valid(turnover)&&turnover>=tierMinTurnover;
   rows[symbol]={ts:valid(t.score)?t.score:null,cs:c.score,cp:c.parts||null,cv:c.coverage||null,liq:liquid,bars};
   if(liquid&&valid(t.score))tech.push(symbol);if(liquid&&valid(c.score))chip.push(symbol)}
  tech.sort((a,b)=>rows[b].ts-rows[a].ts||a.localeCompare(b));chip.sort((a,b)=>rows[b].cs-rows[a].cs||a.localeCompare(b));

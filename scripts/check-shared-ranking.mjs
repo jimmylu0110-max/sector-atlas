@@ -51,7 +51,7 @@ const after=sql.prepare('SELECT * FROM weighted_ranking_state').get(),body=JSON.
 assert.equal(after.version,2);assert.equal(body.checked,2);
 assert.equal(body.rows[0].report.total,null,'Missing industry evidence must not be reweighted or fabricated');
 assert.equal(body.rows[0].report.newsStatus,'empty');assert.equal(body.rows[0].report.weights.news,0);assert.ok(Math.abs(body.rows[0].report.weights.basic-35/95)<1e-10);
-assert.equal(body.rows[0].report.scores.chips,100);assert.equal(body.rows[0].refreshIncomplete,true);
+assert.equal(body.rows[0].report.scores.chips,77.5,'Without volume, token net buying cannot earn full strength');assert.equal(body.rows[0].refreshIncomplete,true);
 assert.equal(after.lease_token,null);
 console.log('Shared ranking formula, source validity, device parity, deterministic ties, lease, stale writer and no-store checks passed');
 // Retry fairness, bounded backoff and independent source schedules.

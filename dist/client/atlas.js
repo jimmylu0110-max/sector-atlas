@@ -12,9 +12,9 @@ function companyFlow(co,key){if(co.market!=='TW')return [];const market=co.yahoo
 function chipScore(co){return chipDetail(co).score}
 function chipDetail(co){if(co.market!=='TW'||!/\.(TW|TWO)$/.test(co.yahoo))return{score:null,reason:'市場法人資料尚未接通'};
  const f=companyFlow(co,'foreign').slice(-5),t=companyFlow(co,'trust').slice(-5);if(f.length<5||t.length<5||!f.concat(t).every(x=>finite(x.value)))return{score:null,reason:'至少需要5個交易日外資與投信資料'};
- const rows=[];for(const [name,source]of [['外資',f],['投信',t]]){const a=source.map(x=>x.value),gross=a.reduce((s,v)=>s+Math.abs(v),0),net=a.reduce((s,v)=>s+v,0),buy=a.filter(v=>v>0).length;let streak=0;for(let i=a.length-1;i>=0&&a[i]>0;i--)streak++;
- rows.push({name:name+'買超頻率',max:15,value:15*buy/5,evidence:`近5日買超${buy}日／5日`},{name:name+'淨買力度',max:20,value:gross?20*Math.max(0,net/gross):0,evidence:`5日淨買 ${(net/1000).toFixed(1)}張；淨買／買賣絕對量 ${gross?(net/gross*100).toFixed(1):'0'}%`},{name:name+'連買延續',max:15,value:15*streak/5,evidence:`截至資料日連續買超${streak}日（最多計5日）`});}
- const parts=Object.fromEntries(rows.map(r=>[r.name,r.value]));return{score:Math.round(rows.reduce((s,r)=>s+r.value,0)*10)/10,parts,rows,date:f.at(-1).date,reason:'外資與投信各50分；分點、大戶週資料另列證據，不冒充同日即時籌碼'};}
+ const avg=typeof chipAverageVolume==='function'?chipAverageVolume(quoteFor(co)?.bars):null,rows=[];for(const [name,source]of [['外資',f],['投信',t]]){const r=chipFlowPart(source.map(x=>x.value),avg),half=v=>v/2;
+ rows.push({name:name+'買超頻率',max:12.5,value:half(r.parts.frequency),evidence:`近5日買超${r.buy}日／5日`},{name:name+'淨買力度',max:22.5,value:half(r.parts.strength),evidence:r.method==='volume'?`5日淨買 ${(r.net/1000).toFixed(1)}張＝5日均量的 ${(r.ratio*100).toFixed(1)}%；達10%滿分`:`5日淨買 ${(r.net/1000).toFixed(1)}張；缺成交量，力度最多給一半`},{name:name+'連買延續',max:15,value:half(r.parts.streak),evidence:`截至資料日連續買超${r.streak}日（最多計5日）`});}
+ const parts=Object.fromEntries(rows.map(r=>[r.name,r.value]));return{score:Math.round(rows.reduce((s,r)=>s+r.value,0)*10)/10,parts,rows,date:f.at(-1).date,reason:'外資與投信各50分；淨買力度以占20日均量比例計算，與排行、分層同一套籌碼公式'};}
 
 function atlasScore(c){
  const rows=visibleCompanies(c),values=rows.map(co=>rankingScores(co)),ts=values.map(v=>v.tech).filter(finite),cs=values.map(v=>v.chips).filter(finite),pairs=values.filter(v=>finite(v.combined)),tech=ts.length?mean(ts):null,chips=cs.length?mean(cs):null,n=rows.length,coverage=scoreMode==='technical'?ts.length:scoreMode==='chips'?cs.length:pairs.length,complete=n>0&&coverage===n;
