@@ -51,4 +51,5 @@ const seeds=await ctx.tierSeeds(env,'https://atlas.local');for(const d of ['2026
 const adj=ctx.tierAdjustedBars(seeds.bars['1101.TW'],'2026-11-04');const a=adj.at(-2).c,bb=adj.at(-1).c;assert.ok(Math.abs(bb/a-1)<.03,'adjusted close continuous across ex-dividend');
 // Idempotent: another run changes nothing.
 assert.equal((await ctx.runTierPipeline(env,'https://atlas.local')).status,'current');
+{const ls=rows.map(r=>r.ls).filter(Number.isFinite);assert.ok(ls.length>0&&ls.every(v=>v>=0&&v<=100),'launch score 0-100');const ord={double:0,tech:1,chip:2};for(let i=1;i<api.focus.length;i++){const a=api.focus[i-1],b=api.focus[i];if(a.kind===b.kind)assert.ok((a.ls??-1)>=(b.ls??-1),'focus sorted by launch score')}}
 console.log('Daily tiers passed: holiday skip, gap backfill, hysteresis tiers, one-day grace, ex-rights adjustment, continuity after 20 days, focus list, idempotent.');

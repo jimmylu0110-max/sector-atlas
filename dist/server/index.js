@@ -1128,7 +1128,7 @@ async function globalBenchmarkResponse(request){
 // Computed once per trading day on the server, stored in D1, identical for every device.
 // Inputs: official closing bars, institutional flows, margin balances and TDCC holders.
 // Missing inputs are never treated as zero.
-const tierRule='tiers-v2',tierStart='2026-10-01',tierMinTurnover=5e6;
+const tierRule='tiers-v3',tierStart='2026-10-01',tierMinTurnover=5e6;
 const tierBounds=[[5,8],[20,25],[50,60],[100,120],[200,230]],tierNames=['領先','前段','預備','觀察','潛伏'];
 let tierLastKick=0;
 async function tierTables(db){
@@ -1203,6 +1203,14 @@ function tierChipScore(code,flowDays,marginNow,marginBefore,owners,date,avgVolum
  const now=marginNow?.[code],before=marginBefore?.[code];if(valid(now)&&valid(before)&&before>0){const r=(now-before)/before,v=15*tierClamp((.10-r)/.13);got+=v;max+=15;parts.margin=Math.round(v*10)/10}
  return{score:Math.round(got/max*1000)/10,parts,coverage:(max===100?4:max===85||max===75?3:2)};
 }
+// 起漲分 (launch score, backtest 2025-12..2026-11): cross-sectional percentiles among liquid stocks,
+// technical 45% + chips 35% + "not yet extended" 20% (lower 20-day return ranks higher).
+// In the backtest this was the only blend whose top 50 beat the market in every quarter at 10 days.
+function tierLaunchScores(rows){
+ const pool=Object.keys(rows).filter(s=>rows[s].liq&&valid(rows[s].ts)&&valid(rows[s].cs)&&valid(rows[s].r20));if(pool.length<50)return;
+ const pct=(key,dir)=>{const sorted=[...pool].sort((a,b)=>dir*(rows[a][key]-rows[b][key])||a.localeCompare(b)),m=new Map();sorted.forEach((s,i)=>m.set(s,i/(sorted.length-1)));return m};
+ const t=pct('ts',1),c=pct('cs',1),e=pct('r20',-1);for(const s of pool)rows[s].ls=Math.round(100*(.45*t.get(s)+.35*c.get(s)+.20*e.get(s)));
+}
 function tierContinuity(bars,history,symbol,today){
  if(bars.length<65)return{score:null,reason:'K線不足65根'};const closes=bars.map(b=>b.c),avg=(a,n)=>a.length>=n?a.slice(-n).reduce((s,v)=>s+v,0)/n:null,c=closes.at(-1),m20=avg(closes,20),m60=avg(closes,60),p20=avg(closes.slice(0,-5),20),p60=avg(closes.slice(0,-5),60);
  if(![c,m20,m60,p20,p60].every(valid))return{score:null,reason:'均線資料不足'};
@@ -1227,18 +1235,18 @@ async function tierComputeDate(db,seeds,owners,date,origin){
  for(const symbol of universe){const bars=tierAdjustedBars(seeds.bars[symbol],date),last=bars.at(-1);if(last?.date!==date)continue;
   const volumes=bars.slice(-21,-1).map(b=>b.v),avgV=volumes.length===20&&volumes.every(valid)?volumes.reduce((a,b)=>a+b,0)/20:null,turnover=valid(last.t)?last.t:valid(last.v)?last.v*last.c:null;
   const t=continuityTechnicalDetail({bars,price:last.c,date,rvol:avgV>0&&valid(last.v)?last.v/avgV:null,partial:false}),code=symbol.split('.')[0],c=tierChipScore(code,flowDays,marginNow,marginBefore,owners,date,avgV),liquid=valid(turnover)&&turnover>=tierMinTurnover;
-  rows[symbol]={ts:valid(t.score)?t.score:null,cs:c.score,cp:c.parts||null,cv:c.coverage||null,liq:liquid,bars};
+  const base20=bars.at(-21)?.c,r20=valid(base20)&&base20>0?last.c/base20-1:null;rows[symbol]={ts:valid(t.score)?t.score:null,cs:c.score,cp:c.parts||null,cv:c.coverage||null,liq:liquid,r20,bars};
   if(liquid&&valid(t.score))tech.push(symbol);if(liquid&&valid(c.score))chip.push(symbol)}
  tech.sort((a,b)=>rows[b].ts-rows[a].ts||a.localeCompare(b));chip.sort((a,b)=>rows[b].cs-rows[a].cs||a.localeCompare(b));
- tech.forEach((s,i)=>rows[s].tr=i+1);chip.forEach((s,i)=>rows[s].cr=i+1);
+ tech.forEach((s,i)=>rows[s].tr=i+1);chip.forEach((s,i)=>rows[s].cr=i+1);tierLaunchScores(rows);
  const out={};const recentPromo=(sym,kind)=>history.slice(-4).some(h=>['up','jump','new'].includes(h.rows?.[sym]?.[kind]?.move));
  for(const [symbol,r]of Object.entries(rows)){const p=prev?.rows?.[symbol],side=(kind,rank)=>{const before=p?.[kind]?.tier??null,tier=tierFor(rank,before),state=tierAdvance(p?.[kind]?.state,tier),move=tierMove(before,tier);return{tier,rank:rank??null,state,move,days:Number.isInteger(tier)?state[tier][0]:0,base:Number.isInteger(tier)?state[4][0]:0,gap:Number.isInteger(tier)&&state[tier][1]===2,from:move&&move!=='down'?before:null}};
-  const row={tr:r.tr??null,ts:r.ts,cr:r.cr??null,cs:r.cs,cp:r.cp,cv:r.cv,liq:r.liq,t:side('t',r.tr),c:side('c',r.cr)};row.cont=tierContinuity(r.bars,history,symbol,{rows:{[symbol]:{tr:row.tr}}});out[symbol]=row}
+  const row={tr:r.tr??null,ts:r.ts,cr:r.cr??null,cs:r.cs,ls:r.ls??null,cp:r.cp,cv:r.cv,liq:r.liq,t:side('t',r.tr),c:side('c',r.cr)};row.cont=tierContinuity(r.bars,history,symbol,{rows:{[symbol]:{tr:row.tr}}});out[symbol]=row}
  for(const [symbol,row]of Object.entries(out)){const prevCont=history.at(-5)?.rows?.[symbol]?.cont?.score;row.stage=tierStage(row,prevCont);for(const k of ['t','c'])if(row[k].state.every(x=>x[0]===0))delete row[k].state}
  const enters50=x=>Number.isInteger(x.tier)&&x.tier<=2&&!(Number.isInteger(x.from)&&x.from<=2)&&['up','jump','new'].includes(x.move);
  const focus=[];for(const [symbol,row]of Object.entries(out)){const techRise=(row.t.move==='jump'||enters50(row.t))&&row.t.days<=3,chipTurn=row.c.move==='jump'||enters50(row.c),techWeek=['up','jump','new'].includes(row.t.move)||recentPromo(symbol,'t'),chipWeek=['up','jump','new'].includes(row.c.move)||recentPromo(symbol,'c'),todayPromo=['up','jump','new'].includes(row.t.move)||['up','jump','new'].includes(row.c.move);
-  const kind=techWeek&&chipWeek&&todayPromo&&Number.isInteger(row.t.tier)&&Number.isInteger(row.c.tier)?'double':techRise?'tech':chipTurn?'chip':null;if(kind)focus.push({symbol,kind,cont:row.cont?.score??null})}
- const order={double:0,tech:1,chip:2};focus.sort((a,b)=>order[a.kind]-order[b.kind]||(b.cont??-1)-(a.cont??-1)||a.symbol.localeCompare(b.symbol));
+  const kind=techWeek&&chipWeek&&todayPromo&&Number.isInteger(row.t.tier)&&Number.isInteger(row.c.tier)?'double':techRise?'tech':chipTurn?'chip':null;if(kind)focus.push({symbol,kind,cont:row.cont?.score??null,ls:row.ls})}
+ const order={double:0,tech:1,chip:2};focus.sort((a,b)=>order[a.kind]-order[b.kind]||(b.ls??-1)-(a.ls??-1)||(b.cont??-1)-(a.cont??-1)||a.symbol.localeCompare(b.symbol));
  const payload={rows:out,focus,ranked:{tech:tech.length,chip:chip.length,universe:universe.size},inputs:{margin:!!marginNow,holdersAsOf:null}};
  await db.prepare('INSERT INTO tier_days(date,rule,payload,created_at) VALUES(?,?,?,?) ON CONFLICT(date) DO UPDATE SET rule=excluded.rule,payload=excluded.payload,created_at=excluded.created_at').bind(date,tierRule,JSON.stringify(payload),new Date().toISOString()).run();
  return true;
@@ -1262,7 +1270,7 @@ async function dailyTiersResponse(request,env,ctx){
  try{const db=env.DB;await tierTables(db);const r=await db.prepare('SELECT date,payload,created_at FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 1').bind(tierRule).first();
   if(ctx?.waitUntil&&Date.now()-tierLastKick>60000){tierLastKick=Date.now();ctx.waitUntil(runTierPipeline(env,new URL(request.url).origin).catch(()=>{}))}
   if(!r)return json({status:'building',rule:tierRule,rows:{},focus:[]},200);
-  const p=JSON.parse(r.payload),rows={};for(const [s,row]of Object.entries(p.rows))rows[s]={tr:row.tr,ts:row.ts,cr:row.cr,cs:row.cs,cp:row.cp,cv:row.cv,liq:row.liq,t:{tier:row.t.tier,rank:row.t.rank,move:row.t.move,days:row.t.days,base:row.t.base,gap:row.t.gap,from:row.t.from},c:{tier:row.c.tier,rank:row.c.rank,move:row.c.move,days:row.c.days,base:row.c.base,gap:row.c.gap,from:row.c.from},cont:row.cont,stage:row.stage};
+  const p=JSON.parse(r.payload),rows={};for(const [s,row]of Object.entries(p.rows))rows[s]={tr:row.tr,ts:row.ts,cr:row.cr,cs:row.cs,ls:row.ls??null,cp:row.cp,cv:row.cv,liq:row.liq,t:{tier:row.t.tier,rank:row.t.rank,move:row.t.move,days:row.t.days,base:row.t.base,gap:row.t.gap,from:row.t.from},c:{tier:row.c.tier,rank:row.c.rank,move:row.c.move,days:row.c.days,base:row.c.base,gap:row.c.gap,from:row.c.from},cont:row.cont,stage:row.stage};
   const res=json({status:'ok',rule:tierRule,asOf:r.date,computedAt:r.created_at,tierNames,tierBounds,rows,focus:p.focus,ranked:p.ranked});res.headers.set('cache-control','public,max-age=60');return res;
  }catch(e){console.error('daily tiers unavailable',e?.message);return json({status:'unavailable',rows:{},focus:[]},503)}
 }
