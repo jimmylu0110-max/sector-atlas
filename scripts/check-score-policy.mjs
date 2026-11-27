@@ -3,7 +3,8 @@ const c=vm.createContext({Date}),policy=fs.readFileSync('dist/client/score-polic
 // 加權總分＝動能45＋基本35＋產業20；動能＝(技術50＋籌碼30＋延續20)×0.8＋大戶位階×0.2
 const scores={basic:80,industry:75,chips:60,technical:70,continuity:50,holders:90,news:50},near=(a,b)=>Math.abs(a-b)<1e-9;
 assert.ok(near(c.momentumComposite(scores),68.4));assert.ok(near(c.weightedComposition(scores,'ok').total,.45*68.4+.35*80+.2*75));
-assert.ok(near(c.weightedComposition({...scores,holders:null},'ok').total,.45*63+.35*80+.2*75),'without holder data momentum falls back to 50/30/20');
+assert.ok(near(c.weightedComposition({...scores,holders:null},'ok').total,.45*63+.35*80+.2*75),'without holder data momentum is technical 50, chips 30, continuity 20');
+assert.ok(near(c.momentumComposite({technical:70,chips:60,holders:90}),(70*40+60*24+90*20)/84),'missing continuity spreads its weight');
 assert.ok(near(c.weightedComposition({...scores,news:null},'unavailable').total,c.weightedComposition(scores,'ok').total),'news no longer affects the total');
 assert.equal(c.weightedComposition(scores,'ok').weights.news,0);
 assert.equal(c.weightedComposition({...scores,industry:null},'ok').total,null,'missing industry evidence leaves the total empty');
