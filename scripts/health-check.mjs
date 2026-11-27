@@ -21,6 +21,7 @@ const checks=[
  ['主力','/api/main-force?symbol=2330.TW',r=>r.ok],
  ['加權總分排行','/api/weighted-ranking',r=>Array.isArray(r.json?.rows)&&r.json.rows.length>0],
  ['延續分','/api/ranking-continuity',r=>r.json?.status==='ok'],
+ ['即時快照','/api/live-snapshot',r=>r.json?.status==='ok'&&r.json.count>1500],
  ['分層焦點','/api/daily-tiers',r=>['ok','building'].includes(r.json?.status)],
  ['資料新鮮度','/api/data-freshness',r=>r.ok]
 ];

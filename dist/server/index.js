@@ -1286,7 +1286,66 @@ async function dailyTiersResponse(request,env,ctx){
  }catch(e){console.error('daily tiers unavailable',e?.message);return json({status:'unavailable',rows:{},focus:[]},503)}
 }
 
-export default {async fetch(request,env,ctx){
+// ---- Live market (Durable Object) --------------------------------------------------------
+// One object fetches TWSE MIS quotes for the whole market in the background every 5 seconds
+// during the session (half the market per tick, so each stock refreshes every ~10 s), keeps the
+// latest compact snapshot, and serves deltas to browsers. Viewers never hit the upstream directly.
+const liveFields=['price','asOf','changePct','currentVolume','sessionOpen','sessionHigh','sessionLow','referencePrice','limitUp','limitDown','status'];
+const liveStatuses=['open','stale','closed','no_trade','preopen'];
+const liveTickMs=5000,liveSlices=2,liveChunk=50,liveConcurrency=5;
+function liveTaipeiMinute(now=Date.now()){const t=new Date(now+8*3600000);return {day:t.getUTCDay(),minute:t.getUTCHours()*60+t.getUTCMinutes(),date:t.toISOString().slice(0,10)}}
+function liveInSession(now=Date.now()){const {day,minute}=liveTaipeiMinute(now);return day>0&&day<6&&minute>=525&&minute<816}
+function liveCompact(q){return liveFields.map(k=>k==='status'?Math.max(0,liveStatuses.indexOf(q.status)):valid(q[k])?Math.round(q[k]*10000)/10000:null)}
+class MarketLive{
+ constructor(state,env){this.state=state;this.env=env;this.rows=new Map();this.changed=new Map();this.version=0;this.loaded=false;this.slice=0;this.symbols=null;this.fetchedAt=null;this.sessionDate=null;this.ticks=0;this.lastErrors=0}
+ async load(){if(this.loaded)return;this.loaded=true;const saved=await this.state.storage.get('snap');if(saved?.rows){this.rows=new Map(saved.rows);this.version=saved.version||0;this.fetchedAt=saved.fetchedAt||null;this.sessionDate=saved.sessionDate||null;for(const [s] of this.rows)this.changed.set(s,this.version)}}
+ async directory(){if(this.symbols)return this.symbols;const r=await this.env.ASSETS.fetch(new Request('https://assets.local/stock-directory.json'));const d=r.ok?await r.json():{};this.symbols=[...new Set((d.rows||[]).map(x=>x.yahoo).filter(s=>/^\d{4}\.(TW|TWO)$/.test(s)))];return this.symbols}
+ async ensureAlarm(){const at=await this.state.storage.getAlarm();if(!at||at<Date.now()-15000)await this.state.storage.setAlarm(Date.now()+200)}
+ async persist(){await this.state.storage.put('snap',{rows:[...this.rows],version:this.version,fetchedAt:this.fetchedAt,sessionDate:this.sessionDate})}
+ async tick(all=false){
+  const symbols=await this.directory();if(!symbols.length)return;
+  const picked=all||!this.rows.size?symbols:symbols.filter((_,i)=>i%liveSlices===this.slice);this.slice=(this.slice+1)%liveSlices;
+  const chunks=[];for(let i=0;i<picked.length;i+=liveChunk)chunks.push(picked.slice(i,i+liveChunk));
+  const next=this.version+1;let changed=0,errors=0,k=0;
+  await Promise.all(Array.from({length:Math.min(liveConcurrency,chunks.length)},async()=>{while(k<chunks.length){const batch=chunks[k++],channels=batch.map(s=>(s.endsWith('.TWO')?'otc_':'tse_')+s.split('.')[0]+'.tw');
+   try{const data=await external('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='+encodeURIComponent(channels.join('|'))+'&json=1&delay=0&_='+Date.now(),6000),limits=normalizeDailyLimits(data);
+    for(const [symbol,official]of Object.entries(limits)){const q=officialLimitQuote(official),old=this.rows.get(symbol);let arr=liveCompact(q);
+     if(!valid(q.price)){if(old&&old[11]===q.sessionDate){arr=old.slice(0,11);arr[3]=valid(q.currentVolume)?q.currentVolume:arr[3]}else continue}
+     arr.push(q.sessionDate);if(!old||JSON.stringify(old)!==JSON.stringify(arr)){this.rows.set(symbol,arr);this.changed.set(symbol,next);changed++}
+     if(q.sessionDate&&(!this.sessionDate||q.sessionDate>this.sessionDate))this.sessionDate=q.sessionDate}
+   }catch{errors++}}}));
+  if(changed)this.version=next;this.fetchedAt=new Date().toISOString();this.lastErrors=errors;this.ticks++;
+  if(changed&&(this.ticks%6===0||all))await this.persist();
+ }
+ async alarm(){
+  await this.load();
+  if(!liveInSession()){if(!this.closedDone){this.closedDone=true;try{await this.tick(true);await this.persist()}catch{}}return}
+  this.closedDone=false;await this.state.storage.setAlarm(Date.now()+liveTickMs);
+  try{await this.tick(false)}catch{}
+ }
+ async fetch(request){
+  await this.load();const url=new URL(request.url);
+  if(liveInSession())await this.ensureAlarm();
+  if(url.pathname.endsWith('/kick')){if(!this.rows.size||!liveInSession()&&(!this.fetchedAt||Date.now()-Date.parse(this.fetchedAt)>3600000))await this.tick(true);return json({ok:true,version:this.version,rows:this.rows.size,fetchedAt:this.fetchedAt})}
+  if(!this.rows.size){try{await this.tick(true)}catch{}}
+  const since=Math.floor(Number(url.searchParams.get('since'))||0),full=!since||since>this.version,rows={};
+  for(const [s,arr]of this.rows)if(full||(this.changed.get(s)||0)>since)rows[s]=arr;
+  const res=json({status:this.rows.size?'ok':'unavailable',version:this.version,full,fetchedAt:this.fetchedAt,sessionDate:this.sessionDate,live:liveInSession(),tickSeconds:liveTickMs/1000,errors:this.lastErrors,fields:[...liveFields,'sessionDate'],statuses:liveStatuses,count:this.rows.size,rows});
+  res.headers.set('cache-control','no-store');return res;
+ }
+}
+async function liveSnapshotResponse(request,env){
+ if(!env.MARKET_LIVE)return json({status:'unavailable',reason:'live market not configured'},503);
+ try{return await env.MARKET_LIVE.get(env.MARKET_LIVE.idFromName('tw')).fetch(request)}catch(e){return json({status:'unavailable'},503)}
+}
+async function siteScheduled(event,env,ctx){
+ const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
+ if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(env.MARKET_LIVE.get(env.MARKET_LIVE.idFromName('tw')).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}));return}
+ // Closing tiers, continuity and focus: compute any missing trading days (idempotent).
+ ctx.waitUntil(runTierPipeline(env,origin,12).catch(e=>console.error('tier cron',e?.message)));
+}
+
+export default {MarketLive,async scheduled(event,env,ctx){return siteScheduled(event,env,ctx)},async fetch(request,env,ctx){
   const url=new URL(request.url);
   if(ctx?.waitUntil&&env?.NEWEBPAY_HASH_KEY&&Date.now()-npLastSweep>600000)ctx.waitUntil(sweepPendingAlters(env));
   if(url.pathname==='/api/opening-quotes'){
@@ -1304,6 +1363,7 @@ export default {async fetch(request,env,ctx){
   if(url.pathname==='/api/weighted-ranking')return sharedWeightedRankingResponse(request,env,ctx);
   if(url.pathname==='/api/ranking-continuity')return rankingContinuityResponse(request,env);
   if(url.pathname==='/api/daily-tiers')return dailyTiersResponse(request,env,ctx);
+  if(url.pathname==='/api/live-snapshot')return liveSnapshotResponse(request,env);
   if(url.pathname==='/api/member')return memberResponse(request,env);
   if(url.pathname==='/api/preferences')return preferenceResponse(request,env);
   if(url.pathname==='/api/subscription/cancel')return cancellationResponse(request,env);
