@@ -454,7 +454,7 @@ async function companyNewsResponse(request){
  let successful=0;const rows=new Map();
  // A stock code is often absent from headlines: broaden the second query.
  for(const query of [name+' '+symbol+' when:30d','"'+name+'" when:30d']){
-  try{const upstream=new URL('https://news.google.com/rss/search');upstream.search=new URLSearchParams({q:query,hl:'zh-TW',gl:'TW',ceid:'TW:zh-Hant'}).toString();const r=await fetch(upstream,{signal:AbortSignal.timeout(6000),headers:{accept:'application/rss+xml'}});if(!r.ok)throw Error('news upstream');const xml=await r.text();if(!xml.includes('<rss'))throw Error('invalid RSS');successful++;for(const row of parseCompanyNews(xml,name))rows.set(row.title,row);if(rows.size)break}catch{}
+  try{const upstream=new URL('https://news.google.com/rss/search');upstream.search=new URLSearchParams({q:query,hl:'zh-TW',gl:'TW',ceid:'TW:zh-Hant'}).toString();const r=await fetch(upstream,{signal:AbortSignal.timeout(9000),headers:{accept:'application/rss+xml,application/xml;q=0.9,*/*;q=0.8','user-agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36','accept-language':'zh-TW,zh;q=0.9'}});if(!r.ok){console.log('news upstream',r.status);throw Error('news upstream')}const xml=await r.text();if(!xml.includes('<rss'))throw Error('invalid RSS');successful++;for(const row of parseCompanyNews(xml,name))rows.set(row.title,row);if(rows.size)break}catch{}
  }
  // Empty is verified only when both searches succeeded; outages never earn a score.
  if(!rows.size&&successful<2)return json({status:'unavailable',rows:[]},502);
