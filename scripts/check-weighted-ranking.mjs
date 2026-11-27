@@ -1,10 +1,10 @@
 import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
 const report=fs.readFileSync('dist/client/company-report.js','utf8'),atlas=fs.readFileSync('dist/client/atlas.js','utf8');
-const ctx=vm.createContext({finite:Number.isFinite,quality:c=>c.basic,chipScore:c=>c.chips,technical:c=>c.tech,companyNewsAssessment:c=>({score:c.news,status:c.newsStatus||'ok'}),companyIndustryDetail:c=>({score:c.industry})});
+const ctx=vm.createContext({finite:Number.isFinite,quality:c=>c.basic,chipScore:c=>c.chips,technical:c=>c.tech,companyNewsAssessment:c=>({score:c.news,status:c.newsStatus||'ok'}),companyIndustryDetail:c=>({score:c.industry}),rankingScores:c=>({combined:c.momentum})});
 vm.runInContext(fs.readFileSync('dist/client/score-policy.js','utf8').split('var industryEvidence=')[0],ctx);
 vm.runInContext(report.slice(report.indexOf('function companyReportScores'),report.indexOf('function companyScoreAudit')),ctx);
-const full={yahoo:'A',name:'A',basic:80,industry:75,chips:60,tech:70,news:50},missing={...full,yahoo:'B',name:'B',basic:null};
-assert.equal(ctx.companyReportScores(full).total,71);assert.equal(ctx.companyReportScores(missing).total,null);assert.equal(ctx.companyReportScores(missing).coverage,65);
+const full={yahoo:'A',name:'A',basic:80,industry:75,chips:60,tech:70,news:50,momentum:60},missing={...full,yahoo:'B',name:'B',basic:null};
+assert.ok(Math.abs(ctx.companyReportScores(full).total-70)<1e-9,'動能60×45%＋基本80×35%＋產業75×20%＝70');assert.equal(ctx.companyReportScores(missing).total,null);assert.equal(ctx.companyReportScores(missing).coverage,65);
 ctx.rankingSortStates=new Map([['test',{key:'weightedTotal',dir:'desc'}]]);ctx.rankingSortValue=c=>ctx.companyReportScores(c).total;
 vm.runInContext(atlas.slice(atlas.indexOf('function sortRankingRows'),atlas.indexOf('function rankingCells')),ctx);
 for(const dir of ['asc','desc']){ctx.rankingSortStates.set('test',{key:'weightedTotal',dir});assert.equal(ctx.sortRankingRows([{co:missing},{co:full}],'test',()=>0).at(-1).co.yahoo,'B')}

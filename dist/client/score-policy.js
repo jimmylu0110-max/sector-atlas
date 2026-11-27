@@ -18,9 +18,12 @@ function basicFinancialPoint(f){
  }
  return candidates.sort((a,b)=>b.date.localeCompare(a.date))[0]||null;
 }
+// 動能分：與排行榜相同＝技術40＋籌碼24＋延續16＋大戶持股位階20（無大戶資料時 技術50＋籌碼30＋延續20）。
+function momentumComposite(s){const ok=Number.isFinite,t=s?.technical,c=s?.chips,k=s?.continuity,h=s?.holders;if(!ok(t)||!ok(c)||!ok(k))return null;const base=t*.5+c*.3+k*.2;return ok(h)?base*.8+h*.2:base}
+// 加權總分＝動能45＋基本35＋產業20。技術、籌碼、新聞只透過動能或作參考，不另外計權。
 function weightedComposition(scores,newsStatus='pending'){
- const weights={basic:.35,industry:.20,chips:.25,technical:.15,news:.05};
- if(newsStatus==='empty'){weights.news=0;for(const k of ['basic','industry','chips','technical'])weights[k]/=.95}
+ scores={...scores,momentum:Number.isFinite(scores?.momentum)?scores.momentum:momentumComposite(scores)};
+ const weights={momentum:.45,basic:.35,industry:.20,chips:0,technical:0,news:0};
  const known=Object.keys(weights).filter(k=>weights[k]>0&&Number.isFinite(scores[k])),coverage=known.reduce((n,k)=>n+weights[k]*100,0),subtotal=known.reduce((n,k)=>n+scores[k]*weights[k],0);
  return {scores,weights,newsStatus,coverage,subtotal,total:coverage>99.999?subtotal:null};
 }

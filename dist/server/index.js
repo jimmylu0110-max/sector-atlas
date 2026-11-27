@@ -773,9 +773,12 @@ function basicFinancialPoint(f){
  }
  return candidates.sort((a,b)=>b.date.localeCompare(a.date))[0]||null;
 }
+// 動能分：與排行榜相同＝技術40＋籌碼24＋延續16＋大戶持股位階20（無大戶資料時 技術50＋籌碼30＋延續20）。
+function momentumComposite(s){const ok=Number.isFinite,t=s?.technical,c=s?.chips,k=s?.continuity,h=s?.holders;if(!ok(t)||!ok(c)||!ok(k))return null;const base=t*.5+c*.3+k*.2;return ok(h)?base*.8+h*.2:base}
+// 加權總分＝動能45＋基本35＋產業20。技術、籌碼、新聞只透過動能或作參考，不另外計權。
 function weightedComposition(scores,newsStatus='pending'){
- const weights={basic:.35,industry:.20,chips:.25,technical:.15,news:.05};
- if(newsStatus==='empty'){weights.news=0;for(const k of ['basic','industry','chips','technical'])weights[k]/=.95}
+ scores={...scores,momentum:Number.isFinite(scores?.momentum)?scores.momentum:momentumComposite(scores)};
+ const weights={momentum:.45,basic:.35,industry:.20,chips:0,technical:0,news:0};
  const known=Object.keys(weights).filter(k=>weights[k]>0&&Number.isFinite(scores[k])),coverage=known.reduce((n,k)=>n+weights[k]*100,0),subtotal=known.reduce((n,k)=>n+scores[k]*weights[k],0);
  return {scores,weights,newsStatus,coverage,subtotal,total:coverage>99.999?subtotal:null};
 }
@@ -857,6 +860,8 @@ function rankingRepairBatch(rows,start,now=Date.now()){
 }
 async function sharedRankingBatch(request,env,state,token){
  const db=memberDatabase(env),payload=JSON.parse(state.payload),rows=payload.rows,cursor=state.cursor,start=cursor%rows.length,batch=rankingRepairBatch(rows,start);
+ // Momentum inputs from the latest closing tiers (continuity, holder-share percentile).
+ try{const ex=await tierInput(db,'momentum-extras');if(ex?.rows)for(const r of rows){if(!r.report?.scores)continue;const e=ex.rows[r.yahoo];r.report.scores.continuity=e?.[0]??null;r.report.scores.holders=e?.[1]??null}}catch{}
  const bounded=(work,ms=16000)=>new Promise(resolve=>{const timer=setTimeout(()=>resolve(null),ms);Promise.resolve(work).then(value=>{clearTimeout(timer);resolve(value)},()=>{clearTimeout(timer);resolve(null)})}),read=(response,ms)=>bounded(Promise.resolve(response).then(r=>r?.ok?r.json():null),ms),req=path=>new Request(new URL(path,request.url));
  // Re-score saved financial statements independently of slow external fetches.
  const basicStart=payload.basicCursor||0,basicBatch=rows.slice(basicStart,basicStart+64);
@@ -1253,6 +1258,7 @@ async function tierComputeDate(db,seeds,owners,date,origin){
   const kind=techWeek&&chipWeek&&todayPromo&&Number.isInteger(row.t.tier)&&Number.isInteger(row.c.tier)?'double':techRise?'tech':chipTurn?'chip':null;if(kind)focus.push({symbol,kind,cont:row.cont?.score??null,ls:row.ls})}
  const order={double:0,tech:1,chip:2};focus.sort((a,b)=>order[a.kind]-order[b.kind]||(b.ls??-1)-(a.ls??-1)||(b.cont??-1)-(a.cont??-1)||a.symbol.localeCompare(b.symbol));
  const payload={rows:out,focus,ranked:{tech:tech.length,chip:chip.length,universe:universe.size},inputs:{margin:!!marginNow,holdersAsOf:null}};
+ const extras={};for(const [symbol,row]of Object.entries(out))if(valid(row.cont?.score)||valid(row.hp))extras[symbol]=[row.cont?.score??null,row.hp??null];try{const prevExtras=await tierInput(db,'momentum-extras');if(!prevExtras||(prevExtras.date||'')<=date)await tierSaveInput(db,'momentum-extras',{date,rows:extras})}catch{}
  await db.prepare('INSERT INTO tier_days(date,rule,payload,created_at) VALUES(?,?,?,?) ON CONFLICT(date) DO UPDATE SET rule=excluded.rule,payload=excluded.payload,created_at=excluded.created_at').bind(date,tierRule,JSON.stringify(payload),new Date().toISOString()).run();
  return true;
 }

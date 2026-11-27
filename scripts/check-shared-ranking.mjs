@@ -10,7 +10,7 @@ const directory={rows:[{symbol:'2222',yahoo:'2222.TW',name:'乙公司'},{symbol:
 const env={DB:{prepare},ASSETS:{fetch:async()=>Response.json({rows:directory.rows.map(r=>({...r,report:{scores:{basic:null,industry:null,chips:null,technical:null,news:null},newsStatus:'pending'},sourceDates:{}}))})}};
 const c=vm.createContext({console,Response,Request,URL,Date,Set,Map,crypto:webcrypto,AbortSignal,setTimeout,clearTimeout});
 vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').split('export default')[0],c);
-assert.equal(c.sharedScoreReport({basic:80,industry:75,chips:60,technical:70,news:50}).total,71);
+assert.ok(Math.abs(c.sharedScoreReport({basic:80,industry:75,chips:60,technical:70,continuity:50,holders:90,news:50}).total-73.78)<1e-9);
 assert.equal(c.sharedScoreReport({basic:null,chips:60,technical:70,news:50}).total,null);
 assert.equal(c.sharedNewsScore({status:'ok',rows:[]}),50);
 assert.equal(c.sharedNewsScore({status:'unavailable',rows:[]}),null);
@@ -29,8 +29,8 @@ assert.equal(a.headers.get('cache-control'),'no-store');
 assert.deepEqual(await a.json(),await b.json(),'Same shared version for desktop and phone');
 assert.equal(started,1,'Concurrent readers share one refresh lease');release();await Promise.all(pending);
 const id='weighted-35-20-25-15-5-v3',state=sql.prepare('SELECT * FROM weighted_ranking_state').get(),payload=JSON.parse(state.payload);
-payload.rows[0].report=c.sharedScoreReport({basic:80,industry:75,chips:60,technical:70,news:50});
-payload.rows[1].report=c.sharedScoreReport({basic:80,industry:75,chips:60,technical:70,news:50});
+payload.rows[0].report=c.sharedScoreReport({basic:80,industry:75,chips:60,technical:70,continuity:50,news:50});
+payload.rows[1].report=c.sharedScoreReport({basic:80,industry:75,chips:60,technical:70,continuity:50,news:50});
 sql.prepare('UPDATE weighted_ranking_state SET payload=?,version=1,lease_until=?').run(JSON.stringify(payload),Date.now()+120000);
 const published=await (await c.sharedWeightedRankingResponse(new Request('https://site/api/weighted-ranking'),env,ctx)).json();
 assert.deepEqual(published.rows.map(r=>r.yahoo),['1111.TW','2222.TW'],'Equal totals use code ordering');
@@ -50,7 +50,7 @@ await actualBatch(new Request('https://site/api/weighted-ranking'),env,before,'t
 const after=sql.prepare('SELECT * FROM weighted_ranking_state').get(),body=JSON.parse(after.payload);
 assert.equal(after.version,2);assert.equal(body.checked,2);
 assert.equal(body.rows[0].report.total,null,'Missing industry evidence must not be reweighted or fabricated');
-assert.equal(body.rows[0].report.newsStatus,'empty');assert.equal(body.rows[0].report.weights.news,0);assert.ok(Math.abs(body.rows[0].report.weights.basic-35/95)<1e-10);
+assert.equal(body.rows[0].report.newsStatus,'empty');assert.equal(body.rows[0].report.weights.news,0);assert.equal(body.rows[0].report.weights.basic,.35);assert.equal(body.rows[0].report.weights.momentum,.45);
 assert.equal(body.rows[0].report.scores.chips,77.5,'Without volume, token net buying cannot earn full strength');assert.equal(body.rows[0].refreshIncomplete,true);
 assert.equal(after.lease_token,null);
 console.log('Shared ranking formula, source validity, device parity, deterministic ties, lease, stale writer and no-store checks passed');
@@ -80,7 +80,7 @@ await actualBatch(new Request('https://site/api/weighted-ranking'),env,sql.prepa
 const failed=JSON.parse(sql.prepare('SELECT payload FROM weighted_ranking_state').get().payload);
 assert.equal(failed.rows[0].report.scores.news,65);
 assert.equal(failed.rows[0].report.newsStatus,'ok');
-assert.equal(failed.rows[0].report.weights.news,.05);
+assert.equal(failed.rows[0].report.weights.news,0,'news is reference only');
 assert.equal(failed.rows[0].report.scores.basic,100);
 assert.equal(failed.rows[0].refreshSources.news.failures,1);
 assert.equal(failed.rows[0].report.total,null);

@@ -1,11 +1,14 @@
 import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
 const c=vm.createContext({Date}),policy=fs.readFileSync('dist/client/score-policy.js','utf8').split('var industryEvidence=')[0];vm.runInContext(policy,c);
-const scores={basic:80,industry:75,chips:60,technical:70,news:50};
-assert.equal(c.weightedComposition(scores,'ok').total,71);
-const noNews=c.weightedComposition({...scores,news:null},'empty');
-assert.ok(Math.abs(noNews.total-68.5/.95)<1e-9);assert.equal(noNews.weights.news,0);
-assert.equal(c.weightedComposition({...scores,news:null},'unavailable').total,null);
-assert.equal(c.weightedComposition({...scores,industry:null,news:null},'empty').total,null,'No news cannot hide missing industry evidence');
+// 加權總分＝動能45＋基本35＋產業20；動能＝(技術50＋籌碼30＋延續20)×0.8＋大戶位階×0.2
+const scores={basic:80,industry:75,chips:60,technical:70,continuity:50,holders:90,news:50},near=(a,b)=>Math.abs(a-b)<1e-9;
+assert.ok(near(c.momentumComposite(scores),68.4));assert.ok(near(c.weightedComposition(scores,'ok').total,.45*68.4+.35*80+.2*75));
+assert.ok(near(c.weightedComposition({...scores,holders:null},'ok').total,.45*63+.35*80+.2*75),'without holder data momentum falls back to 50/30/20');
+assert.ok(near(c.weightedComposition({...scores,news:null},'unavailable').total,c.weightedComposition(scores,'ok').total),'news no longer affects the total');
+assert.equal(c.weightedComposition(scores,'ok').weights.news,0);
+assert.equal(c.weightedComposition({...scores,industry:null},'ok').total,null,'missing industry evidence leaves the total empty');
+assert.equal(c.weightedComposition({...scores,continuity:null},'ok').total,null,'momentum needs technical, chips and continuity');
+assert.ok(near(c.weightedComposition({basic:80,industry:75,momentum:60},'ok').total,.45*60+.35*80+.2*75),'a supplied momentum score is used as-is');
 const evidence={items:Object.fromEntries([['demand',4],['outlook',4],['balance',3],['advantage',3],['exposure',3],['execution',3]].map(([key,value])=>[key,{value,date:'2026-01-01',expires:'2026-12-31',text:'公開依據',source:'https://example.com/issuer'}]))};
 assert.equal(c.industryAssessment(evidence,Date.parse('2026-10-11')).score,100);
 assert.equal(c.industryAssessment(evidence,Date.parse('2027-01-01')).score,null);
