@@ -1174,6 +1174,7 @@ async function tierBarsForDate(db,date){
  if(!markets.TWSE||!markets.TPEx){const asset=await marketDayAsset(date);if(asset?.quotes){for(const [s,r]of Object.entries(asset.quotes)){const ex=s.endsWith('.TWO')?'TPEx':'TWSE';if(!markets[ex]&&valid(r[3]))rows[s]=r}if(asset.markets?.TWSE)markets.TWSE=true;if(asset.markets?.TPEx)markets.TPEx=true}}
  if(markets.TWSE&&markets.TPEx){await db.prepare('INSERT INTO tier_bars(date,payload) VALUES(?,?) ON CONFLICT(date) DO UPDATE SET payload=excluded.payload').bind(date,JSON.stringify(rows)).run();return rows}
  if(!markets.TWSE&&!markets.TPEx&&fetchedEmpty===2&&!fetchFailed&&date<tierTaipeiNow().date)return{holiday:true};
+ if(!markets.TWSE&&!markets.TPEx){try{const r=await liveEnvRef?.ASSETS?.fetch(new Request('https://assets.local/data/days/index.json'));const idx=r?.ok?await r.json():null,list=idx?.days||[];if(list.length&&date>list[0]&&date<list.at(-1)&&!list.includes(date))return{holiday:true}}catch{}}
  return null;
 }
 async function tierFlowsForDate(db,seeds,date){
