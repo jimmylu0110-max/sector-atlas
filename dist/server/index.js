@@ -1292,7 +1292,9 @@ async function dailyTiersResponse(request,env,ctx){
 // latest compact snapshot, and serves deltas to browsers. Viewers never hit the upstream directly.
 const liveFields=['price','asOf','changePct','currentVolume','sessionOpen','sessionHigh','sessionLow','referencePrice','limitUp','limitDown','status'];
 const liveStatuses=['open','stale','closed','no_trade','preopen'];
-const liveTickMs=5000,liveSlices=2,liveChunk=100,liveConcurrency=3;
+// TWSE MIS tolerates roughly 3 requests per 5 seconds per IP, so each tick makes at most 3 calls:
+// the 120 most actively traded stocks every tick (5 s), plus 2×120 others in rotation (~40 s for the rest).
+const liveTickMs=5000,liveChunk=120,liveRotatingCalls=2;
 function liveTaipeiMinute(now=Date.now()){const t=new Date(now+8*3600000);return {day:t.getUTCDay(),minute:t.getUTCHours()*60+t.getUTCMinutes(),date:t.toISOString().slice(0,10)}}
 function liveInSession(now=Date.now()){const {day,minute}=liveTaipeiMinute(now);return day>0&&day<6&&minute>=525&&minute<816}
 function liveCompact(q){return liveFields.map(k=>k==='status'?Math.max(0,liveStatuses.indexOf(q.status)):valid(q[k])?Math.round(q[k]*10000)/10000:null)}
@@ -1304,16 +1306,19 @@ class MarketLive{
  async persist(){await this.state.storage.put('snap',{rows:[...this.rows],version:this.version,fetchedAt:this.fetchedAt,sessionDate:this.sessionDate})}
  async tick(all=false){
   const symbols=await this.directory();if(!symbols.length)return;
-  const picked=all||!this.rows.size?symbols:symbols.filter((_,i)=>i%liveSlices===this.slice);this.slice=(this.slice+1)%liveSlices;
-  const chunks=[];for(let i=0;i<picked.length;i+=liveChunk)chunks.push(picked.slice(i,i+liveChunk));
-  const started=Date.now(),next=this.version+1;let changed=0,errors=0,k=0;
-  await Promise.all(Array.from({length:Math.min(liveConcurrency,chunks.length)},async()=>{while(k<chunks.length){const batch=chunks[k++],channels=batch.map(s=>(s.endsWith('.TWO')?'otc_':'tse_')+s.split('.')[0]+'.tw');
-   try{let data=null;for(let attempt=0;attempt<2&&!data;attempt++){try{data=await external('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='+encodeURIComponent(channels.join('|'))+'&json=1&delay=0&_='+Date.now(),8000)}catch(e){this.lastError=String(e?.message||e).slice(0,120);if(!attempt)await new Promise(r=>setTimeout(r,400))}}if(!data?.msgArray)throw Error(this.lastError||'empty msgArray');const limits=normalizeDailyLimits(data);
+  let chunks=[];
+  if(all||!this.rows.size){for(let i=0;i<symbols.length;i+=liveChunk)chunks.push(symbols.slice(i,i+liveChunk))}
+  else{const iPrice=0,iVol=3,hot=[...this.rows].filter(([,r])=>valid(r[iPrice])&&valid(r[iVol])).sort((x,y)=>y[1][iPrice]*y[1][iVol]-x[1][iPrice]*x[1][iVol]).slice(0,liveChunk).map(([s])=>s),hotSet=new Set(hot),rest=symbols.filter(s=>!hotSet.has(s));
+   chunks.push(hot);for(let c=0;c<liveRotatingCalls&&rest.length;c++){const start=(this.cursor||0)%rest.length;chunks.push(rest.slice(start,start+liveChunk));this.cursor=start+liveChunk>=rest.length?0:start+liveChunk}}
+  const started=Date.now(),next=this.version+1;let changed=0,errors=0;
+  // Sequential calls, spaced out: a full refresh (startup/after close) is paced at 3 calls per 5 s.
+  for(let ci=0;ci<chunks.length;ci++){const batch=chunks[ci];if(!batch.length)continue;if(ci&&ci%3===0)await new Promise(r=>setTimeout(r,5000));const channels=batch.map(s=>(s.endsWith('.TWO')?'otc_':'tse_')+s.split('.')[0]+'.tw');
+   try{let data=null;for(let attempt=0;attempt<2&&!data;attempt++){try{data=await external('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='+encodeURIComponent(channels.join('|'))+'&json=1&delay=0&_='+Date.now(),8000)}catch(e){this.lastError=String(e?.message||e).slice(0,120);if(!attempt)await new Promise(r=>setTimeout(r,700))}}if(!data?.msgArray)throw Error(this.lastError||'empty msgArray');const limits=normalizeDailyLimits(data);
     for(const [symbol,official]of Object.entries(limits)){const q=officialLimitQuote(official),old=this.rows.get(symbol);let arr=liveCompact(q);
      if(!valid(q.price)){if(old&&old[11]===q.sessionDate){arr=old.slice(0,11);arr[3]=valid(q.currentVolume)?q.currentVolume:arr[3]}else continue}
      arr.push(q.sessionDate);if(!old||JSON.stringify(old)!==JSON.stringify(arr)){this.rows.set(symbol,arr);this.changed.set(symbol,next);changed++}
      if(q.sessionDate&&(!this.sessionDate||q.sessionDate>this.sessionDate))this.sessionDate=q.sessionDate}
-   }catch{errors++}}}));
+   }catch{errors++}}
   if(changed)this.version=next;this.fetchedAt=new Date().toISOString();this.lastErrors=errors;this.lastChunks=chunks.length;this.ticks++;this.lastTickMs=Date.now()-started;
   if(changed&&(this.ticks%6===0||all))await this.persist();
  }
@@ -1326,6 +1331,7 @@ class MarketLive{
  async fetch(request){
   await this.load();const url=new URL(request.url);
   if(liveInSession())await this.ensureAlarm();
+  if(url.searchParams.get('probe')==='1'&&!this.ticking){this.ticking=true;try{await this.tick(false)}finally{this.ticking=false}}
   if(url.pathname.endsWith('/kick')){if(!this.rows.size||!liveInSession()&&(!this.fetchedAt||Date.now()-Date.parse(this.fetchedAt)>3600000))await this.tick(true);return json({ok:true,version:this.version,rows:this.rows.size,fetchedAt:this.fetchedAt})}
   if(!this.rows.size&&!this.ticking){this.ticking=true;try{await this.tick(true)}catch{}finally{this.ticking=false}}
   const since=Math.floor(Number(url.searchParams.get('since'))||0),full=!since||since>this.version,rows={};
@@ -1336,11 +1342,11 @@ class MarketLive{
 }
 async function liveSnapshotResponse(request,env){
  if(!env.MARKET_LIVE)return json({status:'unavailable',reason:'live market not configured'},503);
- try{return await env.MARKET_LIVE.get(env.MARKET_LIVE.idFromName('tw')).fetch(request)}catch(e){return json({status:'unavailable'},503)}
+ try{return await env.MARKET_LIVE.get(env.MARKET_LIVE.idFromName('tw-v2')).fetch(request)}catch(e){return json({status:'unavailable'},503)}
 }
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
- if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(env.MARKET_LIVE.get(env.MARKET_LIVE.idFromName('tw')).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}));return}
+ if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(env.MARKET_LIVE.get(env.MARKET_LIVE.idFromName('tw-v2')).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}));return}
  // Closing tiers, continuity and focus: compute any missing trading days (idempotent).
  ctx.waitUntil(runTierPipeline(env,origin,12).catch(e=>console.error('tier cron',e?.message)));
 }
