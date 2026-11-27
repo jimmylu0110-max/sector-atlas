@@ -27,4 +27,13 @@ assert.ok(r.rows['1101.TW'][iPrice]<105,'retains last traded price, got '+JSON.s
 r=await (await live.fetch(new Request('https://x/api/live-snapshot?since=999999'))).json();assert.equal(r.full,true);assert.equal(Object.keys(r.rows).length,5);
 // persisted snapshot survives a restart
 await live.persist();const again=new Live(state,env);r=await (await again.fetch(new Request('https://x/api/live-snapshot'))).json();assert.equal(r.count,5);
+// Upstream relay: TWSE/TPEx/TDCC go through the pinned live object; MIS and other hosts go direct.
+{const relayed=[];ctx.__stub={get:()=>({fetch:async req=>{const q=await req.json();relayed.push(q.url);return new Response('{"ok":1}',{headers:{'x-egress':'ok','content-type':'application/json'}})}}),idFromName:n=>n};
+ vm.runInContext('globalThis.__liveDirect=false;liveEnvRef={MARKET_LIVE:__stub}',ctx);
+ const rf=vm.runInContext('routedFetch',ctx);
+ const a=await (await rf('https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?x=1')).json();assert.equal(a.ok,1);
+ await rf('https://www.twse.com.tw/rwd/zh/fund/T86?date=20261126');
+ await rf('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw&json=1');
+ assert.deepEqual(relayed,['https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?x=1','https://www.twse.com.tw/rwd/zh/fund/T86?date=20261126'],'only TWSE/TPEx/TDCC are relayed');
+ vm.runInContext('globalThis.__liveDirect=true;liveEnvRef=null',ctx)}
 console.log('Live market: full + delta snapshots, half-market ticks, retained prices, restart recovery passed');
