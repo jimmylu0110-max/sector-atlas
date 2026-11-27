@@ -7,7 +7,7 @@ assert.ok(near(c.weightedComposition({...scores,holders:null},'ok').total,.45*63
 assert.ok(near(c.weightedComposition({...scores,news:null},'unavailable').total,c.weightedComposition(scores,'ok').total),'news no longer affects the total');
 assert.equal(c.weightedComposition(scores,'ok').weights.news,0);
 assert.equal(c.weightedComposition({...scores,industry:null},'ok').total,null,'missing industry evidence leaves the total empty');
-assert.equal(c.weightedComposition({...scores,continuity:null},'ok').total,null,'momentum needs technical, chips and continuity');
+assert.ok(Math.abs(c.momentumComposite({technical:70,chips:60})-(70*.625+60*.375))<1e-9,'without continuity momentum uses technical and chips 5:3');assert.equal(c.weightedComposition({...scores,chips:null},'ok').total,null,'momentum needs technical and chips');
 assert.ok(near(c.weightedComposition({basic:80,industry:75,momentum:60},'ok').total,.45*60+.35*80+.2*75),'a supplied momentum score is used as-is');
 const evidence={items:Object.fromEntries([['demand',4],['outlook',4],['balance',3],['advantage',3],['exposure',3],['execution',3]].map(([key,value])=>[key,{value,date:'2026-01-01',expires:'2026-12-31',text:'公開依據',source:'https://example.com/issuer'}]))};
 assert.equal(c.industryAssessment(evidence,Date.parse('2026-10-11')).score,100);

@@ -170,7 +170,7 @@ function technicalBreakout(q){
 function breakoutLabel(q){const b=technicalBreakout(q);return `${b.state} ${b.line}`}
 // Both ranking surfaces share exactly the same quotes, days and score definitions.
 function holderPercentile(co){const v=typeof dailyTiers!=='undefined'?dailyTiers?.rows?.[co.yahoo]?.hp:null;return finite(v)?v:null}
-function rankingScores(co){const tech=technical(co),chips=chipScore(co),continuity=continuitySortValue(co),holders=holderPercentile(co),base=finite(tech)&&finite(chips)&&finite(continuity)?tech*.5+chips*.3+continuity*.2:null;return{tech,chips,continuity,holders,combined:finite(base)?(finite(holders)?base*.8+holders*.2:base):null}}
+function rankingScores(co){const tech=technical(co),chips=chipScore(co),continuity=continuitySortValue(co),holders=holderPercentile(co),base=finite(tech)&&finite(chips)?(finite(continuity)?tech*.5+chips*.3+continuity*.2:tech*.625+chips*.375):null;return{tech,chips,continuity,holders,combined:finite(base)?(finite(holders)?base*.8+holders*.2:base):null}}
 const expandedRankings=new Set(),rankingPageOffsets=new Map();
 const rankingExpansionStorageKey='atlas-ranking-expanded-v1';
 try{const saved=JSON.parse(localStorage.getItem(rankingExpansionStorageKey)||'[]');if(Array.isArray(saved))for(const scope of saved)if(typeof scope==='string'&&/^(momentum-|industry-)/.test(scope)&&scope.length<160)expandedRankings.add(scope)}catch{}

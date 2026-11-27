@@ -773,8 +773,8 @@ function basicFinancialPoint(f){
  }
  return candidates.sort((a,b)=>b.date.localeCompare(a.date))[0]||null;
 }
-// 動能分：與排行榜相同＝技術40＋籌碼24＋延續16＋大戶持股位階20（無大戶資料時 技術50＋籌碼30＋延續20）。
-function momentumComposite(s){const ok=Number.isFinite,t=s?.technical,c=s?.chips,k=s?.continuity,h=s?.holders;if(!ok(t)||!ok(c)||!ok(k))return null;const base=t*.5+c*.3+k*.2;return ok(h)?base*.8+h*.2:base}
+// 動能分：與排行榜相同＝技術40＋籌碼24＋延續16＋大戶持股位階20（無大戶資料時 技術50＋籌碼30＋延續20；延續分尚未算出時以技術、籌碼 5:3 計算）。
+function momentumComposite(s){const ok=Number.isFinite,t=s?.technical,c=s?.chips,k=s?.continuity,h=s?.holders;if(!ok(t)||!ok(c))return null;const base=ok(k)?t*.5+c*.3+k*.2:t*.625+c*.375;return ok(h)?base*.8+h*.2:base}
 // 加權總分＝動能45＋基本35＋產業20。技術、籌碼、新聞只透過動能或作參考，不另外計權。
 function weightedComposition(scores,newsStatus='pending'){
  scores={...scores,momentum:Number.isFinite(scores?.momentum)?scores.momentum:momentumComposite(scores)};
@@ -1279,7 +1279,7 @@ async function runTierPipeline(env,origin,limit=4){
 async function dailyTiersResponse(request,env,ctx){
  if(request.method!=='GET')return json({status:'method_not_allowed'},405);
  try{const db=env.DB;await tierTables(db);const r=await db.prepare('SELECT date,payload,created_at FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 1').bind(tierRule).first();
-  if(ctx?.waitUntil&&Date.now()-tierLastKick>60000){tierLastKick=Date.now();ctx.waitUntil(runTierPipeline(env,new URL(request.url).origin).catch(()=>{}))}
+  if(ctx?.waitUntil&&Date.now()-tierLastKick>60000){tierLastKick=Date.now();ctx.waitUntil(runTierPipeline(env,new URL(request.url).origin,12).catch(()=>{}))}
   if(!r)return json({status:'building',rule:tierRule,rows:{},focus:[]},200);
   const p=JSON.parse(r.payload),rows={};for(const [s,row]of Object.entries(p.rows))rows[s]={tr:row.tr,ts:row.ts,cr:row.cr,cs:row.cs,ls:row.ls??null,hp:row.hp??null,cp:row.cp,cv:row.cv,liq:row.liq,t:{tier:row.t.tier,rank:row.t.rank,move:row.t.move,days:row.t.days,base:row.t.base,gap:row.t.gap,from:row.t.from},c:{tier:row.c.tier,rank:row.c.rank,move:row.c.move,days:row.c.days,base:row.c.base,gap:row.c.gap,from:row.c.from},cont:row.cont,stage:row.stage};
   const res=json({status:'ok',rule:tierRule,asOf:r.date,computedAt:r.created_at,tierNames,tierBounds,rows,focus:p.focus,ranked:p.ranked});res.headers.set('cache-control','public,max-age=60');return res;
