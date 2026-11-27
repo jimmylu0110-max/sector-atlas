@@ -342,7 +342,7 @@ function normalizeOwnership(data){
 // per-stock history requests. Sources: D1 weeks saved from /api/ownership + weekly files from GitHub.
 // News files committed by GitHub Actions every 3 hours (data/news/*.json).
 const newsAssetCache=new Map();
-async function newsAsset(name){const hit=newsAssetCache.get(name);if(hit&&Date.now()-hit.at<600000)return hit.data;let data=null;try{const r=await liveEnvRef?.ASSETS?.fetch(new Request('https://assets.local/data/news/'+name+'.json'));if(r?.ok)data=await r.json()}catch{}newsAssetCache.set(name,{at:Date.now(),data});return data}
+async function newsAsset(name){const hit=newsAssetCache.get(name);if(hit&&Date.now()-hit.at<(hit.data?600000:20000))return hit.data;let data=null;try{const r=await liveEnvRef?.ASSETS?.fetch(new Request('https://assets.local/data/news/'+name+'.json'));if(r?.ok)data=await r.json()}catch{}newsAssetCache.set(name,{at:Date.now(),data});return data}
 async function announcementsResponse(request){
  const symbol=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4}$/.test(symbol))return json({status:'invalid_symbol',rows:[]},400);
  const d=await newsAsset('announcements');if(!d)return json({status:'unavailable',rows:[]},503);
