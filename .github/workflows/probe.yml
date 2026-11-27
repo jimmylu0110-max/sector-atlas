@@ -1,0 +1,13 @@
+name: probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for base in https://sector-atlas.jimmylu0110.workers.dev https://sector-atlas-tw-us.whatevergpt.chatgpt.site; do
+            for q in "symbol=2330&name=%E5%8F%B0%E7%A9%8D%E9%9B%BB" "symbol=2317&name=%E9%B4%BB%E6%B5%B7"; do
+              echo "== $base $q"; curl -s -m 60 -w ' HTTP %{http_code} %{time_total}s\n' "$base/api/company-news?$q" | cut -c1-300
+            done
+          done
+          echo "== google news direct"; curl -s -m 30 -o /dev/null -w 'HTTP %{http_code}\n' "https://news.google.com/rss/search?q=%E5%8F%B0%E7%A9%8D%E9%9B%BB&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
