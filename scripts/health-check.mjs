@@ -2,20 +2,22 @@
 // Usage: SITE_BASE=https://... node scripts/health-check.mjs
 const base=(process.env.SITE_BASE||'https://sector-atlas.jimmylu0110.workers.dev').replace(/\/$/,'');
 const today=new Date(Date.now()+8*3600e3);
+// last weekday before today (Taipei) — institutional data is published after the close
+const prior=(()=>{const d=new Date(today);do{d.setUTCDate(d.getUTCDate()-1)}while([0,6].includes(d.getUTCDay()));return d.toISOString().slice(0,10).replaceAll('-','')})();
 const checks=[
  ['首頁','/',r=>r.text.includes('產業星圖')],
  ['股票清單','/stock-directory.json',r=>r.json?.rows?.length>1500],
  ['報價','/api/quotes?symbols=2330.TW,2317.TW',r=>Number.isFinite(r.json?.quotes?.['2330.TW']?.price)],
  ['盤中全市場','/api/market-intraday?offset=0',r=>r.ok],
- ['大盤指數','/api/market-index',r=>r.ok],
+ ['大盤指數','/api/market-index?market=TWSE',r=>r.ok],
  ['市場摘要','/api/market-summary',r=>r.ok],
- ['三大法人','/api/flows',r=>r.ok],
+ ['三大法人','/api/flows?date='+prior,r=>r.ok&&r.json?.status!=='unavailable'],
  ['融資','/api/margin-latest',r=>r.ok],
  ['月營收','/api/monthly-revenue-latest',r=>r.ok],
  ['集保大戶','/api/ownership',r=>r.ok],
  ['財報','/api/fundamentals?symbol=2330.TW',r=>r.ok],
  ['新聞','/api/company-news?symbol=2330&name=%E5%8F%B0%E7%A9%8D%E9%9B%BB',r=>r.ok],
- ['籌碼歷史','/api/chip-history?symbol=2330.TW',r=>r.ok],
+ ['籌碼歷史','/api/chip-history?symbol=2330&market=TWSE&dates='+prior,r=>r.ok],
  ['主力','/api/main-force?symbol=2330.TW',r=>r.ok],
  ['加權總分排行','/api/weighted-ranking',r=>Array.isArray(r.json?.rows)&&r.json.rows.length>0],
  ['延續分','/api/ranking-continuity',r=>r.json?.status==='ok'],
