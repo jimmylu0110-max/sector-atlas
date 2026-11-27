@@ -3,5 +3,7 @@ on: workflow_dispatch
 jobs:
   probe:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - run: curl -s -m 120 "https://sector-atlas.jimmylu0110.workers.dev/api/daily-tiers?diag=1" | cut -c1-1500
+      - run: |
+          for i in $(seq 1 10); do curl -s -m 170 "https://sector-atlas.jimmylu0110.workers.dev/api/daily-tiers?diag=1" | cut -c1-400; echo; sleep 5; done
