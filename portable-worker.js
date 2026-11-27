@@ -1,8 +1,16 @@
 import site from './dist/server/index.js';
+import {authRoute,withIdentity} from './auth-worker.js';
 export const MarketLive=site.MarketLive;
-// Sites' identity header is trusted only behind Sites dispatch. Outside Sites,
-// fail closed until an independently verified identity/payment adapter is added.
+// Identity comes only from our own verified Google session (auth-worker.js); browser-sent identity
+// headers are stripped. Payments stay closed until the NewebPay setup is moved to this host.
 export default {
- fetch(request,env,ctx){const p=new URL(request.url).pathname;if(p.startsWith('/api/member')||p.startsWith('/api/subscription')||p.startsWith('/signin-with-chatgpt')||p.startsWith('/signout-with-chatgpt'))return Response.json({status:'external_identity_not_configured',message:'獨立主機尚未設定會員登入與付款。'},{status:503});return site.fetch(request,env,ctx)},
+ async fetch(request,env,ctx){
+  const p=new URL(request.url).pathname;
+  const auth=await authRoute(request,env);if(auth)return auth;
+  if(p.startsWith('/signin-with-chatgpt'))return Response.redirect(new URL('/?login=1',request.url).href,302);
+  if(p.startsWith('/signout-with-chatgpt'))return Response.redirect(new URL('/auth/logout',request.url).href,302);
+  if(p.startsWith('/api/subscription'))return Response.json({status:'payments_not_configured',message:'付費功能尚未在新主機開放。'},{status:503});
+  return site.fetch(await withIdentity(request,env),env,ctx);
+ },
  scheduled(event,env,ctx){return site.scheduled(event,env,ctx)}
 };

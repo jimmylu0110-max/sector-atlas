@@ -9,5 +9,7 @@
   "limits": {"cpu_ms": 120000},
   "durable_objects": {"bindings": [{"name": "MARKET_LIVE", "class_name": "MarketLive"}]},
   "migrations": [{"tag": "v1-market-live", "new_sqlite_classes": ["MarketLive"]}],
+  "keep_vars": true,
+  "vars": {"GOOGLE_CLIENT_ID": ""},
   "triggers": {"crons": ["* 0-6 * * 1-5", "*/5 * * * *"]}
 }
