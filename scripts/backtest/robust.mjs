@@ -3,11 +3,11 @@
 import fs from 'node:fs';
 const panel=JSON.parse(fs.readFileSync(process.argv[2],'utf8')),H=+(process.argv[3]||20),TOP=+(process.argv[4]||50);
 const fin=Number.isFinite,mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:NaN;
-const comps=[['techOld',1],['volAdj20',1],['slope20',1],['near20',1],['near60',1],['ext20',-1],['r60',1],['breakout',1],['chipNew',1],['chipOld',1],['tBuyDays',1],['fBuyDays',1],['f20v',1],['tTurn',1],['hold4',1],['holdZ',1],['margin10',-1],['r20',-1],['chipC',1],['chipD',1],['chipE',1],['chipF',1],['chipG',1]];
+const comps=[['techOld',1],['volAdj20',1],['slope20',1],['near20',1],['near60',1],['ext20',-1],['r60',1],['breakout',1],['chipNew',1],['chipOld',1],['tBuyDays',1],['fBuyDays',1],['f20v',1],['tTurn',1],['hold4',1],['holdZ',1],['margin10',-1],['r20',-1],['holdPct',1],['holdPctLow',-1],['fCumPct',1],['tCumPct',1],['chipC',1],['chipD',1],['chipE',1],['chipF',1],['chipG',1]];
 const ci=Object.fromEntries(comps.map(([k],i)=>[k,i]));
 const q=d=>{const m=+d.slice(5,7),y=d.slice(0,4);return y+'Q'+Math.ceil(m/3)};
 function prep(day){const rows=day.rows.filter(r=>fin(r.fwd['x'+H]));if(rows.length<200)return null;const n=rows.length;
- const M=comps.map(([k,dir])=>{const ok=rows.map((r,i)=>[dir*r.f[k],i]).filter(x=>fin(x[0])).sort((a,b)=>a[0]-b[0]),o=new Float64Array(n).fill(.5);ok.forEach((x,j)=>o[x[1]]=ok.length>1?j/(ok.length-1):.5);return o});
+ const M=comps.map(([k0,dir])=>{const k=k0==='holdPctLow'?'holdPct':k0;const ok=rows.map((r,i)=>[dir*r.f[k],i]).filter(x=>fin(x[0])).sort((a,b)=>a[0]-b[0]),o=new Float64Array(n).fill(.5);ok.forEach((x,j)=>o[x[1]]=ok.length>1?j/(ok.length-1):.5);return o});
  return {date:day.date,q:q(day.date),n,M,y:Float64Array.from(rows.map(r=>r.fwd['x'+H])),up:Float64Array.from(rows.map(r=>fin(r.mx)?r.mx:NaN))}}
 const days=panel.map(prep).filter(Boolean),quarters=[...new Set(days.map(d=>d.q))];
 function run(wmap){const w=comps.map(([k])=>wmap[k]||0),byQ={},all=[],hits=[],ups=[];

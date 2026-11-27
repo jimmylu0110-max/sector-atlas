@@ -52,4 +52,9 @@ const adj=ctx.tierAdjustedBars(seeds.bars['1101.TW'],'2026-11-04');const a=adj.a
 // Idempotent: another run changes nothing.
 assert.equal((await ctx.runTierPipeline(env,'https://atlas.local')).status,'current');
 {const ls=rows.map(r=>r.ls).filter(Number.isFinite);assert.ok(ls.length>0&&ls.every(v=>v>=0&&v<=100),'launch score 0-100');const ord={double:0,tech:1,chip:2};for(let i=1;i<api.focus.length;i++){const a=api.focus[i-1],b=api.focus[i];if(a.kind===b.kind)assert.ok((a.ls??-1)>=(b.ls??-1),'focus sorted by launch score')}}
+{const weeks=Array.from({length:40},(_,i)=>({date:new Date(Date.UTC(2026,0,2+7*i)).toISOString().slice(0,10),v:50+i*0.1}));const at=weeks.at(-1).date;
+assert.equal(ctx.tierHolderPercentile(weeks,at),100,'holder share at a one-year high scores 100');
+assert.equal(ctx.tierHolderPercentile(weeks.map((w,i)=>({...w,v:60-i*0.1})),at),0,'one-year low scores 0');
+assert.equal(ctx.tierHolderPercentile(weeks.slice(0,20),weeks[19].date),null,'fewer than 26 weeks is not scored');
+assert.equal(ctx.tierHolderPercentile(weeks,'2026-12-31'),null,'stale holder data is not scored')}
 console.log('Daily tiers passed: holiday skip, gap backfill, hysteresis tiers, one-day grace, ex-rights adjustment, continuity after 20 days, focus list, idempotent.');

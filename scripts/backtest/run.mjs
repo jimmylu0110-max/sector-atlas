@@ -82,10 +82,13 @@ function factors(x,i){
   chipG:f5&&t5?(flowGeneric(f5,vol20,30,40,30,'vol',.03)+flowGeneric(t5,vol20,30,40,30,'vol',.03))/2:NaN,
   tBuyDays:t5?t5.filter(v=>v>0).length:NaN,fBuyDays:f5?f5.filter(v=>v>0).length:NaN
  };
+ // 20-day net buying vs this stock's own last ~120 days of 20-day windows (own-history percentile)
+ for(const [key,arr] of [['fCumPct',x.F],['tCumPct',x.T]]){const now=flowWin(arr,i,20);if(!now)continue;const vNow=now.reduce((s,v)=>s+v,0)/sum(x.v,i,20),hist=[];for(let j=i-120;j<=i-5;j+=5){const w=flowWin(arr,j,20),vs=sum(x.v,j,20);if(w&&vs>0)hist.push(w.reduce((s,v)=>s+v,0)/vs)}if(hist.length>=15&&fin(vNow))out[key]=hist.filter(v=>v<vNow).length/hist.length}
  // margin balance change over 10 trading days (lots); falling margin with rising price = cleaner chips
  const mg=margin[x.code];if(mg&&i>=10){const a=mg.get(dates[i]),b=mg.get(dates[i-10]);if(fin(a)&&fin(b)&&b>50)out.margin10=(a-b)/b}
  // holders: 4-week change in >400-lot share, z vs own trailing 52-week distribution of 4-week changes
  const ser=own[x.code];if(ser){const d=dates[i];let k=-1;for(let j=ser.length-1;j>=0;j--)if(ser[j].d<=d){k=j;break}
+  if(k>=26){const hist=ser.slice(Math.max(0,k-52),k).map(r=>r.v);out.holdPct=hist.filter(v=>v<ser[k].v).length/hist.length}
   if(k>=4){const ch=ser[k].v-ser[k-4].v,hist=[];for(let j=Math.max(4,k-52);j<k;j++)hist.push(ser[j].v-ser[j-4].v);if(hist.length>=20){const m=mean(hist),s=Math.sqrt(mean(hist.map(v=>(v-m)**2)));out.hold4=ch;out.holdZ=s>0?(ch-m)/s:NaN}}}
  return out;
 }
