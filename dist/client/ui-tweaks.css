@@ -8,7 +8,7 @@ header .live-status{display:none!important}
 /* 圖五：排行分頁列可拖曳，捲軸細且低調 */
 .momentum-controls{scrollbar-width:none;cursor:grab;padding-bottom:2px;scroll-behavior:auto;-webkit-user-select:none;user-select:none}
 .momentum-controls::-webkit-scrollbar{display:none}
-.tabs-track{position:relative;height:3px;margin:3px 2px 2px;border-radius:3px;background:rgba(120,140,150,.14);overflow:hidden;opacity:.85;transition:opacity .2s}
+.tabs-track{order:2;flex:0 0 100%;width:100%;box-sizing:border-box;position:relative;height:3px;margin:3px 2px 2px;border-radius:3px;background:rgba(120,140,150,.14);overflow:hidden;opacity:.85;transition:opacity .2s}
 .tabs-track>i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,rgba(22,107,105,.55),rgba(22,107,105,.8))}
 .tabs-track[hidden]{display:none}
 .momentum-controls.is-dragging{cursor:grabbing}
