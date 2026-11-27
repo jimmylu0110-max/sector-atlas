@@ -1,0 +1,27 @@
+name: market-days
+# Official daily quotes + institutional flows, committed into the site (Cloudflare redeploys on push).
+on:
+  schedule:
+    - cron: '40 7 * * 1-5'    # 15:40 Taipei
+    - cron: '10 13 * * 1-5'   # 21:10 Taipei (late corrections)
+  workflow_dispatch:
+    inputs:
+      days: {description: 'weekdays to check', default: '5'}
+permissions:
+  contents: write
+concurrency: {group: market-days, cancel-in-progress: false}
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node scripts/fetch-market-days.mjs ${{ inputs.days || '5' }}
+      - name: Commit if changed
+        run: |
+          git add dist/client/data/days
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git -c user.name="market-days bot" -c user.email="bot@users.noreply.github.com" commit -m "每日官方行情與法人資料 $(date -u +%F)"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done

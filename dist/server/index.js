@@ -327,6 +327,7 @@ async function fetchInstitutionalReports(date){
    Object.assign(result.rows,data.rows);Object.assign(result.details,data.details);result.markets[market]='ok';result.sourceUrls[market]=url;
   }catch(e){result.markets[market]=empty?'no_data':'unavailable';if(date===today)console.warn('institutional current report pending',market,date,result.markets[market],e.errors?.map(err=>err.message).join('; '))}
  }));
+ for(const market of ['TWSE','TPEX'])if(result.markets[market]!=='ok'){const asset=await marketDayAsset(date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6));if(asset?.markets?.['flows'+market]){for(const [code,v]of Object.entries(marketDayFlowDetails(asset,market))){result.details[code]=v;result.rows[code]=v.foreign+v.trust+v.dealer}result.markets[market]='ok';result.sourceUrls[market]='官方日報（GitHub 每日備份）'}}
  result.status=Object.values(result.markets).every(s=>s==='ok')?'ok':Object.keys(result.details).length?'partial':'unavailable';
  if(date===today)console.log('institutional current report',date,result.markets.TWSE,result.markets.TPEX,Object.keys(result.details).length);
  return result;
@@ -1170,6 +1171,7 @@ async function tierBarsForDate(db,date){
  let rows={};try{const day=await db.prepare('SELECT payload FROM public_market_days WHERE date=?').bind(date).first();if(day)for(const [s,r]of Object.entries(JSON.parse(day.payload)))if(r.date===date&&valid(r.price))rows[s]=[r.o,r.h,r.l,r.price,r.volume,r.turnover,r.referencePrice]}catch{}
  const markets={TWSE:Object.keys(rows).some(s=>s.endsWith('.TW')),TPEx:Object.keys(rows).some(s=>s.endsWith('.TWO'))};let fetchedEmpty=0,fetchFailed=0;
  for(const [exchange,url]of dailyTradingSources){if(markets[exchange])continue;try{const q=url+'&date='+(exchange==='TWSE'?date.replace(/-/g,''):date.replace(/-/g,'/')),got=normalizeDailyTrading(await external(q,15000),exchange),list=Object.entries(got).filter(([,r])=>r.date===date);if(!list.length){fetchedEmpty++;continue}for(const [s,r]of list)rows[s]=[r.o,r.h,r.l,r.price,r.volume,r.turnover,r.referencePrice];markets[exchange]=true}catch{fetchFailed++}}
+ if(!markets.TWSE||!markets.TPEx){const asset=await marketDayAsset(date);if(asset?.quotes){for(const [s,r]of Object.entries(asset.quotes)){const ex=s.endsWith('.TWO')?'TPEx':'TWSE';if(!markets[ex]&&valid(r[3]))rows[s]=r}if(asset.markets?.TWSE)markets.TWSE=true;if(asset.markets?.TPEx)markets.TPEx=true}}
  if(markets.TWSE&&markets.TPEx){await db.prepare('INSERT INTO tier_bars(date,payload) VALUES(?,?) ON CONFLICT(date) DO UPDATE SET payload=excluded.payload').bind(date,JSON.stringify(rows)).run();return rows}
  if(!markets.TWSE&&!markets.TPEx&&fetchedEmpty===2&&!fetchFailed&&date<tierTaipeiNow().date)return{holiday:true};
  return null;
@@ -1178,6 +1180,7 @@ async function tierFlowsForDate(db,seeds,date){
  const k=date.replaceAll('-',''),seed=seeds.flows[k];if(seed?.markets?.TWSE==='ok'&&seed?.markets?.TPEX==='ok')return seed.details;
  const saved=await tierInput(db,'flows:'+date);if(saved)return saved;
  try{const snap=await db.prepare('SELECT payload FROM public_market_snapshots WHERE key=?').bind('/api/flows?date='+k).first();if(snap){const d=JSON.parse(snap.payload);if(d.markets?.TWSE==='ok'&&d.markets?.TPEX==='ok'){await tierSaveInput(db,'flows:'+date,d.details);return d.details}}}catch{}
+ const asset=await marketDayAsset(date);if(asset?.markets?.flowsTWSE&&asset?.markets?.flowsTPEX){const details=marketDayFlowDetails(asset);await tierSaveInput(db,'flows:'+date,details);return details}
  try{const d=await fetchInstitutionalReports(k);if(d.markets?.TWSE==='ok'&&d.markets?.TPEX==='ok'){await tierSaveInput(db,'flows:'+date,d.details);return d.details}}catch{}
  return null;
 }
@@ -1301,7 +1304,7 @@ function liveTaipeiMinute(now=Date.now()){const t=new Date(now+8*3600000);return
 function liveInSession(now=Date.now()){const {day,minute}=liveTaipeiMinute(now);return day>0&&day<6&&minute>=525&&minute<816}
 function liveCompact(q){return liveFields.map(k=>k==='status'?Math.max(0,liveStatuses.indexOf(q.status)):valid(q[k])?Math.round(q[k]*10000)/10000:null)}
 class MarketLive{
- constructor(state,env){globalThis.__liveDirect=true;this.state=state;this.env=env;this.rows=new Map();this.changed=new Map();this.version=0;this.loaded=false;this.slice=0;this.symbols=null;this.fetchedAt=null;this.sessionDate=null;this.ticks=0;this.lastErrors=0}
+ constructor(state,env){globalThis.__liveDirect=true;liveEnvRef=env;this.state=state;this.env=env;this.rows=new Map();this.changed=new Map();this.version=0;this.loaded=false;this.slice=0;this.symbols=null;this.fetchedAt=null;this.sessionDate=null;this.ticks=0;this.lastErrors=0}
  async load(){if(this.loaded)return;this.loaded=true;const saved=await this.state.storage.get('snap');if(saved?.rows){this.rows=new Map(saved.rows);this.version=saved.version||0;this.fetchedAt=saved.fetchedAt||null;this.sessionDate=saved.sessionDate||null;for(const [s] of this.rows)this.changed.set(s,this.version)}}
  async directory(){if(this.symbols)return this.symbols;const r=await this.env.ASSETS.fetch(new Request('https://assets.local/stock-directory.json'));const d=r.ok?await r.json():{};this.symbols=[...new Set((d.rows||[]).map(x=>x.yahoo).filter(s=>/^\d{4}\.(TW|TWO)$/.test(s)))];return this.symbols}
  async ensureAlarm(){const at=await this.state.storage.getAlarm();if(!at||at<Date.now()-15000)await this.state.storage.setAlarm(Date.now()+200)}
@@ -1350,6 +1353,14 @@ class MarketLive{
 // TWSE MIS answers empty/520 to some Cloudflare locations (seen from the Taipei edge) but works from
 // North America, so the single live object is pinned there. Latency to MIS stays well under a second.
 let liveEnvRef=null;
+// Daily official files committed by GitHub Actions (dist/client/data/days/DATE.json).
+const marketDayCache=new Map();
+async function marketDayAsset(date){
+ if(marketDayCache.has(date))return marketDayCache.get(date);
+ let data=null;try{if(liveEnvRef?.ASSETS){const r=await liveEnvRef.ASSETS.fetch(new Request('https://assets.local/data/days/'+date+'.json'));if(r.ok)data=await r.json()}}catch{}
+ if(data?.complete)marketDayCache.set(date,data);if(marketDayCache.size>40)marketDayCache.delete(marketDayCache.keys().next().value);return data;
+}
+function marketDayFlowDetails(data,market){const out={};for(const [code,[foreign,trust,dealer,m]]of Object.entries(data?.flows||{}))if(!market||m===market)out[code]={foreign,trust,dealer,market:m};return out}
 // TWSE / TPEx / TDCC refuse some Cloudflare locations (seen from the Taipei edge). Their requests are
 // relayed through the live object pinned to North America; everywhere else (and inside that object)
 // requests go out directly. MIS quotes are excluded: they come from the live snapshot instead.
