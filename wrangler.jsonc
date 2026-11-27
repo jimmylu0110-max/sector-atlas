@@ -5,5 +5,6 @@
   "compatibility_date": "2026-10-01",
   "assets": {"directory": "./dist/client", "binding": "ASSETS", "run_worker_first": true},
   "d1_databases": [{"binding": "DB", "database_name": "sector-atlas", "database_id": "99c8dcf3-be4c-4c83-b765-d7e3db808fe3", "migrations_dir": "drizzle"}],
-  "observability": {"enabled": true}
+  "observability": {"enabled": true},
+  "limits": {"cpu_ms": 120000}
 }
