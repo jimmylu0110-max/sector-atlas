@@ -14,3 +14,9 @@ async function loadOwnershipWeeks(){
  }catch{}
 }
 loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},30*60000);
+
+/* 圖五：細的自訂捲動指示條（取代原生帶箭頭的捲軸） */
+(()=>{function sync(bar){let t=bar.nextElementSibling;if(!t||!t.classList.contains('tabs-track')){t=document.createElement('div');t.className='tabs-track';t.innerHTML='<i></i>';bar.after(t)}
+ const over=bar.scrollWidth>bar.clientWidth+2;t.hidden=!over;if(!over)return;const w=bar.clientWidth/bar.scrollWidth,max=bar.scrollWidth-bar.clientWidth;const i=t.firstElementChild;i.style.width=(w*100)+'%';i.style.left=((max?bar.scrollLeft/max:0)*(1-w)*100)+'%'}
+ document.addEventListener('scroll',e=>{if(e.target?.classList?.contains('momentum-controls'))sync(e.target)},true);
+ setInterval(()=>document.querySelectorAll('.momentum-controls').forEach(sync),800);addEventListener('resize',()=>document.querySelectorAll('.momentum-controls').forEach(sync));})();
