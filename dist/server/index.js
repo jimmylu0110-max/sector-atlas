@@ -340,6 +340,14 @@ function normalizeOwnership(data){
 }
 // Last few weekly TDCC snapshots for every stock, so week-over-week holder changes never depend on
 // per-stock history requests. Sources: D1 weeks saved from /api/ownership + weekly files from GitHub.
+// News files committed by GitHub Actions every 3 hours (data/news/*.json).
+const newsAssetCache=new Map();
+async function newsAsset(name){const hit=newsAssetCache.get(name);if(hit&&Date.now()-hit.at<600000)return hit.data;let data=null;try{const r=await liveEnvRef?.ASSETS?.fetch(new Request('https://assets.local/data/news/'+name+'.json'));if(r?.ok)data=await r.json()}catch{}newsAssetCache.set(name,{at:Date.now(),data});return data}
+async function announcementsResponse(request){
+ const symbol=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4}$/.test(symbol))return json({status:'invalid_symbol',rows:[]},400);
+ const d=await newsAsset('announcements');if(!d)return json({status:'unavailable',rows:[]},503);
+ const res=json({status:'ok',rows:d.rows?.[symbol]||[],updatedAt:d.updatedAt,source:d.source});res.headers.set('cache-control','public,max-age=300');return res;
+}
 async function ownershipWeeksResponse(request,env){
  const weeks=new Map();
  try{const r=await env.DB.prepare('SELECT date,payload FROM public_ownership_weeks ORDER BY date DESC LIMIT 4').all();for(const w of r.results||[]){const rows={};for(const [sym,row]of Object.entries(JSON.parse(w.payload)))if(valid(row.over400)&&valid(row.over1000))rows[sym]=[row.over400,row.over1000];weeks.set(w.date,rows)}}catch{}
@@ -461,13 +469,14 @@ function parseCompanyNews(xml,name,now=Date.now()){
 async function companyNewsResponse(request){
  const u=new URL(request.url),symbol=u.searchParams.get('symbol')||'',name=(u.searchParams.get('name')||'').trim();if(!/^\d{4,6}$/.test(symbol)||name.length<2||name.length>20)return json({status:'invalid_symbol',rows:[]},400);
  const cache=caches.default,key=new Request(u.origin+'/api/company-news-cache-v3?symbol='+symbol+'&name='+encodeURIComponent(name)),saved=await cacheRead(cache,key);if(saved)return saved;
+ {const saved=(await newsAsset('headlines'))?.rows?.[symbol];if(saved&&Date.now()-Date.parse(saved.fetchedAt)<4*3600000)return json({status:'ok',rows:saved.rows||[],searchVersion:3,source:'Google News RSS · 來源媒體標題（每3小時更新）',fetchedAt:saved.fetchedAt})}
  let successful=0;const rows=new Map();
  // A stock code is often absent from headlines: broaden the second query.
  for(const query of [name+' '+symbol+' when:30d','"'+name+'" when:30d']){
   try{const upstream=new URL('https://news.google.com/rss/search');upstream.search=new URLSearchParams({q:query,hl:'zh-TW',gl:'TW',ceid:'TW:zh-Hant'}).toString();const r=await routedFetch(upstream,{signal:AbortSignal.timeout(9000),headers:{accept:'application/rss+xml,application/xml;q=0.9,*/*;q=0.8','user-agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36','accept-language':'zh-TW,zh;q=0.9'}});if(!r.ok){console.log('news upstream',r.status);throw Error('news upstream')}const xml=await r.text();if(!xml.includes('<rss'))throw Error('invalid RSS');successful++;for(const row of parseCompanyNews(xml,name))rows.set(row.title,row);if(rows.size)break}catch{}
  }
  // Empty is verified only when both searches succeeded; outages never earn a score.
- if(!rows.size&&successful<2)return json({status:'unavailable',rows:[]},502);
+ if(!rows.size&&successful<2){const saved=(await newsAsset('headlines'))?.rows?.[symbol];if(saved?.rows?.length)return json({status:'ok',rows:saved.rows,searchVersion:3,source:'Google News RSS · 來源媒體標題（定時備份 '+String(saved.fetchedAt||'').slice(0,16).replace('T',' ')+'）',fetchedAt:saved.fetchedAt,backup:true});return json({status:'unavailable',rows:[]},502)}
  const response=json({status:'ok',rows:[...rows.values()].sort((a,b)=>b.time-a.time).slice(0,20),searchVersion:3,source:'Google News RSS · 來源媒體標題',fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public,max-age=1800');return cacheWrite(cache,key,response);
 }
 
@@ -1423,6 +1432,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/daily-tiers')return dailyTiersResponse(request,env,ctx);
   if(url.pathname==='/api/live-snapshot')return liveSnapshotResponse(request,env);
   if(url.pathname==='/api/ownership-weeks')return ownershipWeeksResponse(request,env);
+  if(url.pathname==='/api/announcements')return announcementsResponse(request);
   if(url.pathname==='/api/member')return memberResponse(request,env);
   if(url.pathname==='/api/preferences')return preferenceResponse(request,env);
   if(url.pathname==='/api/subscription/cancel')return cancellationResponse(request,env);

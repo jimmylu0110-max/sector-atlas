@@ -1,0 +1,26 @@
+name: news
+# Official announcements + Google News headlines, committed into the site every 3 hours (08:15–23:15 Taipei).
+on:
+  schedule:
+    - cron: '15 0,3,6,9,12,15 * * *'
+  workflow_dispatch:
+    inputs:
+      stocks: {description: 'max stocks for headlines', default: '300'}
+permissions:
+  contents: write
+concurrency: {group: news, cancel-in-progress: false}
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node scripts/fetch-news.mjs ${{ inputs.stocks || '300' }}
+      - name: Commit if changed
+        run: |
+          git add dist/client/data/news
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git -c user.name="news bot" -c user.email="bot@users.noreply.github.com" commit -m "新聞與公告 $(date -u +%FT%H:%M)"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
