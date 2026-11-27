@@ -1,0 +1,14 @@
+/* 2026-11-28 user requests */
+/* 圖四：拿掉右上的更新按鈕（資料已自動更新） */
+header .live-status{display:none!important}
+/* 圖一：日K／週K／月K 移到圖表下方、與縮放按鈕同一列左側 */
+.stock-terminal>.mobile-stock-period{display:none!important}
+.stock-terminal .research-chart .stock-k-periods,.stock-terminal .stock-k-periods{display:inline-flex!important;gap:4px;margin-right:auto!important;align-items:center}
+.stock-k-periods button[aria-pressed=true],.stock-k-periods button.active{background:var(--accent,#166b69)!important;color:#fff!important;border-color:transparent!important;font-weight:700}
+/* 圖五：排行分頁列可拖曳，捲軸細且低調 */
+.momentum-controls{scrollbar-width:thin;scrollbar-color:rgba(110,128,138,.38) transparent;cursor:grab;padding-bottom:5px;scroll-behavior:auto;-webkit-user-select:none;user-select:none}
+.momentum-controls:hover{scrollbar-color:rgba(22,107,105,.55) transparent}
+.momentum-controls.is-dragging{cursor:grabbing}
+.momentum-controls.is-dragging button{pointer-events:none}
+.momentum-controls button{cursor:pointer;transition:background .15s,box-shadow .15s}
+.momentum-controls button:hover{box-shadow:0 1px 3px rgba(0,0,0,.12)}

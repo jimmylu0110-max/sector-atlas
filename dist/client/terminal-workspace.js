@@ -1,3 +1,5 @@
+/* The add-data menu stays open while live quotes redraw the module list every few seconds. */
+var terminalAddDataOpen=false;document.addEventListener('toggle',e=>{if(e.target?.classList?.contains('terminal-add-data'))terminalAddDataOpen=e.target.open},true);
 /* One financial library, one instance of each chip chart, and two analysis columns. */
 const terminalChipDefaults={'chips:over400':'left','chips:over1000':'left','chips:main':'right','chips:trust':'right','chips:foreign':'right'};
 chipModuleDefs.main={label:'主力／券商分點',unit:'張',color:'#fb923c'};
@@ -110,7 +112,7 @@ refreshAnalysisWorkspace=function(){
  const visible=Object.keys(analysisDefinitions()).filter(id=>terminalModuleSupported(co,id)&&analysisLayout[id]&&analysisLayout[id]!=='hidden');
  const compact=!terminalExpanded,chipPriority=['chips:over400','chips:over1000','chips:trust','chips:foreign','chips:margin'];
  const left=compact?visible.filter(id=>id.startsWith('chips:')||analysisLayout[id]==='below').sort((a,b)=>(a==='chips:margin'?100:chipPriority.indexOf(a)<0?99:chipPriority.indexOf(a))-(b==='chips:margin'?100:chipPriority.indexOf(b)<0?99:chipPriority.indexOf(b))):visible.filter(id=>analysisLayout[id]==='left'||analysisLayout[id]==='below'),right=compact?[]:visible.filter(id=>analysisLayout[id]==='right');
- const leftMarkup=`<div class="terminal-left-data" data-analysis-zone="left">${(compact?left:orderedTerminalModules(left)).map(id=>terminalModuleCard(co,id,'left')).join('')}<details><summary aria-label="新增數據">＋ 新增數據</summary>${Object.entries(analysisDefinitions()).filter(([id])=>terminalModuleSupported(co,id)&&(!analysisLayout[id]||analysisLayout[id]==='hidden')).map(([id,def])=>`<button type="button" data-add-below="${esc(id)}">${esc(def.label)}</button>`).join('')||'已全部顯示'}</details></div>`;
+ const leftMarkup=`<div class="terminal-left-data" data-analysis-zone="left">${(compact?left:orderedTerminalModules(left)).map(id=>terminalModuleCard(co,id,'left')).join('')}<details class="terminal-add-data"${terminalAddDataOpen?' open':''}><summary aria-label="新增數據">＋ 新增數據</summary>${Object.entries(analysisDefinitions()).filter(([id])=>terminalModuleSupported(co,id)&&(!analysisLayout[id]||analysisLayout[id]==='hidden')).map(([id,def])=>`<button type="button" data-add-below="${esc(id)}">${esc(def.label)}</button>`).join('')||'已全部顯示'}</details></div>`;
  if(bottom.cachedModuleMarkup!==leftMarkup){bottom.innerHTML=leftMarkup;bottom.cachedModuleMarkup=leftMarkup}
  const rightHost=sidebar.querySelector('.terminal-right-data'),rightMarkup=orderedTerminalModules(right).map(id=>terminalModuleCard(co,id,'right')).join('');
  if(rightHost.cachedModuleMarkup!==rightMarkup){rightHost.innerHTML=rightMarkup;rightHost.cachedModuleMarkup=rightMarkup}
@@ -135,4 +137,4 @@ if(selectedCompany)renderPanel();
 
 function ownershipCoverageNote(co){const rows=ownership.series?.[co.symbol]||[],coverage=ownership.coverage?.[co.symbol],source=ownership.sources?.[co.symbol];if(!rows.length)return '';return `<small class="terminal-module-note">${rows[0].date}～${rows.at(-1).date} · ${rows.length} 期${source?` · <a href="${esc(source)}" target="_blank" rel="noopener">集保歷史來源</a>`:''}${coverage?.status==='partial'?' · 歷史仍有缺漏':''}</small>`;}
 
-document.addEventListener('click',e=>{const b=e.target.closest('[data-add-below]');if(!b)return;analysisLayout[b.dataset.addBelow]='below';analysisSave();refreshAnalysisWorkspace()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-add-below]');if(!b)return;terminalAddDataOpen=false;analysisLayout[b.dataset.addBelow]='below';analysisSave();refreshAnalysisWorkspace()});
