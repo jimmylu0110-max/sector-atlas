@@ -1306,10 +1306,11 @@ class MarketLive{
  async persist(){await this.state.storage.put('snap',{rows:[...this.rows],version:this.version,fetchedAt:this.fetchedAt,sessionDate:this.sessionDate})}
  async tick(all=false){
   const symbols=await this.directory();if(!symbols.length)return;
+  const size=this.probeChunk||liveChunk;
   let chunks=[];
-  if(all||!this.rows.size){for(let i=0;i<symbols.length;i+=liveChunk)chunks.push(symbols.slice(i,i+liveChunk))}
-  else{const iPrice=0,iVol=3,hot=[...this.rows].filter(([,r])=>valid(r[iPrice])&&valid(r[iVol])).sort((x,y)=>y[1][iPrice]*y[1][iVol]-x[1][iPrice]*x[1][iVol]).slice(0,liveChunk).map(([s])=>s),hotSet=new Set(hot),rest=symbols.filter(s=>!hotSet.has(s));
-   chunks.push(hot);for(let c=0;c<liveRotatingCalls&&rest.length;c++){const start=(this.cursor||0)%rest.length;chunks.push(rest.slice(start,start+liveChunk));this.cursor=start+liveChunk>=rest.length?0:start+liveChunk}}
+  if(all||!this.rows.size){for(let i=0;i<symbols.length;i+=size)chunks.push(symbols.slice(i,i+size))}
+  else{const iPrice=0,iVol=3,hot=[...this.rows].filter(([,r])=>valid(r[iPrice])&&valid(r[iVol])).sort((x,y)=>y[1][iPrice]*y[1][iVol]-x[1][iPrice]*x[1][iVol]).slice(0,size).map(([s])=>s),hotSet=new Set(hot),rest=symbols.filter(s=>!hotSet.has(s));
+   chunks.push(hot);for(let c=0;c<liveRotatingCalls&&rest.length;c++){const start=(this.cursor||0)%rest.length;chunks.push(rest.slice(start,start+size));this.cursor=start+size>=rest.length?0:start+size}}
   const started=Date.now(),next=this.version+1;let changed=0,errors=0;
   // Sequential calls, spaced out: a full refresh (startup/after close) is paced at 3 calls per 5 s.
   for(let ci=0;ci<chunks.length;ci++){const batch=chunks[ci];if(!batch.length)continue;if(ci&&ci%3===0)await new Promise(r=>setTimeout(r,5000));const channels=batch.map(s=>(s.endsWith('.TWO')?'otc_':'tse_')+s.split('.')[0]+'.tw');
@@ -1331,7 +1332,7 @@ class MarketLive{
  async fetch(request){
   await this.load();const url=new URL(request.url);
   if(liveInSession())await this.ensureAlarm();
-  if(url.searchParams.get('probe')==='1'&&!this.ticking){this.ticking=true;try{await this.tick(false)}finally{this.ticking=false}}
+  if(url.searchParams.get('probe')==='1'&&!this.ticking){this.ticking=true;this.probeChunk=Math.min(200,Math.max(10,Number(url.searchParams.get('chunk'))||0))||null;try{await this.tick(false)}finally{this.ticking=false;this.probeChunk=null}}
   if(url.pathname.endsWith('/kick')){if(!this.rows.size||!liveInSession()&&(!this.fetchedAt||Date.now()-Date.parse(this.fetchedAt)>3600000))await this.tick(true);return json({ok:true,version:this.version,rows:this.rows.size,fetchedAt:this.fetchedAt})}
   if(!this.rows.size&&!this.ticking){this.ticking=true;try{await this.tick(true)}catch{}finally{this.ticking=false}}
   const since=Math.floor(Number(url.searchParams.get('since'))||0),full=!since||since>this.version,rows={};
