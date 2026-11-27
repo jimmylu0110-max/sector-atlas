@@ -1292,7 +1292,7 @@ async function dailyTiersResponse(request,env,ctx){
 // latest compact snapshot, and serves deltas to browsers. Viewers never hit the upstream directly.
 const liveFields=['price','asOf','changePct','currentVolume','sessionOpen','sessionHigh','sessionLow','referencePrice','limitUp','limitDown','status'];
 const liveStatuses=['open','stale','closed','no_trade','preopen'];
-const liveTickMs=5000,liveSlices=2,liveChunk=50,liveConcurrency=5;
+const liveTickMs=5000,liveSlices=2,liveChunk=100,liveConcurrency=3;
 function liveTaipeiMinute(now=Date.now()){const t=new Date(now+8*3600000);return {day:t.getUTCDay(),minute:t.getUTCHours()*60+t.getUTCMinutes(),date:t.toISOString().slice(0,10)}}
 function liveInSession(now=Date.now()){const {day,minute}=liveTaipeiMinute(now);return day>0&&day<6&&minute>=525&&minute<816}
 function liveCompact(q){return liveFields.map(k=>k==='status'?Math.max(0,liveStatuses.indexOf(q.status)):valid(q[k])?Math.round(q[k]*10000)/10000:null)}
@@ -1306,31 +1306,31 @@ class MarketLive{
   const symbols=await this.directory();if(!symbols.length)return;
   const picked=all||!this.rows.size?symbols:symbols.filter((_,i)=>i%liveSlices===this.slice);this.slice=(this.slice+1)%liveSlices;
   const chunks=[];for(let i=0;i<picked.length;i+=liveChunk)chunks.push(picked.slice(i,i+liveChunk));
-  const next=this.version+1;let changed=0,errors=0,k=0;
+  const started=Date.now(),next=this.version+1;let changed=0,errors=0,k=0;
   await Promise.all(Array.from({length:Math.min(liveConcurrency,chunks.length)},async()=>{while(k<chunks.length){const batch=chunks[k++],channels=batch.map(s=>(s.endsWith('.TWO')?'otc_':'tse_')+s.split('.')[0]+'.tw');
-   try{const data=await external('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='+encodeURIComponent(channels.join('|'))+'&json=1&delay=0&_='+Date.now(),6000),limits=normalizeDailyLimits(data);
+   try{let data=null;for(let attempt=0;attempt<2&&!data;attempt++){try{data=await external('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='+encodeURIComponent(channels.join('|'))+'&json=1&delay=0&_='+Date.now(),8000)}catch(e){this.lastError=String(e?.message||e).slice(0,120);if(!attempt)await new Promise(r=>setTimeout(r,400))}}if(!data?.msgArray)throw Error(this.lastError||'empty msgArray');const limits=normalizeDailyLimits(data);
     for(const [symbol,official]of Object.entries(limits)){const q=officialLimitQuote(official),old=this.rows.get(symbol);let arr=liveCompact(q);
      if(!valid(q.price)){if(old&&old[11]===q.sessionDate){arr=old.slice(0,11);arr[3]=valid(q.currentVolume)?q.currentVolume:arr[3]}else continue}
      arr.push(q.sessionDate);if(!old||JSON.stringify(old)!==JSON.stringify(arr)){this.rows.set(symbol,arr);this.changed.set(symbol,next);changed++}
      if(q.sessionDate&&(!this.sessionDate||q.sessionDate>this.sessionDate))this.sessionDate=q.sessionDate}
    }catch{errors++}}}));
-  if(changed)this.version=next;this.fetchedAt=new Date().toISOString();this.lastErrors=errors;this.ticks++;
+  if(changed)this.version=next;this.fetchedAt=new Date().toISOString();this.lastErrors=errors;this.lastChunks=chunks.length;this.ticks++;this.lastTickMs=Date.now()-started;
   if(changed&&(this.ticks%6===0||all))await this.persist();
  }
  async alarm(){
   await this.load();
   if(!liveInSession()){if(!this.closedDone){this.closedDone=true;try{await this.tick(true);await this.persist()}catch{}}return}
-  this.closedDone=false;await this.state.storage.setAlarm(Date.now()+liveTickMs);
-  try{await this.tick(false)}catch{}
+  this.closedDone=false;this.alarmRuns=(this.alarmRuns||0)+1;await this.state.storage.setAlarm(Date.now()+liveTickMs);
+  if(this.ticking)return;this.ticking=true;try{await this.tick(false)}catch(e){this.lastError=String(e?.message||e).slice(0,120)}finally{this.ticking=false}
  }
  async fetch(request){
   await this.load();const url=new URL(request.url);
   if(liveInSession())await this.ensureAlarm();
   if(url.pathname.endsWith('/kick')){if(!this.rows.size||!liveInSession()&&(!this.fetchedAt||Date.now()-Date.parse(this.fetchedAt)>3600000))await this.tick(true);return json({ok:true,version:this.version,rows:this.rows.size,fetchedAt:this.fetchedAt})}
-  if(!this.rows.size){try{await this.tick(true)}catch{}}
+  if(!this.rows.size&&!this.ticking){this.ticking=true;try{await this.tick(true)}catch{}finally{this.ticking=false}}
   const since=Math.floor(Number(url.searchParams.get('since'))||0),full=!since||since>this.version,rows={};
   for(const [s,arr]of this.rows)if(full||(this.changed.get(s)||0)>since)rows[s]=arr;
-  const res=json({status:this.rows.size?'ok':'unavailable',version:this.version,full,fetchedAt:this.fetchedAt,sessionDate:this.sessionDate,live:liveInSession(),tickSeconds:liveTickMs/1000,errors:this.lastErrors,fields:[...liveFields,'sessionDate'],statuses:liveStatuses,count:this.rows.size,rows});
+  const res=json({status:this.rows.size?'ok':'unavailable',version:this.version,full,fetchedAt:this.fetchedAt,sessionDate:this.sessionDate,live:liveInSession(),tickSeconds:liveTickMs/1000,errors:this.lastErrors,chunks:this.lastChunks,ticks:this.ticks,alarmRuns:this.alarmRuns||0,lastTickMs:this.lastTickMs,lastError:this.lastError||null,alarmAt:await this.state.storage.getAlarm(),fields:[...liveFields,'sessionDate'],statuses:liveStatuses,count:this.rows.size,rows});
   res.headers.set('cache-control','no-store');return res;
  }
 }
