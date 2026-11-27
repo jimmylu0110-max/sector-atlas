@@ -151,7 +151,7 @@ function applyOfficialSession(row,official){
 async function fetchOfficialDailyLimits(symbols,origin){
  const channels=symbols.filter(s=>/^\d{4}\.(TW|TWO)$/.test(s)).map(s=>(s.endsWith('.TWO')?'otc_':'tse_')+s.split('.')[0]+'.tw');if(!channels.length)return{};
  const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),cache=caches.default,key=new Request(origin+'/api/daily-limits-v7?date='+date+'&slot='+Math.floor(Date.now()/5000)+'&symbols='+channels.join(',')),saved=await cacheRead(cache,key);if(saved)return saved.json();
- try{const data=await external('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='+encodeURIComponent(channels.join('|'))+'&json=1&delay=0&_='+Date.now(),5000),rows=normalizeDailyLimits(data);if(Object.keys(rows).length){const response=json(rows);response.headers.set('cache-control','public,max-age=2');await cacheWrite(cache,key,response)}return rows}catch{return{}}
+ try{const data=await external('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='+encodeURIComponent(channels.join('|'))+'&json=1&delay=0&_='+Date.now(),5000),rows=normalizeDailyLimits(data);if(Object.keys(rows).length){const response=json(rows);response.headers.set('cache-control','public,max-age=2');await cacheWrite(cache,key,response);return rows}return await liveOfficialFallback(symbols)}catch{return await liveOfficialFallback(symbols)}
 }
 function metaImage(html,base){
   const tags=[...html.matchAll(/<meta\s+[^>]*>/gi)].map(x=>x[0]);
@@ -1334,6 +1334,7 @@ class MarketLive{
   if(liveInSession())await this.ensureAlarm();
   if(url.searchParams.get('probe')==='1'&&!this.ticking){this.ticking=true;this.probeChunk=Math.min(200,Math.max(10,Number(url.searchParams.get('chunk'))||0))||null;try{await this.tick(false)}finally{this.ticking=false;this.probeChunk=null}}
   if(url.pathname.endsWith('/kick')){if(!this.rows.size||!liveInSession()&&(!this.fetchedAt||Date.now()-Date.parse(this.fetchedAt)>3600000))await this.tick(true);return json({ok:true,version:this.version,rows:this.rows.size,fetchedAt:this.fetchedAt})}
+  const wanted=url.searchParams.get('symbols');if(wanted){const rows={};for(const sym of wanted.split(',').slice(0,300)){const r=this.rows.get(sym);if(r)rows[sym]=r}return json({status:'ok',fields:[...liveFields,'sessionDate'],statuses:liveStatuses,rows,fetchedAt:this.fetchedAt})}
   if(!this.rows.size&&!this.ticking){this.ticking=true;try{await this.tick(true)}catch{}finally{this.ticking=false}}
   const since=Math.floor(Number(url.searchParams.get('since'))||0),full=!since||since>this.version,rows={};
   for(const [s,arr]of this.rows)if(full||(this.changed.get(s)||0)>since)rows[s]=arr;
@@ -1343,6 +1344,13 @@ class MarketLive{
 }
 // TWSE MIS answers empty/520 to some Cloudflare locations (seen from the Taipei edge) but works from
 // North America, so the single live object is pinned there. Latency to MIS stays well under a second.
+let liveEnvRef=null;
+// When MIS refuses this edge location, read the same quotes from the background live snapshot.
+async function liveOfficialFallback(symbols){
+ try{if(!liveEnvRef?.MARKET_LIVE)return{};const r=await liveObject(liveEnvRef).fetch(new Request('https://live.local/api/live-snapshot?symbols='+encodeURIComponent(symbols.join(','))));const d=await r.json(),f=d.fields||[],out={};
+  for(const [sym,arr]of Object.entries(d.rows||{})){const v=k=>arr[f.indexOf(k)];if(!valid(v('price')))continue;const status=d.statuses?.[v('status')];out[sym]={limitUp:v('limitUp'),limitDown:v('limitDown'),limitSessionDate:v('sessionDate'),sessionDate:v('sessionDate'),referencePrice:v('referencePrice'),officialPrice:v('price'),officialAsOf:v('asOf'),preopen:status==='preopen',officialOpen:v('sessionOpen'),officialHigh:v('sessionHigh'),officialLow:v('sessionLow'),officialVolume:valid(v('currentVolume'))?v('currentVolume')/1000:null,limitSource:'TWSE MIS（伺服器即時快照）'}}
+  return out}catch{return{}}
+}
 function liveObject(env){return env.MARKET_LIVE.get(env.MARKET_LIVE.idFromName('tw-v3'),{locationHint:'wnam'})}
 async function liveSnapshotResponse(request,env){
  if(!env.MARKET_LIVE)return json({status:'unavailable',reason:'live market not configured'},503);
@@ -1355,7 +1363,7 @@ async function siteScheduled(event,env,ctx){
  ctx.waitUntil(runTierPipeline(env,origin,12).catch(e=>console.error('tier cron',e?.message)));
 }
 
-export default {MarketLive,async scheduled(event,env,ctx){return siteScheduled(event,env,ctx)},async fetch(request,env,ctx){
+export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return siteScheduled(event,env,ctx)},async fetch(request,env,ctx){liveEnvRef=env;
   const url=new URL(request.url);
   if(ctx?.waitUntil&&env?.NEWEBPAY_HASH_KEY&&Date.now()-npLastSweep>600000)ctx.waitUntil(sweepPendingAlters(env));
   if(url.pathname==='/api/opening-quotes'){
