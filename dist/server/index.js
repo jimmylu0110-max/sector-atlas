@@ -1341,13 +1341,16 @@ class MarketLive{
   res.headers.set('cache-control','no-store');return res;
  }
 }
+// TWSE MIS answers empty/520 to some Cloudflare locations (seen from the Taipei edge) but works from
+// North America, so the single live object is pinned there. Latency to MIS stays well under a second.
+function liveObject(env){return env.MARKET_LIVE.get(env.MARKET_LIVE.idFromName('tw-v3'),{locationHint:'wnam'})}
 async function liveSnapshotResponse(request,env){
  if(!env.MARKET_LIVE)return json({status:'unavailable',reason:'live market not configured'},503);
- try{return await env.MARKET_LIVE.get(env.MARKET_LIVE.idFromName('tw-v2')).fetch(request)}catch(e){return json({status:'unavailable'},503)}
+ try{return await liveObject(env).fetch(request)}catch(e){return json({status:'unavailable'},503)}
 }
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
- if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(env.MARKET_LIVE.get(env.MARKET_LIVE.idFromName('tw-v2')).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}));return}
+ if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}));return}
  // Closing tiers, continuity and focus: compute any missing trading days (idempotent).
  ctx.waitUntil(runTierPipeline(env,origin,12).catch(e=>console.error('tier cron',e?.message)));
 }
