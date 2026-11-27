@@ -670,7 +670,7 @@ async function terminateMandate(env,userId){
 
 const continuityRuleVersion='close-persistence-v3';
 function continuityAverage(a,n){return a.length>=n&&a.slice(-n).every(valid)?a.slice(-n).reduce((s,v)=>s+v,0)/n:null}
-function continuityTechnicalDetail(q,live){const bars=q?.bars||[],a=bars.map(b=>b.c),useLive=live?.status==='open'&&live.currentVolume!==0&&valid(live.price),price=useLive?live.price:q?.price,rv=useLive?live.relativeVolume:q?.rvol;
+function continuityTechnicalDetail(q,live){const bars=q?.bars||[],a=bars.map(b=>b.c),useLive=live?.status==='open'&&live.currentVolume!==0&&valid(live.price),price=useLive?live.price:q?.price;let rv=useLive?live.relativeVolume:q?.rvol;if(!valid(rv)&&!useLive&&bars.length>=21){const v=bars.slice(-21,-1).map(b=>b.v).filter(x=>valid(x)&&x>0),last=bars.at(-1)?.v;if(v.length>=10&&valid(last))rv=last/(v.reduce((s,x)=>s+x,0)/v.length)}
  if(q?.partial||!valid(price)||a.length<65||!valid(rv))return{score:null,reason:'需要65根K線及量比'};const newSession=useLive&&live.sessionDate&&(bars.at(-1)?.date||'')<live.sessionDate;if(newSession)a.push(price);else a[a.length-1]=price;
  const ma=n=>continuityAverage(a,n),m5=ma(5),m20=ma(20),m60=ma(60),p20=continuityAverage(a.slice(0,-5),20),p60=continuityAverage(a.slice(0,-5),60),clamp=v=>Math.max(0,Math.min(1,v)),r5=price/a[a.length-6]-1,r20=price/a[a.length-21]-1,previous=a[a.length-2],high=Math.max(...(newSession?bars.slice(-20):bars.slice(-21,-1)).map(b=>b.h).filter(valid));
  if(![m5,m20,m60,p20,p60,high,r5,r20,previous].every(valid)||[m5,m20,m60,p20,p60,high,previous].some(v=>v<=0))return{score:null,reason:'均線資料不足'};
@@ -691,7 +691,7 @@ function continuityTechnicalDetail(q,live){const bars=q?.bars||[],a=bars.map(b=>
 function continuityChipScore(symbol,flows,date,avgVolume){
  const market=symbol.endsWith('.TWO')?'TPEX':'TWSE',code=symbol.split('.')[0],days=Object.keys(flows).filter(d=>d<=date.replaceAll('-','')&&flows[d]?.markets?.[market]!=='no_data').sort().slice(-5);
  if(days.length!==5)return null;
- const assess=key=>{const values=days.map(d=>{const row=flows[d]?.details?.[code];return row&&(row.market||'TWSE')===market?row[key]:null});return chipFlowPart(values,avgVolume)?.score??null};
+ const assess=key=>{const values=days.map(d=>{const row=flows[d]?.details?.[code];return !row?0:(row.market||'TWSE')===market?row[key]??0:null});return chipFlowPart(values,avgVolume)?.score??null};
  const foreign=assess('foreign'),trust=assess('trust');return valid(foreign)&&valid(trust)?Math.round((foreign+trust)/2*10)/10:null;
 }
 function continuityQuoteAtDate(q,date){const bars=(q?.bars||[]).filter(b=>b.date<=date),last=bars.at(-1);if(last?.date!==date)return null;const volumes=bars.slice(-21,-1).map(b=>b.v),average=volumes.length===20&&volumes.every(valid)?volumes.reduce((a,b)=>a+b,0)/20:null;return {...q,bars,date,price:last.c,rvol:average>0&&valid(last.v)?last.v/average:null,partial:q.date===date?q.partial:false};}
@@ -1212,7 +1212,7 @@ function tierAdjustedBars(map,date){
  for(let i=out.length-1;i>0;i--){const b=out[i],prev=list[i-1];if(valid(b.ref)&&b.ref>0&&valid(prev.c)&&prev.c>0&&Math.abs(b.ref/prev.c-1)>.005)factor*=b.ref/prev.c;if(factor!==1){const p=out[i-1];p.o*=factor;p.h*=factor;p.l*=factor;p.c*=factor}}
  return out;
 }
-function tierFlowAssess(days,code,key,avgVolume){const r=chipFlowPart(days.map(d=>d?.[code]?.[key]),avgVolume);return r?r.score/100:null}
+function tierFlowAssess(days,code,key,avgVolume){const r=chipFlowPart(days.map(d=>d?(d[code]?.[key]??0):undefined),avgVolume);return r?r.score/100:null}
 function tierChipScore(code,flowDays,marginNow,marginBefore,owners,date,avgVolume){
  const f=tierFlowAssess(flowDays,code,'foreign',avgVolume),t=tierFlowAssess(flowDays,code,'trust',avgVolume);if(!valid(f)||!valid(t))return{score:null};
  let got=60*1,max=60,parts={foreign:Math.round(f*300)/10,trust:Math.round(t*300)/10};got=f*30+t*30;
