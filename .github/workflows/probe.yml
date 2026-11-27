@@ -4,8 +4,4 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          echo "== MIS direct from GitHub"; curl -s -m 20 -w ' HTTP %{http_code}\n' "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw|tse_2317.tw&json=1&delay=0" | cut -c1-300
-          echo "== MIS via site"; curl -s -m 30 "https://sector-atlas.jimmylu0110.workers.dev/api/limit-quotes?symbols=2330.TW,2317.TW&r=$RANDOM" | cut -c1-300; echo
-          echo "== Fugle snapshot (no key)"; curl -s -m 20 -w ' HTTP %{http_code}\n' "https://api.fugle.tw/marketdata/v1.0/stock/snapshot/quotes/TSE" | cut -c1-200
-          echo "== Yahoo TW"; curl -s -m 20 -o /dev/null -w 'HTTP %{http_code}\n' "https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fields=avgPrice%2Corderbook;symbols=2330.TW"
+      - run: curl -s -m 120 "https://sector-atlas.jimmylu0110.workers.dev/api/daily-tiers?diag=1" | cut -c1-1500
