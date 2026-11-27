@@ -1,0 +1,25 @@
+name: daily-refresh
+# Replaces the ChatGPT scheduled task「產業星圖每日全站資料更新」(20:30 Taipei).
+on:
+  schedule:
+    - cron: '31 12 * * 1-5'   # 20:31 Taipei, weekdays
+  workflow_dispatch:
+    inputs:
+      verify_only: {description: 'only light refresh (no per-company fundamentals/news)', type: boolean, default: false}
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      SITE_BASE: https://sector-atlas.jimmylu0110.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Refresh all public data through the site
+        run: python3 scripts/scheduled-refresh.py ${{ inputs.verify_only && '--verify' || '' }}
+      - name: Health check
+        if: always()
+        run: node scripts/health-check.mjs

@@ -1,0 +1,35 @@
+// Live health check: every core feature endpoint must answer with real data.
+// Usage: SITE_BASE=https://... node scripts/health-check.mjs
+const base=(process.env.SITE_BASE||'https://sector-atlas.jimmylu0110.workers.dev').replace(/\/$/,'');
+const today=new Date(Date.now()+8*3600e3);
+const checks=[
+ ['首頁','/',r=>r.text.includes('產業星圖')],
+ ['股票清單','/stock-directory.json',r=>r.json?.rows?.length>1500],
+ ['報價','/api/quotes?symbols=2330.TW,2317.TW',r=>Number.isFinite(r.json?.quotes?.['2330.TW']?.price)],
+ ['盤中全市場','/api/market-intraday?offset=0',r=>r.ok],
+ ['大盤指數','/api/market-index',r=>r.ok],
+ ['市場摘要','/api/market-summary',r=>r.ok],
+ ['三大法人','/api/flows',r=>r.ok],
+ ['融資','/api/margin-latest',r=>r.ok],
+ ['月營收','/api/monthly-revenue-latest',r=>r.ok],
+ ['集保大戶','/api/ownership',r=>r.ok],
+ ['財報','/api/fundamentals?symbol=2330.TW',r=>r.ok],
+ ['新聞','/api/company-news?symbol=2330&name=%E5%8F%B0%E7%A9%8D%E9%9B%BB',r=>r.ok],
+ ['籌碼歷史','/api/chip-history?symbol=2330.TW',r=>r.ok],
+ ['主力','/api/main-force?symbol=2330.TW',r=>r.ok],
+ ['加權總分排行','/api/weighted-ranking',r=>Array.isArray(r.json?.rows)&&r.json.rows.length>0],
+ ['延續分','/api/ranking-continuity',r=>r.json?.status==='ok'],
+ ['分層焦點','/api/daily-tiers',r=>['ok','building'].includes(r.json?.status)],
+ ['資料新鮮度','/api/data-freshness',r=>r.ok]
+];
+const results=[];
+for(const [name,path,test] of checks){const t0=Date.now();let r={ok:false,status:0,text:'',json:null};
+ for(let attempt=0;attempt<2;attempt++){try{const res=await fetch(base+path,{signal:AbortSignal.timeout(60000)});const text=await res.text();let json=null;try{json=JSON.parse(text)}catch{}r={ok:res.ok,status:res.status,text,json};if(res.ok)break}catch(e){r.error=e.message}await new Promise(s=>setTimeout(s,3000))}
+ let pass=false;try{pass=!!test(r)}catch{}
+ const extra=r.json?.asOf||r.json?.date||r.json?.persistedAt||r.json?.updatedAt||'';
+ results.push({name,path,status:r.status,ms:Date.now()-t0,pass,info:String(extra).slice(0,25),note:pass?'':(r.error||r.text.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,120))});
+}
+for(const x of results)console.log(`${x.pass?'✅':'❌'} ${x.name.padEnd(8)} ${String(x.status).padEnd(4)} ${String(x.ms).padStart(6)}ms ${x.info} ${x.note}`);
+const failed=results.filter(x=>!x.pass);console.log(JSON.stringify({checked:results.length,failed:failed.map(x=>x.name),at:today.toISOString()}));
+if(process.env.GITHUB_STEP_SUMMARY){(await import('node:fs')).appendFileSync(process.env.GITHUB_STEP_SUMMARY,'| | 項目 | HTTP | 毫秒 | 備註 |\n|---|---|---|---|---|\n'+results.map(x=>`| ${x.pass?'✅':'❌'} | ${x.name} | ${x.status} | ${x.ms} | ${(x.info+' '+x.note).replace(/\|/g,'/')} |`).join('\n')+'\n')}
+if(failed.length)process.exit(1);

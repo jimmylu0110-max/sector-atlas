@@ -2,7 +2,8 @@
 Run with Python 3; no user login or secret required. Never manufacture missing data.
 """
 import getpass,json,time,urllib.request,urllib.parse,concurrent.futures,datetime,argparse
-BASE='https://sector-atlas-tw-us.whatevergpt.chatgpt.site'
+import os
+BASE=os.environ.get('SITE_BASE','https://sector-atlas.jimmylu0110.workers.dev').rstrip('/')
 p=argparse.ArgumentParser();p.add_argument('--verify',action='store_true');p.add_argument('--service-auth-stdin',action='store_true');args=p.parse_args()
 headers={}
 if args.service_auth_stdin:headers['OAI-Sites-Authorization']='Bearer '+getpass.getpass('Site service token (hidden): ')
