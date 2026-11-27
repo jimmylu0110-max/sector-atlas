@@ -5,3 +5,12 @@
  const end=()=>{if(!drag)return;const d=drag;drag=null;if(d.moved){d.bar.classList.remove('is-dragging');const stop=ev=>{ev.stopPropagation();ev.preventDefault()};window.addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>window.removeEventListener('click',stop,true),50)}};
  document.addEventListener('pointerup',end,true);document.addEventListener('pointercancel',end,true);
 })();
+/* 圖三：大戶週變化改用伺服器整理好的全市場最近3週集保資料，不再逐檔查詢 */
+async function loadOwnershipWeeks(){
+ try{const r=await fetch('/api/ownership-weeks',{signal:AbortSignal.timeout(20000)});if(!r.ok)return;const d=await r.json();if(d.status!=='ok')return;
+  ownership.weeks??={};
+  for(const w of d.weeks||[])for(const [sym,[o400,o1000]]of Object.entries(w.rows||{})){const list=ownership.weeks[sym]??=[];if(!list.some(x=>x.date===w.date))list.push({date:w.date,over400:o400,over1000:o1000});list.sort((a,b)=>a.date.localeCompare(b.date))}
+  if(typeof renderMomentumBoard==='function')renderMomentumBoard();
+ }catch{}
+}
+loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},30*60000);

@@ -338,6 +338,15 @@ function normalizeOwnership(data){
  for(const r of data){const symbol=String(r['證券代號']||'').trim(),date=String(r['資料日期']||r['\ufeff資料日期']||''),level=Number(r['持股分級']),raw=r['占集保庫存數比例%'];if(!symbol||!/^\d{8}$/.test(date)||raw==null||String(raw).trim()==='')continue;const value=Number(String(raw).replace(/,/g,''));if(!valid(value))continue;const key=symbol+'|'+date;(groups[key]??={symbol,date,levels:{}}).levels[level]=value;}
  const rows={};for(const g of Object.values(groups)){if(![12,13,14,15].every(k=>valid(g.levels[k])))continue;const row={date:g.date.slice(0,4)+'-'+g.date.slice(4,6)+'-'+g.date.slice(6),over400:g.levels[12]+g.levels[13]+g.levels[14]+g.levels[15],over1000:g.levels[15]};if(row.over1000>=0&&row.over1000<=row.over400&&row.over400<=100.02&&(!rows[g.symbol]||rows[g.symbol].date<row.date))rows[g.symbol]=row;}return rows;
 }
+// Last few weekly TDCC snapshots for every stock, so week-over-week holder changes never depend on
+// per-stock history requests. Sources: D1 weeks saved from /api/ownership + weekly files from GitHub.
+async function ownershipWeeksResponse(request,env){
+ const weeks=new Map();
+ try{const r=await env.DB.prepare('SELECT date,payload FROM public_ownership_weeks ORDER BY date DESC LIMIT 4').all();for(const w of r.results||[]){const rows={};for(const [sym,row]of Object.entries(JSON.parse(w.payload)))if(valid(row.over400)&&valid(row.over1000))rows[sym]=[row.over400,row.over1000];weeks.set(w.date,rows)}}catch{}
+ try{const idx=await env.ASSETS.fetch(new Request('https://assets.local/data/ownership/index.json'));if(idx.ok){const list=((await idx.json()).weeks||[]).slice(-4);for(const date of list){if(weeks.has(date)&&Object.keys(weeks.get(date)).length>1500)continue;const f=await env.ASSETS.fetch(new Request('https://assets.local/data/ownership/'+date+'.json'));if(f.ok){const d=await f.json();weeks.set(date,{...(weeks.get(date)||{}),...(d.rows||{})})}}}}catch{}
+ const out=[...weeks.entries()].filter(([,rows])=>Object.keys(rows).length>200).sort((a,b)=>a[0].localeCompare(b[0])).slice(-3).map(([date,rows])=>({date,rows}));
+ const res=json({status:out.length?'ok':'unavailable',fields:['over400','over1000'],weeks:out});res.headers.set('cache-control','public,max-age=600');return res;
+}
 async function ownershipResponse(request){const u=new URL(request.url),cache=caches.default,key=new Request(u.origin+'/api/ownership-cache-v3'),cached=await cacheRead(cache,key);if(cached)return cached;
  try{const d=await external('https://openapi.tdcc.com.tw/v1/opendata/1-5'),rows=normalizeOwnership(d);if(!Object.keys(rows).length)throw Error('empty');const r=json({rows,status:'ok',source:'TDCC 1-5',fetchedAt:new Date().toISOString()});r.headers.set('cache-control','public,max-age=60');return cacheWrite(cache,key,r)}catch{return json({rows:{},status:'unavailable'},502)}
 }
@@ -1387,6 +1396,9 @@ async function liveSnapshotResponse(request,env){
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
  if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}));return}
+ // Keep the shared weighted ranking moving even when nobody has the page open.
+ try{await sharedWeightedRankingResponse(new Request(origin+'/api/weighted-ranking'),env,ctx)}catch(e){console.error('weighted cron',e?.message)}
+ if(new Date().getUTCMinutes()%15>=5)return;
  // Closing tiers, continuity and focus: compute any missing trading days (idempotent).
  ctx.waitUntil((env.MARKET_LIVE?liveObject(env).fetch(new Request(origin+'/tiers?limit=12')):runTierPipeline(env,origin,12)).catch(e=>console.error('tier cron',e?.message)));
 }
@@ -1410,6 +1422,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/ranking-continuity')return rankingContinuityResponse(request,env);
   if(url.pathname==='/api/daily-tiers')return dailyTiersResponse(request,env,ctx);
   if(url.pathname==='/api/live-snapshot')return liveSnapshotResponse(request,env);
+  if(url.pathname==='/api/ownership-weeks')return ownershipWeeksResponse(request,env);
   if(url.pathname==='/api/member')return memberResponse(request,env);
   if(url.pathname==='/api/preferences')return preferenceResponse(request,env);
   if(url.pathname==='/api/subscription/cancel')return cancellationResponse(request,env);

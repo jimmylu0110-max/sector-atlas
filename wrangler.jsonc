@@ -9,5 +9,5 @@
   "limits": {"cpu_ms": 120000},
   "durable_objects": {"bindings": [{"name": "MARKET_LIVE", "class_name": "MarketLive"}]},
   "migrations": [{"tag": "v1-market-live", "new_sqlite_classes": ["MarketLive"]}],
-  "triggers": {"crons": ["* 0-6 * * 1-5", "*/15 * * * *"]}
+  "triggers": {"crons": ["* 0-6 * * 1-5", "*/5 * * * *"]}
 }

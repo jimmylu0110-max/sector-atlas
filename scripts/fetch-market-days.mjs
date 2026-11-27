@@ -25,6 +25,13 @@ for(const iso of list.reverse()){
  fs.writeFileSync(file,JSON.stringify({date:iso,complete,markets,quotes,flows,fetchedAt:new Date().toISOString(),source:'TWSE MI_INDEX/T86 · TPEx dailyQuotes/三大法人'}));written++;
  console.log(iso,'quotes',Object.keys(quotes).length,'flows',Object.keys(flows).length,complete?'complete':'partial',JSON.stringify(markets));
 }
+// Weekly TDCC holder distribution (latest week, all stocks) — kept as weekly files.
+try{const odir='dist/client/data/ownership';fs.mkdirSync(odir,{recursive:true});const raw=await get('https://openapi.tdcc.com.tw/v1/opendata/1-5');
+ const groups={};for(const r of raw||[]){const sym=String(r['證券代號']||'').trim(),date=String(r['資料日期']||r['\ufeff資料日期']||''),level=Number(r['持股分級']),v=Number(String(r['占集保庫存數比例%']??'').replace(/,/g,''));if(!/^\d{4}$/.test(sym)||!/^\d{8}$/.test(date)||!Number.isFinite(v))continue;((groups[date]??={})[sym]??={})[level]=v}
+ for(const [date,bySym] of Object.entries(groups)){const iso=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6),rows={};for(const [sym,lv] of Object.entries(bySym))if([12,13,14,15].every(k=>Number.isFinite(lv[k]))){const o400=+(lv[12]+lv[13]+lv[14]+lv[15]).toFixed(2),o1000=+lv[15].toFixed(2);if(o1000<=o400&&o400<=100.02)rows[sym]=[o400,o1000]}
+  if(Object.keys(rows).length>1000){fs.writeFileSync(path.join(odir,iso+'.json'),JSON.stringify({date:iso,rows,source:'TDCC opendata 1-5'}));console.log('ownership',iso,Object.keys(rows).length)}}
+ const weeks=fs.readdirSync(odir).filter(f=>/^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().map(f=>f.slice(0,10));fs.writeFileSync(path.join(odir,'index.json'),JSON.stringify({weeks,updatedAt:new Date().toISOString()}));
+}catch(e){console.log('ownership failed',e.message)}
 // index of available days for the site
 const files=fs.readdirSync(dir).filter(f=>/^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();fs.writeFileSync(path.join(dir,'index.json'),JSON.stringify({days:files.map(f=>f.slice(0,10)),updatedAt:new Date().toISOString()}));
 console.log('written',written,'total days',files.length);

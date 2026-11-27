@@ -15,7 +15,7 @@ let rankOptions={order:[...rankDefaultOrder],hidden:[]};
 try{const saved=JSON.parse(localStorage.getItem(rankOptionKey)||'null');if(saved){rankOptions.order=[...new Set([...(saved.order||[]).filter(k=>rankDefaultOrder.includes(k)),...rankDefaultOrder])];rankOptions.hidden=(saved.hidden||[]).filter(k=>rankDefaultOrder.includes(k))}}catch{}
 function rankingHolder(co,key){
  if(co.market!=='TW')return{};
- const field=key==='holder400'?'over400':'over1000',map=new Map((ownership.series?.[co.symbol]||[]).map(r=>[r.date,r])),current=ownership.rows?.[co.symbol];
+ const field=key==='holder400'?'over400':'over1000',map=new Map([...(ownership.weeks?.[co.symbol]||[]),...(ownership.series?.[co.symbol]||[])].map(r=>[r.date,r])),current=ownership.rows?.[co.symbol];
  if(current)map.set(current.date,{...map.get(current.date),...current});
  const rows=[...map.values()].filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&finite(r[field])&&r[field]>=0&&r[field]<=100.02).sort((a,b)=>a.date.localeCompare(b.date)),last=rows.at(-1),prior=rows.at(-2),gap=last&&prior?(Date.parse(last.date)-Date.parse(prior.date))/86400000:null;
  return{date:last?.date,previous:prior?.date,holding:last?.[field],value:gap>=4&&gap<=10?last[field]-prior[field]:null};
