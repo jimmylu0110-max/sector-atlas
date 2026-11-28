@@ -3,7 +3,8 @@ No browser required. A successful fetch is not a new report announcement.
 """
 import argparse, concurrent.futures, getpass, json, time, urllib.request, urllib.parse, pathlib, datetime
 p=argparse.ArgumentParser();p.add_argument('--service-auth-stdin',action='store_true');p.add_argument('--audit-only',action='store_true');p.add_argument('--output');p.add_argument('--max-age-hours',type=float,default=6);args=p.parse_args()
-base='https://sector-atlas-tw-us.whatevergpt.chatgpt.site';headers={}
+import os
+base=os.environ.get('SITE_BASE','https://sector-atlas.jimmylu0110.workers.dev').rstrip('/');headers={}
 if args.service_auth_stdin:headers['OAI-Sites-Authorization']='Bearer '+getpass.getpass('Site service token (hidden): ')
 def get(path):
     last={}

@@ -45,7 +45,7 @@ async function calculateRankingBatch(){
  finally{rankingBatchRunning=false;if(rankingBatchErrors.size)setTimeout(()=>{rankingBatchPending=true},5000)}
 }
 
-setInterval(calculateRankingBatch,1000);
+setInterval(()=>calculateRankingBatch(),1000);
 setInterval(()=>{rankingBatchPending=true},30000);
 rankingBatchPending=true;
 const detailedBreakout=technicalBreakout;

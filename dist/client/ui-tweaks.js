@@ -20,3 +20,19 @@ loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},
  const over=bar.scrollWidth>bar.clientWidth+2;t.hidden=!over;if(!over)return;const w=bar.clientWidth/bar.scrollWidth,max=bar.scrollWidth-bar.clientWidth;const i=t.firstElementChild;i.style.width=(w*100)+'%';i.style.left=((max?bar.scrollLeft/max:0)*(1-w)*100)+'%'}
  document.addEventListener('scroll',e=>{if(e.target?.classList?.contains('momentum-controls'))sync(e.target)},true);
  setInterval(()=>document.querySelectorAll('.momentum-controls').forEach(sync),800);addEventListener('resize',()=>document.querySelectorAll('.momentum-controls').forEach(sync));})();
+/* 排行榜防跳動：
+   1) 分數相差不到 0.6 分的兩檔，維持上一次的先後順序（避免盤中小波動造成來回對調）。
+   2) 開頁時等分層／法人資料到齊（最多 12 秒）才第一次重排，避免先排一次、資料到了又整個洗牌。 */
+(()=>{const memory=new Map(),started=Date.now();let ready=false;const band=0.6;
+ const baseSort=momentumScoreSort;
+ momentumScoreSort=function(a,b){const sa=a.combined,sb=b.combined;
+  if(Number.isFinite(sa)&&Number.isFinite(sb)&&Math.abs(sa-sb)<band){const ra=memory.get(a.co.yahoo),rb=memory.get(b.co.yahoo);
+   if(ra!==undefined&&rb!==undefined&&ra!==rb){const wa=technicalDetail(a.co).weak?1:0,wb=technicalDetail(b.co).weak?1:0;return wa-wb||ra-rb}}
+  return baseSort(a,b)};
+ const remember=()=>{if(typeof momentumMode!=='undefined'&&momentumMode!=='rank')return;const rows=momentumBoard?.querySelectorAll('tr[data-momentum-stock]');if(!rows?.length)return;memory.clear();let i=0;rows.forEach(tr=>{const s=tr.dataset.momentumStock;if(!memory.has(s))memory.set(s,i++)})};
+ const basePaint=paintPublishedBoard;paintPublishedBoard=function(...args){const out=basePaint(...args);remember();return out};
+ const baseBatch=calculateRankingBatch;
+ calculateRankingBatch=function(...args){
+  if(!ready){const tiers=typeof dailyTiers!=='undefined'&&dailyTiers?.status==='ok',flows=Object.keys(typeof flowDays!=='undefined'?flowDays:{}).length>=5;if((tiers&&flows)||Date.now()-started>12000)ready=true;else{rankingBatchPending=true;return}}
+  return baseBatch(...args)};
+})();

@@ -18,6 +18,9 @@ jobs:
         with: {python-version: '3.12'}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
+      - name: Refresh financial statements and TDCC holders (oldest first)
+        run: python3 scripts/refresh-financial-ownership.py --output financial-report.json
+        continue-on-error: true
       - name: Refresh all public data through the site
         run: python3 scripts/scheduled-refresh.py ${{ inputs.verify_only && '--verify' || '' }}
       - name: Health check
