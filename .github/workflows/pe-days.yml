@@ -1,0 +1,29 @@
+name: pe-days
+# Official daily P/E (TWSE + TPEx) per trading day; the site ingests the files into D1.
+on:
+  schedule:
+    - cron: '55 7 * * 1-5'    # 15:55 Taipei
+    - cron: '25 13 * * 1-5'   # 21:25 Taipei (late publication)
+  workflow_dispatch:
+    inputs:
+      days: {description: 'weekdays to check (780 ≈ 3 years backfill)', default: '5'}
+permissions:
+  contents: write
+concurrency: {group: pe-days, cancel-in-progress: false}
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node scripts/fetch-pe-days.mjs ${{ inputs.days || '5' }}
+      - name: Commit if changed
+        run: |
+          git config user.name "pe-days bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add dist/client/data/pe
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "官方個股日本益比 $(date -u +%F)"
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push && break; sleep 8; done

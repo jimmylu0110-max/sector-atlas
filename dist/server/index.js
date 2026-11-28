@@ -1010,17 +1010,33 @@ async function marginEstimateResponse(request,env,sym){
  const rows=estimateMargin([...inputs.values()].sort((a,b)=>a[0].localeCompare(b[0])));const response=json({symbol:sym,rows,status,source:'FinMind 公開融資買進、餘額及收盤價；成本加權推估，假設融資六成，非帳戶維持率',latestDate:rows.at(-1)?.date||null});response.headers.set('cache-control','public,max-age='+(status==='ok'?1800:120));return cacheWrite(cache,key,response);
 }
 
+/* 官方個股日本益比（TWSE BWIBBU_d／TPEx peQryDate）：GitHub Actions 每日寫入 data/pe，排程匯入 D1。 */
+async function peEnsureTables(env){await env.DB.batch([env.DB.prepare('CREATE TABLE IF NOT EXISTS pe_daily (symbol TEXT NOT NULL,date TEXT NOT NULL,pe REAL NOT NULL,PRIMARY KEY(symbol,date)) WITHOUT ROWID'),env.DB.prepare('CREATE TABLE IF NOT EXISTS pe_ingested (date TEXT PRIMARY KEY,complete INTEGER NOT NULL,count INTEGER NOT NULL,ingested_at TEXT NOT NULL)')])}
+async function ingestPeDays(env,origin,limit=25){
+ await peEnsureTables(env);
+ const idx=await env.ASSETS.fetch(new Request(origin+'/data/pe/index.json')).then(r=>r.ok?r.json():null).catch(()=>null);if(!idx?.days?.length)return {ingested:0};
+ const done=new Map(((await env.DB.prepare('SELECT date,complete FROM pe_ingested').all()).results||[]).map(r=>[r.date,r.complete]));
+ const recent=new Date(Date.now()-10*864e5).toISOString().slice(0,10);
+ const todo=idx.days.filter(d=>!done.has(d)||(done.get(d)!==1&&d>=recent)).sort().reverse().slice(0,limit);let n=0;
+ for(const date of todo){
+  const f=await env.ASSETS.fetch(new Request(origin+'/data/pe/'+date+'.json')).then(r=>r.ok?r.json():null).catch(()=>null);if(!f?.pe)continue;
+  const rows=Object.entries(f.pe).filter(([s,v])=>/^\d{4}\.(TW|TWO)$/.test(s)&&Number.isFinite(v)&&v>0),stmts=[];
+  for(let i=0;i<rows.length;i+=33){const part=rows.slice(i,i+33);stmts.push(env.DB.prepare('INSERT OR REPLACE INTO pe_daily(symbol,date,pe) VALUES '+part.map(()=>'(?,?,?)').join(',')).bind(...part.flatMap(([s,v])=>[s,date,v])))}
+  stmts.push(env.DB.prepare('INSERT OR REPLACE INTO pe_ingested(date,complete,count,ingested_at) VALUES(?,?,?,?)').bind(date,f.complete?1:0,rows.length,new Date().toISOString()));
+  await env.DB.batch(stmts);n++;
+ }
+ return {ingested:n,remaining:Math.max(0,idx.days.filter(d=>!done.has(d)).length-n)};
+}
 async function valuationHistoryResponse(request,env){
  const symbol=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4}\.(TW|TWO)$/.test(symbol))return json({status:'not_supported',rows:[]},400);
  const key='/api/valuation-history?symbol='+symbol;let old=null;
- try{await env.DB.prepare('CREATE TABLE IF NOT EXISTS public_market_snapshots (key TEXT PRIMARY KEY,payload TEXT NOT NULL,updated_at TEXT NOT NULL)').run();const r=await env.DB.prepare('SELECT payload,updated_at FROM public_market_snapshots WHERE key=?').bind(key).first();if(r){old=JSON.parse(r.payload);if(Date.now()-Date.parse(r.updated_at)<21600000)return json(old)}}catch{}
- if(!old?.rows?.length){try{const a=await env.ASSETS.fetch(new Request(new URL('/valuation-series/'+symbol+'.json',request.url)));if(a.ok){const rows=(await a.json()).rows;if(rows?.length)old={symbol,rows,status:'partial',source:'FinMind TaiwanStockPER + TaiwanStockPrice',latestDate:rows.at(-1).date}}}catch{}}
- try{const start=new Date(Date.now()-5*366*86400000).toISOString().slice(0,10),data=await external('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPER&data_id='+symbol.split('.')[0]+'&start_date='+start,20000);
- const incoming=(data.data||[]).filter(r=>r.stock_id===symbol.split('.')[0]&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&valid(r.PER)&&r.PER>0&&r.date<=new Date().toISOString().slice(0,10)).map(r=>({date:r.date,value:r.PER}));if(data.status!==200||!incoming.length)throw Error('upstream_unavailable');
- try{const px=await external('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id='+symbol.split('.')[0]+'&start_date='+start,15000);const close=new Map((px.data||[]).filter(r=>r.stock_id===symbol.split('.')[0]&&Number.isFinite(r.close)&&r.close>0).map(r=>[r.date,r.close]));for(const r of incoming)if(close.has(r.date))r.price=close.get(r.date)}catch{}
- const merged=new Map((old?.rows||[]).map(r=>[r.date,r]));for(const r of incoming)merged.set(r.date,{...merged.get(r.date),...r});const rows=[...merged.values()].sort((a,b)=>a.date.localeCompare(b.date));const out={status:'ok',symbol,rows,source:'FinMind TaiwanStockPER',sourceUrl:'https://finmind.github.io/tutor/TaiwanMarket/Technical/#perpbr-taiwanstockper',latestDate:rows.at(-1).date,checkedAt:new Date().toISOString(),persistenceStatus:'ok'};
- try{await env.DB.prepare('INSERT INTO public_market_snapshots(key,payload,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind(key,JSON.stringify(out),out.checkedAt).run()}catch{out.persistenceStatus='unavailable'}return json(out);
- }catch{return json(old?{...old,refreshStatus:'upstream_unavailable'}:{status:'unavailable',rows:[],refreshStatus:'upstream_unavailable'},old?200:503)}
+ try{const r=await env.DB.prepare('SELECT payload FROM public_market_snapshots WHERE key=?').bind(key).first();if(r)old=JSON.parse(r.payload)}catch{}
+ if(!old?.rows?.length){try{const a=await env.ASSETS.fetch(new Request(new URL('/valuation-series/'+symbol+'.json',request.url)));if(a.ok){const rows=(await a.json()).rows;if(rows?.length)old={rows}}}catch{}}
+ let official=[];
+ try{await peEnsureTables(env);const start=new Date(Date.now()-5*366*864e5).toISOString().slice(0,10);official=((await env.DB.prepare('SELECT date,pe FROM pe_daily WHERE symbol=? AND date>=? ORDER BY date').bind(symbol,start).all()).results||[]).map(r=>({date:r.date,value:r.pe}))}catch{}
+ const first=official[0]?.date,earlier=(old?.rows||[]).filter(r=>!first||r.date<first),rows=[...earlier,...official];
+ if(!rows.length)return json({status:'unavailable',rows:[],refreshStatus:'no_official_data_yet'},503);
+ const res=json({status:official.length?'ok':'partial',symbol,rows,source:official.length?'TWSE／TPEx 官方個股日本益比':'歷史備份',latestDate:rows.at(-1).date,officialFrom:first||null,checkedAt:new Date().toISOString()});res.headers.set('cache-control','public,max-age=300');return res;
 }
 async function dataFreshnessResponse(request,env){
  try{
@@ -1405,6 +1421,8 @@ async function liveSnapshotResponse(request,env){
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
  if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}));return}
+ // Official daily P/E files → D1 (backfill drains a batch every run).
+ ctx.waitUntil(ingestPeDays(env,origin).catch(e=>console.error('pe ingest',e?.message)));
  // Keep the shared weighted ranking moving even when nobody has the page open.
  try{await sharedWeightedRankingResponse(new Request(origin+'/api/weighted-ranking'),env,ctx)}catch(e){console.error('weighted cron',e?.message)}
  if(new Date().getUTCMinutes()%15>=5)return;
