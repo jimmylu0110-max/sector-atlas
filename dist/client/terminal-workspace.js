@@ -13,7 +13,7 @@ let terminalPricePinned=true;
 let terminalModuleOrder=[],terminalCollapsedModules=new Set();
 try{const saved=JSON.parse(localStorage.getItem('atlas-module-arrangement-v1')||'null');if(saved){terminalModuleOrder=Array.isArray(saved.order)?saved.order:[];terminalCollapsedModules=new Set(Array.isArray(saved.collapsed)?saved.collapsed:[])}}catch{}
 function saveModuleArrangement(){try{localStorage.setItem('atlas-module-arrangement-v1',JSON.stringify({order:terminalModuleOrder,collapsed:[...terminalCollapsedModules]}))}catch{}}
-var terminalVisibleOrderIds=null;
+var terminalVisibleOrderIds=null,terminalRenderedCards=[];
 function orderedTerminalModules(ids){for(const id of ids)if(!terminalModuleOrder.includes(id))terminalModuleOrder.push(id);const out=ids.slice().sort((a,b)=>terminalModuleOrder.indexOf(a)-terminalModuleOrder.indexOf(b));terminalVisibleOrderIds=out;return out}
 function moveTerminalModule(id,place,targetId=null,after=false){
  if(!analysisDefinitions()[id]||!['left','right','below','hidden'].includes(place))return;
@@ -113,7 +113,7 @@ refreshAnalysisWorkspace=function(){
  const visible=Object.keys(analysisDefinitions()).filter(id=>terminalModuleSupported(co,id)&&analysisLayout[id]&&analysisLayout[id]!=='hidden');
  const compact=!terminalExpanded,chipPriority=['chips:over400','chips:over1000','chips:trust','chips:foreign','chips:margin'];
  terminalVisibleOrderIds=null;const left=compact?visible.filter(id=>id.startsWith('chips:')||analysisLayout[id]==='below').sort((a,b)=>(a==='chips:margin'?100:chipPriority.indexOf(a)<0?99:chipPriority.indexOf(a))-(b==='chips:margin'?100:chipPriority.indexOf(b)<0?99:chipPriority.indexOf(b))):visible.filter(id=>analysisLayout[id]==='left'||analysisLayout[id]==='below'),right=compact?[]:visible.filter(id=>analysisLayout[id]==='right');
- const leftMarkup=`<div class="terminal-left-data" data-analysis-zone="left">${orderedTerminalModules(left).map(id=>terminalModuleCard(co,id,'left')).join('')}${terminalDataSettingsMarkup(co)}</div>`;
+ const leftMarkup=`<div class="terminal-left-data" data-analysis-zone="left">${(terminalRenderedCards=[],orderedTerminalModules(left).map(id=>{const h=terminalModuleCard(co,id,'left');if(h){const m=/data-module-collapse="[^"]*"[^>]*>([^<]*)/.exec(h);terminalRenderedCards.push([id,(m?.[1]||analysisDefinitions()[id]?.label||id).trim()])}return h}).join(''))}${terminalDataSettingsMarkup(co)}</div>`;
  if(bottom.cachedModuleMarkup!==leftMarkup){bottom.innerHTML=leftMarkup;bottom.cachedModuleMarkup=leftMarkup}
  const rightHost=sidebar.querySelector('.terminal-right-data'),rightMarkup=orderedTerminalModules(right).map(id=>terminalModuleCard(co,id,'right')).join('');
  if(rightHost.cachedModuleMarkup!==rightMarkup){rightHost.innerHTML=rightMarkup;rightHost.cachedModuleMarkup=rightMarkup}
@@ -145,7 +145,7 @@ function terminalDataSettingsMarkup(co){
  const groups=[['chips:','籌碼'],['finance:','財務'],['','其他']],entries=Object.entries(analysisDefinitions()).filter(([id])=>terminalModuleSupported(co,id));
  const shown=id=>!!analysisLayout[id]&&analysisLayout[id]!=='hidden',count=entries.filter(([id])=>shown(id)).length;
  const used=new Set(),body=groups.map(([prefix,label])=>{const items=entries.filter(([id])=>!used.has(id)&&(!prefix||id.startsWith(prefix)));items.forEach(([id])=>used.add(id));return items.length?`<div class="data-settings-group"><h5>${label}</h5><div class="data-settings-boxes">${items.map(([id,def])=>`<label class="data-settings-box" data-on="${shown(id)}"><input type="checkbox" data-module-toggle="${esc(id)}" ${shown(id)?'checked':''}><span>${esc(def.label)}</span></label>`).join('')}</div></div>`:''}).join('');
- const orderIds=(terminalVisibleOrderIds||[]).filter(id=>shown(id)&&analysisDefinitions()[id]),orderRow=orderIds.length>1?`<div class="data-settings-group data-order-group"><h5>顯示順序 <small>按住方塊左右拖曳調整</small></h5><div class="data-order-boxes">${orderIds.map((id,i)=>`<span class="data-order-box" data-order-id="${esc(id)}"><i>${i+1}</i>${esc(analysisDefinitions()[id].label)}</span>`).join('')}</div></div>`:'';
+ const orderCards=terminalRenderedCards||[],orderRow=orderCards.length>1?`<div class="data-settings-group data-order-group"><h5>顯示順序 <small>按住方塊拖曳調整</small></h5><div class="data-order-boxes">${orderCards.map(([id,label],i)=>`<span class="data-order-box" data-order-id="${esc(id)}"><i>${i+1}</i>${esc(label)}</span>`).join('')}</div></div>`:'';
  return `<details class="terminal-add-data"${terminalAddDataOpen?' open':''}><summary aria-label="數據顯示設定">數據顯示設定 <small>已顯示 ${count}／${entries.length}</small></summary><p class="data-settings-note">勾選＝顯示，取消＝不顯示；新勾選的會加在最下方。</p>${orderRow}${body}</details>`;
 }
 document.addEventListener('change',e=>{const t=e.target;if(!t.matches?.('[data-module-toggle]'))return;const id=t.dataset.moduleToggle;terminalAddDataOpen=true;if(t.checked){analysisLayout[id]='below'}else{analysisLayout[id]='hidden';try{terminalCollapsedModules.delete(id);saveModuleArrangement()}catch{}}analysisSave();refreshAnalysisWorkspace()});
