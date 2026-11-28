@@ -10,9 +10,11 @@ function earningsRecord(co){return companyEarningsNotes[co.symbol]||null}
 function earningsLink(url,label){return url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`:''}
 function financialUpdateMarkup(co){
  const info=financialReportInfo(co),r=earningsRecord(co),published=info.publishedAt||(r?.period===info.period?r.publishedAt:null),today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
- const current=published|| (info.period?info.period+'（財報期末，公布日未確認）':'尚未取得'),next=r?.nextDate?(r.nextDate>=today?r.nextDate+`（${r.nextKind||'財報'}）`:r.nextDate+'（已屆期，待核對）'):'財報日期尚未公告';
- const dates=['grossMargin','operatingMargin','netMargin','capex','roic','eps'].map(key=>({key,row:financeCardData(co,key).rows.at(-1)})).filter(x=>x.row?.date&&x.row.date!==info.period).map(x=>(financeMetricDefs[x.key]?.label||x.key)+' '+x.row.date);
- return `<small class="financial-update-line">更新時間：${esc(current)}；下次更新：${esc(next)}${dates.length?'<span class="financial-period-exceptions">期別不同：'+esc(dates.join('、'))+'</span>':''}</small>`;
+ // 只標示是否為最新一季：依台灣財報法定公布期限推算目前應有的最新期別。
+ const q=d=>{const m=/^(\d{4})-(\d{2})/.exec(d||'');return m?{y:+m[1],q:Math.ceil(+m[2]/3)}:null},label=x=>x?x.y+' Q'+x.q:'—';
+ const y=+today.slice(0,4),md=today.slice(5),expected=md>='11-14'?{y,q:3}:md>='08-14'?{y,q:2}:md>='05-15'?{y,q:1}:md>='03-31'?{y:y-1,q:4}:{y:y-1,q:3};
+ const have=q(info.period),latest=have&&(have.y>expected.y||have.y===expected.y&&have.q>=expected.q);
+ return have?`<small class="financial-update-line ${latest?'is-latest':'is-stale'}">財報 ${esc(label(have))}・${latest?'已是最新':'最新應為 '+esc(label(expected))+'，待更新'}</small>`:'<small class="financial-update-line is-stale">尚未取得財報</small>';
 }
 function companyEarningsMarkup(co){
  const r=earningsRecord(co);if(!r)return '';
