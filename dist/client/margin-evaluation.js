@@ -51,9 +51,9 @@ function marginSettingsMarkup(){const hidden=marginHiddenParts();return `<detail
 document.addEventListener('toggle',e=>{if(e.target.classList?.contains('margin-display-settings'))marginSettingsOpen=e.target.open},true);
 document.addEventListener('change',e=>{const t=e.target;if(!t.matches?.('[data-margin-opt]'))return;const hidden=new Set(marginHiddenParts());t.checked?hidden.delete(t.dataset.marginOpt):hidden.add(t.dataset.marginOpt);const list=[...hidden];try{localStorage.setItem(marginDisplayKey,JSON.stringify(list))}catch{}document.querySelectorAll('[data-analysis-module="chips:margin"]').forEach(el=>{el.dataset.marginHide=list.join(' ');el.querySelectorAll('[data-margin-opt]').forEach(i=>i.checked=!hidden.has(i.dataset.marginOpt))})});
 (()=>{const st=document.createElement('style');st.textContent=marginDisplayParts.map(([k])=>`[data-margin-hide~="${k}"] .m-${k}`).join(',')+`{display:none!important}
-.margin-display-settings{display:inline-block;position:relative;margin-left:6px;font-size:12px;vertical-align:middle}
-.margin-display-settings>summary{cursor:pointer;list-style:none;padding:2px 8px;border:1px solid var(--line,rgba(120,140,150,.35));border-radius:7px;opacity:.8;white-space:nowrap}
+.margin-display-settings{flex-basis:100%;width:100%;margin:4px 0 0;font-size:12px}
+.margin-display-settings>summary{display:inline-block;cursor:pointer;list-style:none;padding:1px 8px;border:1px solid var(--line,rgba(120,140,150,.35));border-radius:7px;opacity:.75;white-space:nowrap}
 .margin-display-settings>summary::-webkit-details-marker{display:none}.margin-display-settings>summary::after{content:' ▾'}
-.margin-display-settings[open]>summary{opacity:1;border-color:rgba(22,107,105,.6)}
-.margin-display-settings>div{position:absolute;z-index:20;top:calc(100% + 4px);left:0;display:flex;flex-direction:column;gap:4px;min-width:9em;padding:8px 10px;border:1px solid var(--line,rgba(120,140,150,.35));border-radius:10px;background:var(--panel,#edf1f3);box-shadow:0 6px 18px rgba(0,0,0,.15)}
+.margin-display-settings[open]>summary{opacity:1;border-color:rgba(22,107,105,.6)}.margin-display-settings[open]>summary::after{content:' ▴'}
+.margin-display-settings>div{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:5px;padding:6px 10px;border:1px solid var(--line,rgba(120,140,150,.3));border-radius:9px;background:rgba(22,107,105,.05)}
 .margin-display-settings label{display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}.margin-display-settings input{accent-color:var(--accent,#166b69)}`;document.head.append(st)})();
