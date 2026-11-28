@@ -92,3 +92,7 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .market-dialog .trade-chart-actions .market-interval-nav button{min-height:0}
 .market-dialog .trade-chart-actions .market-interval-nav button.active{background:var(--accent,#166b69);color:#fff;border-color:transparent;font-weight:700}
 @media(max-width:600px){.market-dialog .market-hover{font-size:11px;column-gap:6px}.market-dialog .market-hover>span:nth-child(n+3){min-width:6.2em}.market-dialog .market-hover>span.positive,.market-dialog .market-hover>span.negative{min-width:9.5em}}
+.terminal-data-module .terminal-module-heading{display:flex;align-items:center;gap:8px}
+.terminal-data-module .module-remove{margin-left:auto;width:24px;height:24px;min-height:0!important;padding:0!important;display:inline-grid;place-items:center;border:0!important;background:none!important;border-radius:6px;font-size:16px;line-height:1;opacity:.35;cursor:pointer;box-shadow:none!important}
+.terminal-data-module .module-remove:hover{opacity:.9;background:rgba(120,140,150,.15)!important}
+.terminal-data-module .margin-display-settings~.module-remove{margin-left:0}
