@@ -1012,7 +1012,7 @@ async function marginEstimateResponse(request,env,sym){
 
 /* 官方個股日本益比（TWSE BWIBBU_d／TPEx peQryDate）：GitHub Actions 每日寫入 data/pe，排程匯入 D1。 */
 async function peEnsureTables(env){await env.DB.batch([env.DB.prepare('CREATE TABLE IF NOT EXISTS pe_daily (symbol TEXT NOT NULL,date TEXT NOT NULL,pe REAL NOT NULL,PRIMARY KEY(symbol,date)) WITHOUT ROWID'),env.DB.prepare('CREATE TABLE IF NOT EXISTS pe_ingested (date TEXT PRIMARY KEY,complete INTEGER NOT NULL,count INTEGER NOT NULL,ingested_at TEXT NOT NULL)')])}
-async function ingestPeDays(env,origin,limit=25){
+async function ingestPeDays(env,origin,limit=60){
  await peEnsureTables(env);
  const idx=await env.ASSETS.fetch(new Request(origin+'/data/pe/index.json')).then(r=>r.ok?r.json():null).catch(()=>null);if(!idx?.days?.length)return {ingested:0};
  const done=new Map(((await env.DB.prepare('SELECT date,complete FROM pe_ingested').all()).results||[]).map(r=>[r.date,r.complete]));
