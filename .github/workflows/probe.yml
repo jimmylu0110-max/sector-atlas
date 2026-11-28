@@ -3,7 +3,18 @@ on: workflow_dispatch
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - run: |
-          for i in $(seq 1 10); do curl -s -m 170 "https://sector-atlas.jimmylu0110.workers.dev/api/daily-tiers?diag=1" | cut -c1-400; echo; sleep 5; done
+          UA="Mozilla/5.0 SectorAtlas/1.0"
+          echo "== TWSE BWIBBU_d"; curl -s -m 40 -A "$UA" "https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?date=20261127&selectType=ALL&response=json" | cut -c1-700; echo
+          sleep 4
+          echo "== TWSE BWIBBU_d old date"; curl -s -m 40 -A "$UA" "https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?date=20220103&selectType=ALL&response=json" | cut -c1-400; echo
+          sleep 4
+          echo "== TPEx peQryDate"; curl -s -m 40 -A "$UA" "https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate?date=2026%2F11%2F27&response=json" | cut -c1-700; echo
+          sleep 4
+          echo "== TPEx peratio old"; curl -s -m 40 -A "$UA" "https://www.tpex.org.tw/web/stock/aftertrading/peratio_analysis/pera_result.php?l=zh-tw&o=json&d=115/11/27" | cut -c1-700; echo
+          sleep 4
+          echo "== TPEx openapi"; curl -s -m 40 -A "$UA" "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis" | cut -c1-500; echo
+          sleep 4
+          echo "== TPEx peQryDate old"; curl -s -m 40 -A "$UA" "https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate?date=2022%2F01%2F03&response=json" | cut -c1-400; echo
