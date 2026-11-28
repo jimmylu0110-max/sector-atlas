@@ -132,24 +132,9 @@
         "sourceType": "媒體轉述",
         "dateType": "報導日期",
         "currency": "TWD",
-        "action": "首次／未標示",
+        "action": "維持",
         "previous": null,
         "headline": "熱門股／日月光投控翻紅走揚！花旗重申買進、目標價908元 潛在漲幅逾7成",
-        "auto": true
-      }
-    ],
-    "5347.TWO": [
-      {
-        "institution": "花旗",
-        "price": 160,
-        "date": "2026-11-26",
-        "source": "https://news.google.com/rss/articles/CBMiXkFVX3lxTE1JN3UzNnBDZTEzQWJQcF9vV3hlWVZhRThJQklWM1RDbjc1d1NXRHNNdDlFX0F6WWtqRjcxbHlpbnliaWFFU2hXZkw1azVVWXA4MTE2Ty0wSVVDVzZIZEE?oc=5",
-        "sourceType": "媒體轉述",
-        "dateType": "報導日期",
-        "currency": "TWD",
-        "action": "首次／未標示",
-        "previous": null,
-        "headline": "中介層、電源管理 IC 雙引擎助攻！花旗喊買世界先進，目標價 160 元",
         "auto": true
       }
     ]

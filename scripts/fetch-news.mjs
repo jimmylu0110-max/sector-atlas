@@ -55,13 +55,13 @@ try{
   const title=it.title.replace(/\s+-\s+[^-]+$/,'');// drop " - publisher"
   const priceM=title.match(/目標價[^0-9]{0,10}([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)\s*元/);if(!priceM)continue;
   const price=Number(priceM[1].replace(/,/g,''));if(!(price>0))continue;
-  const co=names.find(r=>title.includes(r.name));if(!co)continue;
+  const co=names.find(r=>title.includes(r.name)&&(r.name.length>=3||title.includes(r.symbol)));if(!co)continue;
   // the broker must be named outside the company name (元大金 ≠ 元大投顧)
   const rest=title.split(co.name).join('　'),broker=brokers.find(([,re])=>re.test(rest));if(!broker)continue;
   // one stock and one broker per headline only; skip headlines naming several companies
   if(names.filter(r=>r.name!==co.name&&r.name.length>=2&&title.includes(r.name)&&!co.name.includes(r.name)).length)continue;
   const close=closes[co.yahoo];if(Number.isFinite(close)&&(price<close*0.35||price>close*3))continue;
-  const date=new Date(it.time+8*3600e3).toISOString().slice(0,10),action=/上修|調升|調高|上調|升至|拉高/.test(title)?'上修':/下修|調降|調低|下調|降至/.test(title)?'下修':/維持/.test(title)?'維持':'首次／未標示';
+  const date=new Date(it.time+8*3600e3).toISOString().slice(0,10),action=/上修|調升|調高|上調|升至|拉高/.test(title)?'上修':/下修|調降|調低|下調|降至/.test(title)?'下修':/維持|重申|續喊/.test(title)?'維持':'首次／未標示';
   const list=tdata.targets[co.yahoo]??=[],prev=list.filter(x=>x.institution===broker[0]).sort((a,b)=>b.date.localeCompare(a.date))[0];
   if(prev&&prev.date>=date&&prev.price===price)continue;if(prev&&prev.date>date)continue;
   if(list.some(x=>x.institution===broker[0]&&x.date===date&&x.price===price))continue;
