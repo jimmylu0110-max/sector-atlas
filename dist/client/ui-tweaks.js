@@ -36,3 +36,22 @@ loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},
   if(!ready){const tiers=typeof dailyTiers!=='undefined'&&dailyTiers?.status==='ok',flows=Object.keys(typeof flowDays!=='undefined'?flowDays:{}).length>=5;if((tiers&&flows)||Date.now()-started>12000)ready=true;else{rankingBatchPending=true;return}}
   return baseBatch(...args)};
 })();
+/* 點排行榜的「綜合（動能）分」：顯示各項原始分、實際占比、各拿幾分，以及每項的細項明細。 */
+function momentumBreakdownMarkup(co){
+ const s=rankingScores(co),rules=(typeof personalRules!=='undefined'&&personalRules.momentum)||{tech:40,chips:24,continuity:16,holders:20};
+ const labels={tech:'技術分',chips:'籌碼分',continuity:'延續分',holders:'大戶持股位階'},notes={tech:'均線、斜率、漲幅、箱頂、量能 11 項',chips:'外資、投信近 5 日買超天數、淨買力度、連買',continuity:'近 20 日進前 50 名頻率、趨勢、回檔深度、過熱扣分',holders:'400 張以上大戶持股比例在自己過去一年中的位置'};
+ const keys=Object.keys(rules).filter(k=>rules[k]>0),known=keys.filter(k=>finite(s[k])),sum=known.reduce((a,k)=>a+rules[k],0);
+ const rows=keys.map(k=>{const has=finite(s[k]),w=has&&sum?rules[k]/sum:0;return `<tr><td>${labels[k]||k}<small>${esc(notes[k]||'')}</small></td><td>${has?decimal(s[k],1):'—'}</td><td>${rules[k]}%${has&&Math.abs(w*100-rules[k])>0.05?` → ${decimal(w*100,1)}%`:''}</td><td><b>${has?decimal(s[k]*w,1):'缺資料'}</b></td></tr>`}).join('');
+ const missing=keys.filter(k=>!finite(s[k])).map(k=>labels[k]);
+ const t=dailyTiers?.rows?.[co.yahoo],c=t?.cont,p=c?.parts||{};
+ const contDetail=c&&finite(c.score)?`<details class="score-component-detail"><summary>延續分 · ${decimal(c.score,0)}／100</summary><table class="score-audit"><tbody><tr><td>進前 50 名頻率</td><td>${decimal(p.frequency,1)}／40</td></tr><tr><td>趨勢</td><td>${decimal(p.trend,0)}／35</td></tr><tr><td>回檔深度</td><td>${decimal(p.pullback,1)}／25</td></tr><tr><td>過熱扣分</td><td>${decimal(p.overheat,1)}／−15</td></tr></tbody></table>${c.broken?'<p>跌破 60 日線：上限 40 分。</p>':''}<small>截至 ${esc(dailyTiers.asOf||'')} 收盤</small></details>`:'';
+ const holderDetail=finite(s.holders)?`<details class="score-component-detail"><summary>大戶持股位階 · ${decimal(s.holders,0)}／100</summary><p>最新一週 400 張以上大戶持股比例，在這檔股票過去 52 週裡比 ${decimal(s.holders,0)}% 的週數都高（100＝一年新高）。</p></details>`:'';
+ return `<div class="report-total"><div><small>動能（綜合）分</small><strong>${decimal(s.combined,1)}<span>／100</span></strong></div><p>${keys.map(k=>`${labels[k]} ${rules[k]}%`).join(' ＋ ')}${missing.length?`<br><small>缺 ${missing.join('、')}，其權重按比例分給其他項目</small>`:''}</p></div>
+ <table class="score-audit momentum-breakdown"><thead><tr><th>項目</th><th>原始分</th><th>占比</th><th>得分</th></tr></thead><tbody>${rows}<tr class="total"><td>合計</td><td></td><td>100%</td><td><b>${decimal(s.combined,1)}</b></td></tr></tbody></table>
+ ${typeof detailedScoreTable==='function'?detailedScoreTable('技術分 11 項',technicalDetail(co))+detailedScoreTable('籌碼分 6 項',chipDetail(co)):''}${contDetail}${holderDetail}
+ <p class="momentum-breakdown-note">占比可在「欄位設定 → 排行設定」自訂。分數為研究用規則，不是買進訊號。</p>`;
+}
+window.addEventListener('click',e=>{const b=e.target.closest?.('.score-value-button[data-score-detail]:not([data-score-dimension])');if(!b||!b.querySelector('.rank-score-parts'))return;
+ const co=companyForSymbol(b.dataset.scoreDetail);if(!co||typeof scoreDetailDialog==='undefined')return;e.preventDefault();e.stopImmediatePropagation();
+ scoreDetailDialog.innerHTML=`<header><b>${esc(co.name)} ${esc(co.symbol)} · 動能分明細</b><button type="button" data-score-detail-close aria-label="關閉">×</button></header>${momentumBreakdownMarkup(co)}`;scoreDetailDialog.showModal()},true);
+(()=>{const st=document.createElement('style');st.textContent='.momentum-breakdown td small{display:block;opacity:.6;font-size:11px;font-weight:400}.momentum-breakdown td:nth-child(n+2){text-align:right;white-space:nowrap}.momentum-breakdown tr.total td{border-top:2px solid var(--line,rgba(120,140,150,.4));font-weight:700}.momentum-breakdown-note{opacity:.65;font-size:12px;margin-top:10px}';document.head.append(st)})();

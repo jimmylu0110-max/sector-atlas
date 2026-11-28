@@ -43,14 +43,19 @@ const liveBatchTimer=setInterval(()=>{if(typeof calculateRankingBatch==='functio
 
 /* Rows slide to their new rank instead of jumping (FLIP). */
 const liveRowsReduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
-function liveRowRects(){const m=new Map();momentumBoard?.querySelectorAll('tr[data-momentum-stock]').forEach(tr=>{if(!m.has(tr.dataset.momentumStock))m.set(tr.dataset.momentumStock,tr.getBoundingClientRect().top)});return m}
+function liveRowRects(){const m=new Map();let i=0;momentumBoard?.querySelectorAll('tr[data-momentum-stock]').forEach(tr=>{const k=tr.dataset.momentumStock;if(!m.has(k))m.set(k,{top:tr.getBoundingClientRect().top,index:i++})});return m}
 const livePaintPublished=paintPublishedBoard;
 paintPublishedBoard=function(...args){
  const before=liveRowsReduceMotion.matches?null:liveRowRects(),out=livePaintPublished(...args);
  if(before&&before.size){
-  const moved=[];
-  momentumBoard.querySelectorAll('tr[data-momentum-stock]').forEach(tr=>{const old=before.get(tr.dataset.momentumStock);if(old===undefined)return;const dy=old-tr.getBoundingClientRect().top;if(Math.abs(dy)<2||Math.abs(dy)>2400)return;tr.style.transition='none';tr.style.transform=`translateY(${dy}px)`;tr.classList.toggle('live-rank-up',dy>0);tr.classList.toggle('live-rank-down',dy<0);moved.push(tr)});
-  if(moved.length){momentumBoard.getBoundingClientRect();requestAnimationFrame(()=>{for(const tr of moved){tr.style.transition='transform 650ms cubic-bezier(.2,.8,.2,1)';tr.style.transform=''}setTimeout(()=>{for(const tr of moved){tr.style.transition='';tr.classList.remove('live-rank-up','live-rank-down')}},1800)})}
+  // Only rows whose rank actually changed slide; rows that merely moved because a neighbour's
+  // height changed (sparklines, labels) stay still. Small swaps (1 place) do not animate.
+  const moved=[],seen=new Set();let i=0;
+  momentumBoard.querySelectorAll('tr[data-momentum-stock]').forEach(tr=>{const k=tr.dataset.momentumStock;if(seen.has(k))return;seen.add(k);const idx=i++,old=before.get(k);if(!old||Math.abs(old.index-idx)<2)return;
+   const dy=old.top-tr.getBoundingClientRect().top;if(Math.abs(dy)<2||Math.abs(dy)>2400)return;
+   const rows=[tr];let sib=tr.nextElementSibling;while(sib&&!sib.dataset.momentumStock&&rows.length<3){rows.push(sib);sib=sib.nextElementSibling}
+   for(const r of rows){r.style.transition='none';r.style.transform=`translateY(${dy}px)`;r.classList.toggle('live-rank-up',old.index>idx);r.classList.toggle('live-rank-down',old.index<idx);moved.push(r)}});
+  if(moved.length){momentumBoard.getBoundingClientRect();requestAnimationFrame(()=>{for(const r of moved){r.style.transition='transform 650ms cubic-bezier(.2,.8,.2,1)';r.style.transform=''}setTimeout(()=>{for(const r of moved){r.style.transition='';r.classList.remove('live-rank-up','live-rank-down')}},1800)})}
  }
  return out;
 };

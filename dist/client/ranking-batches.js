@@ -1,6 +1,6 @@
 function rankingQuoteSignature(co){const q=quoteFor(co),live=(typeof marketRankingQuotes==='object'?marketRankingQuotes[co.yahoo]:null)||intradayVolume[co.yahoo];return [q?.date,q?.asOf,q?.price,q?.bars?.length,q?.bars?.at(-1)?.c,live?.sessionDate,live?.asOf,live?.price,live?.relativeVolume].join('|')}
 /* Score into a separate buffer; commit a complete pass only after interaction ends. */
-let rankingBatchPublished=new Map(),rankingBatchPending=false,rankingBatchRunning=false,rankingBatchDone=0,rankingBatchTotal=0,rankingLastInteraction=0,rankingBatchPaint=false;
+let rankingLastFrameSig='',rankingBatchPublished=new Map(),rankingBatchPending=false,rankingBatchRunning=false,rankingBatchDone=0,rankingBatchTotal=0,rankingLastInteraction=0,rankingBatchPaint=false;
 const batchOriginalContinuity=continuitySortValue;
 continuitySortValue=function(co){return rankingBatchPaint&&rankingBatchPublished.has(co.yahoo)?rankingBatchPublished.get(co.yahoo).continuity:batchOriginalContinuity(co)};
 const batchOriginalDetail=technicalDetail,batchOriginalTechnical=technical,batchOriginalChips=chipScore,batchOriginalReport=companyReportScores,batchOriginalRender=renderMomentumBoard;
@@ -37,6 +37,10 @@ async function calculateRankingBatch(){
   const readyAt=Date.now();
   while(batchInteractionBusy()&&Date.now()-readyAt<2000&&!document.hidden)await new Promise(resolve=>setTimeout(resolve,100));
   if(document.hidden){rankingBatchPending=true;return}
+  // Nothing changed since the last frame: keep the table as it is (no repaint, no motion).
+  let frameSig=(typeof dailyTiers!=='undefined'?dailyTiers?.asOf||'':'')+'|'+(typeof ownership!=='undefined'?Object.keys(ownership.weeks||{}).length:0)+'|';for(const [k,e]of next)frameSig+=k+':'+e.technical+':'+e.chips+':'+e.continuity+':'+(e.report?.total??'')+'|';
+  if(frameSig===rankingLastFrameSig&&rankingBatchPublished.size){return}
+  rankingLastFrameSig=frameSig;
   rankingBatchPublished=next;
   // A failed table render cannot prevent the map from receiving the same frame.
   try{if(typeof publishMapScores==='function')publishMapScores()}catch{rankingBatchErrors.set('map-render',Date.now())}
