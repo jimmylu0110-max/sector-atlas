@@ -123,66 +123,6 @@
         "currency": "TWD"
       }
     ],
-    "2885.TW": [
-      {
-        "institution": "元大",
-        "price": 70,
-        "date": "2026-11-28",
-        "source": "https://news.google.com/rss/articles/CBMiZEFVX3lxTE8wT3RnRGtXUWlHTDdPMEFQWjJ5U1k5dF9YYkpJZWdELTkwS2NsR2I0UGJ5clY0WFMzMDl4WjFOelBBOWJlTTlHM2dsT0ZaOHhaN3llQjdkcDlKaVdEOW5Hc2pzY1Y?oc=5",
-        "sourceType": "媒體轉述",
-        "dateType": "報導日期",
-        "currency": "TWD",
-        "action": "下修",
-        "previous": null,
-        "headline": "鉅亨速報 - Factset 最新調查：元大金(2885-TW)目標價調降至70元，幅度約5.41%",
-        "auto": true
-      }
-    ],
-    "2882.TW": [
-      {
-        "institution": "國泰",
-        "price": 127.1,
-        "date": "2026-11-28",
-        "source": "https://news.google.com/rss/articles/CBMiZEFVX3lxTE1pMTJGODZvV2lxSXJkRGNFX0t2RF9SSGZwdUVWekNDZW1lZWZ1eFlJdTU0dzFnVGtRZV85ZW1wMnNndFB2MlBBR1ZDbzJLc1JzajBjTGpsT2w3eUp6OUFmUjFrRmQ?oc=5",
-        "sourceType": "媒體轉述",
-        "dateType": "報導日期",
-        "currency": "TWD",
-        "action": "下修",
-        "previous": null,
-        "headline": "鉅亨速報 - Factset 最新調查：國泰金(2882-TW)EPS預估下修至8.9元，預估目標價為127.1元",
-        "auto": true
-      }
-    ],
-    "2892.TW": [
-      {
-        "institution": "第一金",
-        "price": 40,
-        "date": "2026-11-28",
-        "source": "https://news.google.com/rss/articles/CBMiZEFVX3lxTE9Pc1cxeTNXUFdOOFNZQTV3UHoxbjNObjNsRHJIZHJ5SjR6Z29FZmVaaFlhS090cm5nZ1RkaU9IdVp3UlQzbmtmVE14Z0hhaHBpY0szQ2JnU0REOFRwRlF1bW44RGU?oc=5",
-        "sourceType": "媒體轉述",
-        "dateType": "報導日期",
-        "currency": "TWD",
-        "action": "上修",
-        "previous": null,
-        "headline": "鉅亨速報 - Factset 最新調查：第一金(2892-TW)目標價調升至40元，幅度約8.11%",
-        "auto": true
-      }
-    ],
-    "2884.TW": [
-      {
-        "institution": "玉山",
-        "price": 47,
-        "date": "2026-11-27",
-        "source": "https://news.google.com/rss/articles/CBMiZEFVX3lxTE1xMnRneWI2RmNCYVhiNTdaNzJYUlc3Y0FNMmdPZTI4VkFKUld2SmM5UF9NUTJnQXZ4VmlHdTFVMTRzM2xSTnRRbWRLTGcyUHF6Rno0TG9EV1pfdlgtZUx3bmJ2dUY?oc=5",
-        "sourceType": "媒體轉述",
-        "dateType": "報導日期",
-        "currency": "TWD",
-        "action": "上修",
-        "previous": null,
-        "headline": "鉅亨速報 - Factset 最新調查：玉山金(2884-TW)目標價調升至47元，幅度約3.3%",
-        "auto": true
-      }
-    ],
     "3711.TW": [
       {
         "institution": "花旗",

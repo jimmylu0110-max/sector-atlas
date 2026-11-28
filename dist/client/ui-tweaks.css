@@ -15,3 +15,6 @@ header .live-status{display:none!important}
 .momentum-controls.is-dragging button{pointer-events:none}
 .momentum-controls button{cursor:pointer;transition:background .15s,box-shadow .15s}
 .momentum-controls button:hover{box-shadow:0 1px 3px rgba(0,0,0,.12)}
+/* 明細與「新增數據」的展開標題原本太淡，提高對比 */
+.score-component-detail>summary,.terminal-add-data>summary{color:inherit!important;opacity:.85!important;font-weight:650;cursor:pointer}
+.score-component-detail>summary:hover,.terminal-add-data>summary:hover{opacity:1!important}

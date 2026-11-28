@@ -55,8 +55,9 @@ try{
   const title=it.title.replace(/\s+-\s+[^-]+$/,'');// drop " - publisher"
   const priceM=title.match(/目標價[^0-9]{0,10}([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)\s*元/);if(!priceM)continue;
   const price=Number(priceM[1].replace(/,/g,''));if(!(price>0))continue;
-  const broker=brokers.find(([,re])=>re.test(title));if(!broker)continue;
   const co=names.find(r=>title.includes(r.name));if(!co)continue;
+  // the broker must be named outside the company name (元大金 ≠ 元大投顧)
+  const rest=title.split(co.name).join('　'),broker=brokers.find(([,re])=>re.test(rest));if(!broker)continue;
   // one stock and one broker per headline only; skip headlines naming several companies
   if(names.filter(r=>r.name!==co.name&&r.name.length>=2&&title.includes(r.name)&&!co.name.includes(r.name)).length)continue;
   const close=closes[co.yahoo];if(Number.isFinite(close)&&(price<close*0.35||price>close*3))continue;
