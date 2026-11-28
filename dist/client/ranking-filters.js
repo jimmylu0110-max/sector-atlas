@@ -24,23 +24,43 @@ function rankFilterRow(r={key:'combined',op:'gte',value:''}){
  return `<div class="rank-filter-row"><select data-filter-field aria-label="篩選欄位">${rankFilterFields.map(([key,label])=>`<option value="${key}" ${r.key===key?'selected':''}>${label}</option>`).join('')}</select><select data-filter-op aria-label="比較條件" ${type!=='number'?'hidden':''}>${[['gte','≥'],['lte','≤'],['eq','=']].map(([key,label])=>`<option value="${key}" ${r.op===key?'selected':''}>${label}</option>`).join('')}</select>${type==='state'?`<select data-filter-value aria-label="突破狀態">${[['breakout','突破'],['pending-up','待突破'],['none','無'],['pending-down','待跌破'],['breakdown','跌破']].map(([key,label])=>`<option value="${key}" ${r.value===key?'selected':''}>${label}</option>`).join('')}</select>`:`<input data-filter-value type="${type==='number'?'number':'text'}" ${type==='number'?'step="any"':''} value="${esc(r.value)}" placeholder="${type==='number'?'輸入數值':'名稱或代號'}" aria-label="篩選值">`}<button type="button" data-filter-remove aria-label="刪除此條件">×</button></div>`;
 }
 const baseRenderRankOptions=renderRankOptions;
-renderRankOptions=function(){baseRenderRankOptions();rankOptionsDialog.querySelector('header').insertAdjacentHTML('afterend',`<section class="rank-filter-section"><h4>篩選股票</h4><p>同時符合所有條件；先篩選全部股票，再顯示前50／100檔。缺少條件所需數據的股票不列入。適用排行榜及產業內排行；自選股不套用，保留完整清單。</p><div data-filter-rows>${rankFilters.map(rankFilterRow).join('')}</div><div class="rank-filter-actions"><button type="button" data-filter-add>＋條件</button><button type="button" data-filter-apply>套用篩選</button><button type="button" data-filter-clear>清除篩選</button></div><p data-filter-message role="status">${rankFilters.length?'已啟用 '+rankFilters.length+' 個條件':'未設定篩選'}</p></section>`)};
+/* 篩選股票：與「排行榜欄位」相同的方塊列，點方塊即可設定該欄條件 */
+let rankFilterEditing=null;
+const rankFilterOps=[['gte','≥'],['lte','≤'],['eq','=']];
+const rankBreakoutStates=[['breakout','突破'],['pending-up','待突破'],['none','無'],['pending-down','待跌破'],['breakdown','跌破']];
+function rankFilterShort(label){return label.replace(/（.*?）/g,'')}
+function rankFilterUnit(label){return (label.match(/（(.*?)）/)||[])[1]||''}
+function rankFilterText(r){const f=rankFilterFields.find(x=>x[0]===r.key);if(!f)return '';if(f[2]==='text')return '含「'+r.value+'」';if(f[2]==='state')return (rankBreakoutStates.find(x=>x[0]===r.value)||[0,r.value])[1];return (rankFilterOps.find(x=>x[0]===r.op)||[0,'≥'])[1]+' '+r.value}
+function rankFilterEditor(key){
+ const f=rankFilterFields.find(x=>x[0]===key);if(!f)return '';const r=rankFilters.find(x=>x.key===key)||{key,op:'gte',value:''},unit=rankFilterUnit(f[1]);
+ const input=f[2]==='state'?`<select data-filter-value aria-label="突破狀態">${rankBreakoutStates.map(([k,l])=>`<option value="${k}" ${r.value===k?'selected':''}>${l}</option>`).join('')}</select>`:f[2]==='text'?`<input data-filter-value type="text" value="${esc(r.value)}" placeholder="名稱或代號" aria-label="篩選值">`:`<select data-filter-op aria-label="比較條件">${rankFilterOps.map(([k,l])=>`<option value="${k}" ${r.op===k?'selected':''}>${l}</option>`).join('')}</select><input data-filter-value type="number" step="any" value="${esc(r.value)}" placeholder="輸入數值" aria-label="篩選值">${unit?`<small>${esc(unit)}</small>`:''}`;
+ return `<div class="filter-editor" data-filter-key="${key}"><b>${esc(rankFilterShort(f[1]))}</b>${input}<button type="button" data-filter-save>套用</button>${rankFilters.some(x=>x.key===key)?'<button type="button" data-filter-drop>移除條件</button>':''}<button type="button" data-filter-cancel aria-label="收起">取消</button></div>`;
+}
+function rankFilterSectionHTML(){
+ const boxes=rankFilterFields.map(([key,label])=>{const r=rankFilters.find(x=>x.key===key),on=!!r;return `<div class="frame-box filter-box${rankFilterEditing===key?' filter-editing':''}" data-filter-box="${key}" data-active="${on}"><input type="checkbox" data-filter-toggle="${key}" ${on?'checked':''} aria-label="啟用${esc(rankFilterShort(label))}篩選"><button type="button" class="frame-tab" data-filter-edit="${key}">${esc(rankFilterShort(label))}${on?`<small>${esc(rankFilterText(r))}</small>`:''}</button></div>`}).join('');
+ return `<h4>篩選股票</h4><p>點方塊設定條件，勾選代表啟用；同時符合所有條件才列入，缺數據的股票不列入。自選股不套用。</p><div class="frame-strip filter-strip" data-strip="filters">${boxes}</div>${rankFilterEditing?rankFilterEditor(rankFilterEditing):''}<div class="rank-filter-actions"><button type="button" data-filter-clear ${rankFilters.length?'':'disabled'}>清除全部篩選</button><span data-filter-message role="status">${rankFilters.length?'已啟用 '+rankFilters.length+' 個條件':'未設定篩選'}</span></div>`;
+}
+function paintRankFilterSection(message){const sec=rankOptionsDialog.querySelector('.rank-filter-section');if(!sec)return;const strip=sec.querySelector('.filter-strip'),left=strip?.scrollLeft||0;sec.innerHTML=rankFilterSectionHTML();const ns=sec.querySelector('.filter-strip');if(ns)ns.scrollLeft=left;if(message)sec.querySelector('[data-filter-message]').textContent=message;sec.querySelector('.filter-editor [data-filter-value]')?.focus()}
+renderRankOptions=function(){baseRenderRankOptions();rankOptionsDialog.querySelector('header').insertAdjacentHTML('afterend',`<section class="rank-filter-section">${rankFilterSectionHTML()}</section>`)};
 function refreshRankFilteredViews(){renderMomentumBoard();if(typeof active!=='undefined'&&active&&!selectedCompany)renderPanel();applyRankingLayout()}
 function persistRankFilters(){try{localStorage.setItem(rankFilterKey,JSON.stringify(rankFilters))}catch{}refreshRankFilteredViews()}
-function collectRankFilterDraft(){return [...rankOptionsDialog.querySelectorAll('.rank-filter-row')].map(row=>({key:row.querySelector('[data-filter-field]').value,op:row.querySelector('[data-filter-op]').value,value:row.querySelector('[data-filter-value]').value.trim()}))}
-// Apply explicitly so partial input cannot repeatedly move the ranking.
+function saveRankFilterEditor(){
+ const ed=rankOptionsDialog.querySelector('.filter-editor');if(!ed)return;const key=ed.dataset.filterKey,f=rankFilterFields.find(x=>x[0]===key),value=ed.querySelector('[data-filter-value]').value.trim(),op=ed.querySelector('[data-filter-op]')?.value||(f[2]==='text'?'contains':'eq');
+ if(!value||(f[2]==='number'&&!Number.isFinite(Number(value)))){paintRankFilterSection('請輸入'+(f[2]==='number'?'數值':'文字')+'再套用。');return}
+ rankFilters=cleanRankFilters([...rankFilters.filter(x=>x.key!==key),{key,op,value}]);rankFilterEditing=null;persistRankFilters();paintRankFilterSection('已套用：'+rankFilterShort(f[1])+' '+rankFilterText({key,op,value}));
+}
 rankOptionsDialog.addEventListener('click',e=>{
- const b=e.target.closest('button');if(!b)return;
- if(b.hasAttribute('data-filter-add')){if(rankOptionsDialog.querySelectorAll('.rank-filter-row').length<20)rankOptionsDialog.querySelector('[data-filter-rows]').insertAdjacentHTML('beforeend',rankFilterRow());}
- if(b.hasAttribute('data-filter-remove'))b.closest('.rank-filter-row').remove();
- if(b.hasAttribute('data-filter-clear')){rankFilters=[];persistRankFilters();renderRankOptions()}
- if(b.hasAttribute('data-filter-apply')){
-  const draft=collectRankFilterDraft(),message=rankOptionsDialog.querySelector('[data-filter-message]');
-  if(draft.some(r=>!r.value||(rankFilterFields.find(f=>f[0]===r.key)[2]==='number'&&!Number.isFinite(Number(r.value))))){message.textContent='請填入每個條件的數值或文字，或刪除空白條件。';return}
-  rankFilters=cleanRankFilters(draft);persistRankFilters();message.textContent=rankFilters.length?'已套用 '+rankFilters.length+' 個條件；此裝置已記住。':'已清除篩選';
- }
+ const b=e.target.closest('button');if(!b||!b.closest('.rank-filter-section'))return;
+ if(b.dataset.filterEdit){rankFilterEditing=rankFilterEditing===b.dataset.filterEdit?null:b.dataset.filterEdit;paintRankFilterSection();return}
+ if(b.hasAttribute('data-filter-save'))saveRankFilterEditor();
+ if(b.hasAttribute('data-filter-cancel')){rankFilterEditing=null;paintRankFilterSection()}
+ if(b.hasAttribute('data-filter-drop')){const key=b.closest('.filter-editor').dataset.filterKey;rankFilters=rankFilters.filter(x=>x.key!==key);rankFilterEditing=null;persistRankFilters();paintRankFilterSection('已移除條件')}
+ if(b.hasAttribute('data-filter-clear')){rankFilters=[];rankFilterEditing=null;persistRankFilters();paintRankFilterSection('已清除篩選')}
 });
-rankOptionsDialog.addEventListener('change',e=>{if(!e.target.matches('[data-filter-field]'))return;const row=e.target.closest('.rank-filter-row');row.outerHTML=rankFilterRow({key:e.target.value,op:'gte',value:''})});
+rankOptionsDialog.addEventListener('change',e=>{const t=e.target;if(!t.matches?.('[data-filter-toggle]'))return;const key=t.dataset.filterToggle;
+ if(t.checked){t.checked=false;rankFilterEditing=key;paintRankFilterSection()}
+ else{rankFilters=rankFilters.filter(x=>x.key!==key);if(rankFilterEditing===key)rankFilterEditing=null;persistRankFilters();paintRankFilterSection('已移除條件')}});
+rankOptionsDialog.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest?.('.filter-editor')){e.preventDefault();saveRankFilterEditor()}});
 const baseFilterLayout=applyRankingLayout;
 applyRankingLayout=function(){baseFilterLayout();for(const b of document.querySelectorAll('[data-rank-options]')){b.textContent=rankFilters.length?`欄位設定 · 篩選${rankFilters.length}`:'欄位設定';b.title=rankFilters.length?'已套用股票篩選，點開可修改或清除':'設定顯示欄位及篩選股票'}};
 window.addEventListener('storage',e=>{if(e.key===rankFilterKey){try{rankFilters=cleanRankFilters(JSON.parse(e.newValue||'[]'));refreshRankFilteredViews()}catch{}}});

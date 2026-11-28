@@ -39,10 +39,10 @@ loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},
 
 /* 欄位設定：按住方塊拖曳（把手已隱藏）。移動超過 6px 才開始拖，單純點擊仍可編輯。 */
 (()=>{let pend=null;
- document.addEventListener('pointerdown',e=>{const box=e.target.closest?.('.ranking-options-dialog .frame-box');if(!box||e.button!==0||e.target.closest('input,[data-grip]'))return;pend={box,x:e.clientX,y:e.clientY,id:e.pointerId,started:false}},true);
- document.addEventListener('pointermove',e=>{if(!pend||pend.started||e.pointerId!==pend.id)return;if(Math.hypot(e.clientX-pend.x,e.clientY-pend.y)<6)return;const grip=pend.box.querySelector('[data-grip]');if(!grip)return;pend.started=true;
+ document.addEventListener('pointerdown',e=>{const box=e.target.closest?.('.ranking-options-dialog .frame-box');if(!box||e.button!==0||e.target.closest('input,[data-grip]'))return;if(!box.closest('.filter-strip'))e.preventDefault();pend={box,x:e.clientX,y:e.clientY,id:e.pointerId,started:false}},true);
+ document.addEventListener('pointermove',e=>{if(!pend||pend.started||e.pointerId!==pend.id)return;if(Math.hypot(e.clientX-pend.x,e.clientY-pend.y)<6)return;const grip=pend.box.querySelector('[data-grip]');if(!grip)return;pend.started=true;document.body.classList.add('frame-dragging');try{getSelection().removeAllRanges()}catch{}
   grip.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerId:e.pointerId,clientX:e.clientX,clientY:e.clientY,button:0,buttons:1,pointerType:e.pointerType,isPrimary:true}))},true);
- document.addEventListener('pointerup',()=>{if(pend?.started){const stop=ev=>{ev.stopPropagation();ev.preventDefault()};window.addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>window.removeEventListener('click',stop,true),60)}pend=null},true);
+ document.addEventListener('pointerup',()=>{document.body.classList.remove('frame-dragging');if(pend?.started){const stop=ev=>{ev.stopPropagation();ev.preventDefault()};window.addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>window.removeEventListener('click',stop,true),60)}pend=null},true);
 })();
 /* 欄位設定的兩排：細捲動條，可點、可拖動 */
 (()=>{function sync(strip){let t=strip.nextElementSibling;if(!t||!t.classList.contains('settings-track')){t=document.createElement('div');t.className='settings-track';t.innerHTML='<i></i>';strip.after(t);bind(t,strip)}
@@ -52,3 +52,18 @@ loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},
   t.addEventListener('pointermove',e=>{if(drag)toScroll(e.clientX)});const end=()=>{drag=null;t.classList.remove('dragging')};t.addEventListener('pointerup',end);t.addEventListener('pointercancel',end)}
  document.addEventListener('scroll',e=>{if(e.target?.matches?.('.ranking-options-dialog .frame-strip'))sync(e.target)},true);
  setInterval(()=>document.querySelectorAll('.ranking-options-dialog[open] .frame-strip').forEach(sync),500);})();
+/* 大盤：日／週／月移到縮放列左側；報價列移除時間與延遲字樣，改穩定顯示「指數、當日、區間、游標所指」 */
+(()=>{if(typeof marketDialog==='undefined'||typeof marketUpdateQuote!=='function')return;
+ const nav=marketDialog.querySelector('.market-interval-nav');
+ const syncNav=()=>{const actions=marketDialog.querySelector('.market-price-host .trade-chart-actions');if(!nav||!actions)return;if(nav.parentElement!==actions){actions.prepend(nav);nav.classList.add('in-actions')}for(const b of nav.querySelectorAll('[data-overview-interval]'))b.classList.toggle('active',b.dataset.overviewInterval===overviewInterval)};
+ const mirror=()=>{const q=marketDialog.querySelector('.market-pinned .market-quote');if(!q)return;let m=q.querySelector('.market-hover');if(!m){m=document.createElement('span');m.className='market-hover';q.append(m)}const sum=marketDialog.querySelector('.market-price-host .chart-summary');const html=sum?[...sum.children].filter(c=>c.tagName!=='B').map(c=>c.outerHTML).join(''):'';if(m.innerHTML!==html)m.innerHTML=html};
+ window.marketUpdateQuote=function(){const data=marketOverview[overviewMarket],last=data.live||data.bars.at(-1),prior=data.live?.reference||data.bars.at(-2)?.c,change=last&&prior?(last.c/prior-1)*100:null,q=marketDialog.querySelector('.market-quote');if(!q)return;
+  if(!last){q.textContent='正在取得指數資料…';return}
+  if(!q.querySelector('.market-quote-index'))q.innerHTML='<strong class="market-quote-index"></strong><span class="market-daily-return neutral"></span><span class="market-range-return neutral">區間 —</span><span class="market-hover"></span>';
+  q.querySelector('.market-quote-index').textContent=overviewName()+' '+decimal(last.c,2);
+  const d=q.querySelector('.market-daily-return');d.className='market-daily-return '+(finite(change)?tone(change):'neutral');d.textContent='當日 '+(finite(change)?signed(change):'—');d.title=(last.date||'')+' '+(last.time||'收盤')+'（相較前一交易日收盤）';
+  if(overviewChartId&&typeof paintMarketRangeReturn==='function')try{paintMarketRangeReturn(overviewChartId)}catch{}
+  mirror()};
+ let raf=0;const host=marketDialog.querySelector('.market-price-host');
+ if(host)new MutationObserver(()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;syncNav();mirror()})}).observe(host,{childList:true,subtree:true,characterData:true});
+})();

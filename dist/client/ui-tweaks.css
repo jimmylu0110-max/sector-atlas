@@ -56,3 +56,39 @@ header .live-status{display:none!important}
 .broker-charts-scroll::-webkit-scrollbar{width:6px!important;height:6px!important}
 .broker-charts-scroll::-webkit-scrollbar-track{background:rgba(120,140,150,.14)!important;border-radius:6px}
 .broker-charts-scroll::-webkit-scrollbar-thumb{background:linear-gradient(180deg,rgba(22,107,105,.55),rgba(22,107,105,.8))!important;border-radius:6px!important;border:0!important}
+/* 拖曳方塊時不要反白文字 */
+.ranking-options-dialog .frame-strip,.ranking-options-dialog .frame-box,.ranking-options-dialog .frame-tab,.ranking-options-dialog .frame-identity{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
+body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;user-select:none!important}
+/* 篩選股票：方塊列 */
+.rank-filter-section{border:0!important;padding:4px 0 8px!important;margin:0 0 6px!important}
+.rank-filter-section h4{margin:12px 0 5px!important;font-size:15px}
+.ranking-options-dialog .filter-strip{grid-template-rows:auto!important}
+.ranking-options-dialog .filter-box{cursor:pointer}
+.ranking-options-dialog .filter-box .frame-tab{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}
+.ranking-options-dialog .filter-box .frame-tab small{font-size:11px;font-weight:600;color:var(--accent,#166b69);margin-top:1px}
+.ranking-options-dialog .filter-box[data-active=true]{border-color:rgba(22,107,105,.55)!important;background:rgba(22,107,105,.08)!important}
+.ranking-options-dialog .filter-box.filter-editing{border-color:var(--accent,#166b69)!important;box-shadow:0 0 0 2px rgba(22,107,105,.18)!important}
+.filter-editor{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0 2px;padding:8px 10px;border:1px solid rgba(22,107,105,.35);border-radius:10px;background:rgba(22,107,105,.05)}
+.filter-editor b{font-size:14px;margin-right:2px}
+.filter-editor select,.filter-editor input{min-height:30px;border:1px solid var(--line,rgba(120,140,150,.4));border-radius:7px;padding:2px 6px;background:var(--panel,#fff);font:inherit;font-size:13px}
+.filter-editor input{width:8em}.filter-editor small{font-size:12px;opacity:.7}
+.filter-editor button{min-height:30px;padding:3px 12px;border-radius:7px;font-size:13px}
+.filter-editor [data-filter-save]{background:var(--accent,#166b69);color:#fff;border-color:transparent;font-weight:700}
+.rank-filter-section .rank-filter-actions{display:flex;align-items:center;gap:10px;margin-top:8px}
+.rank-filter-section .rank-filter-actions button{min-height:30px;padding:3px 12px;border-radius:7px;font-size:13px}
+.rank-filter-section .rank-filter-actions button[disabled]{opacity:.45}
+.rank-filter-section [data-filter-message]{font-size:12px;opacity:.75}
+/* 大盤報價列：一行穩定顯示 */
+.market-dialog .market-quote{display:flex!important;flex-wrap:wrap;align-items:baseline;column-gap:12px;row-gap:2px;margin:4px 0!important;font-variant-numeric:tabular-nums}
+.market-dialog .market-quote small{display:none!important}
+.market-dialog .market-quote>.market-daily-return,.market-dialog .market-quote>.market-range-return{flex-basis:auto!important;font-size:14px!important;font-weight:650!important;min-width:6.6em;white-space:nowrap}
+.market-dialog .market-hover{display:inline-flex;flex-wrap:wrap;column-gap:10px;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.market-dialog .market-hover>span{display:inline-block}
+.market-dialog .market-hover>span:first-child{min-width:6.2em;opacity:.75}
+.market-dialog .market-hover>span.positive,.market-dialog .market-hover>span.negative,.market-dialog .market-hover>span.neutral{min-width:11.5em;font-weight:650}
+.market-dialog .market-hover>span:nth-child(n+3){min-width:7.4em}
+.market-dialog .market-price-host .trade-chart-head{display:none!important}
+.market-dialog .trade-chart-actions .market-interval-nav{display:inline-flex!important;gap:4px;margin:0 auto 0 0!important;padding:0!important;border:0!important}
+.market-dialog .trade-chart-actions .market-interval-nav button{min-height:0}
+.market-dialog .trade-chart-actions .market-interval-nav button.active{background:var(--accent,#166b69);color:#fff;border-color:transparent;font-weight:700}
+@media(max-width:600px){.market-dialog .market-hover{font-size:11px;column-gap:6px}.market-dialog .market-hover>span:nth-child(n+3){min-width:6.2em}.market-dialog .market-hover>span.positive,.market-dialog .market-hover>span.negative{min-width:9.5em}}
