@@ -96,3 +96,12 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .terminal-data-module .module-remove{margin-left:auto;width:24px;height:24px;min-height:0!important;padding:0!important;display:inline-grid;place-items:center;border:0!important;background:none!important;border-radius:6px;font-size:16px;line-height:1;opacity:.35;cursor:pointer;box-shadow:none!important}
 .terminal-data-module .module-remove:hover{opacity:.9;background:rgba(120,140,150,.15)!important}
 .terminal-data-module .margin-display-settings~.module-remove{margin-left:0}
+/* 數據顯示設定 */
+.terminal-add-data>summary small{font-weight:400;opacity:.65;margin-left:6px;font-size:12px}
+.terminal-add-data .data-settings-note{font-size:12px;opacity:.7;margin:6px 0 4px}
+.terminal-add-data .data-settings-group h5{margin:8px 0 4px;font-size:12px;opacity:.7;font-weight:650}
+.terminal-add-data .data-settings-boxes{display:flex;flex-wrap:wrap;gap:6px}
+.terminal-add-data .data-settings-box{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line,rgba(120,140,150,.3));border-radius:10px;background:var(--panel,rgba(255,255,255,.35));font-size:13px;cursor:pointer;user-select:none;white-space:nowrap;transition:border-color .15s,background .15s}
+.terminal-add-data .data-settings-box:hover{border-color:rgba(22,107,105,.45)}
+.terminal-add-data .data-settings-box[data-on=true]{border-color:rgba(22,107,105,.55);background:rgba(22,107,105,.08);font-weight:600}
+.terminal-add-data .data-settings-box input{accent-color:var(--accent,#166b69);margin:0}

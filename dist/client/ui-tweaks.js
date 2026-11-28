@@ -67,8 +67,8 @@ loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},
  let raf=0;const host=marketDialog.querySelector('.market-price-host');
  if(host)new MutationObserver(()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;syncNav();mirror()})}).observe(host,{childList:true,subtree:true,characterData:true});
 })();
-/* 個股數據卡：標題右側「×」可移除（取消顯示），之後可從「＋新增數據」加回 */
+/* 個股數據卡：標題右側「×」可移除（取消顯示），之後可在下方「數據顯示設定」勾回 */
 (()=>{if(typeof terminalModuleTitle!=='function')return;const base=terminalModuleTitle;
- window.terminalModuleTitle=function(id,label){return base(id,label)+`<button type="button" class="module-remove" data-module-remove="${id}" title="不顯示此數據（可從「＋新增數據」加回）" aria-label="不顯示${label}">×</button>`};
+ window.terminalModuleTitle=function(id,label){return base(id,label)+`<button type="button" class="module-remove" data-module-remove="${id}" title="不顯示此數據（可在下方「數據顯示設定」勾回）" aria-label="不顯示${label}">×</button>`};
  document.addEventListener('click',e=>{const b=e.target.closest('[data-module-remove]');if(!b)return;e.preventDefault();e.stopPropagation();const id=b.dataset.moduleRemove;analysisLayout[id]='hidden';try{terminalCollapsedModules.delete(id);saveModuleArrangement()}catch{}analysisSave();refreshAnalysisWorkspace()},true);
 })();
