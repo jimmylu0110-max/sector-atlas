@@ -13,12 +13,17 @@ concurrency: {group: market-days, cancel-in-progress: false}
 jobs:
   fill:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - run: node scripts/backfill-ownership-weeks.mjs ${{ inputs.weeks || '6' }}
+      - name: Fill weeks (commit after each week)
+        env: {COMMIT_EACH: '1', TDCC_CONCURRENCY: '8'}
+        run: |
+          git config user.name "ownership bot"
+          git config user.email "bot@users.noreply.github.com"
+          node scripts/backfill-ownership-weeks.mjs ${{ inputs.weeks || '6' }}
       - name: Commit if changed
         run: |
           git config user.name "ownership bot"
