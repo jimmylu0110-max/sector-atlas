@@ -31,8 +31,18 @@ function rankingEntryDaysValue(co){
  const r=co.market==='TW'&&rankingContinuity.entryDaysVersion===2?rankingContinuity.rows?.[co.yahoo]:null;
  return r&&Number.isInteger(r.streak)&&r.streak>=0?r.streak:null;
 }
+const entryTierTop=[5,20,50,100,200];
+const entryStageShort={'新起':'剛進榜','確認':'站穩中','成熟':'已久','轉弱':'名次下滑'};
+const entryStageHelp={'新起':'進入前200名的第1～3天，或第4～10天但延續性未達55分','確認':'進榜第4～10天，且延續性達55分以上','成熟':'連續在榜超過10天','轉弱':'技術層級往下掉，或延續性比前一天少15分以上，或趨勢破壞'};
+function entryTierLine(kind,t,rank){
+ const help=kind==='技術'?'技術面收盤排名':'籌碼面收盤排名';
+ if(!t||!Number.isInteger(t.tier))return `<div class="ed-line" title="${help}：不在前200名"><span class="ed-k">${kind}</span><span class="ed-out">${t?.move==='down'?'今天掉出前200':'不在前200'}</span></div>`;
+ const move=t.move==='down'?'<i class="ed-mv down" title="比昨天降一個層級">↓</i>':t.move==='up'?'<i class="ed-mv up" title="比昨天升一個層級">↑</i>':t.move==='jump'?'<i class="ed-mv up" title="一次升兩級以上">⇈</i>':t.move==='new'?'<i class="ed-mv new" title="今天新進前200">新</i>':'';
+ const title=`${help}：今天第 ${t.rank} 名，已在「前${entryTierTop[t.tier]}名」這一層連續 ${t.days} 天${t.gap?'（中間斷1天後接續）':''}${t.base&&t.base!==t.days?`；進入前200名已 ${t.base} 天`:''}`;
+ return `<div class="ed-line" title="${esc(title)}"><span class="ed-k">${kind}</span><b>${t.rank}名</b><span class="ed-tier ed-tier-${t.tier}">前${entryTierTop[t.tier]}・${t.days}天${t.gap?'*':''}</span>${move}</div>`;
+}
 function rankingEntryDaysCell(co){
- if(tiersReady()){if(co.market!=='TW')return '<td class="entry-days-cell">—<small>僅台股</small></td>';const r=dailyTiers.rows[co.yahoo];if(!r)return '<td class="entry-days-cell">—<small>未納入收盤排名</small></td>';return `<td class="entry-days-cell"><div class="tier-line" title="技術層級">${tierBadge(r.t,'t')}</div><div class="tier-line" title="籌碼層級">${tierBadge(r.c,'c')}</div><small>${r.stage?esc(r.stage)+' · ':''}${esc(dailyTiers.asOf)} 收盤</small></td>`}
+ if(tiersReady()){if(co.market!=='TW')return '<td class="entry-days-cell">—<small>僅台股</small></td>';const r=dailyTiers.rows[co.yahoo];if(!r)return '<td class="entry-days-cell">—<small>未納入收盤排名</small></td>';return `<td class="entry-days-cell entry-days-clear">${entryTierLine('技術',r.t,r.tr)}${entryTierLine('籌碼',r.c,r.cr)}${r.stage?`<span class="ed-stage ed-stage-${esc(r.stage)}" title="${esc(entryStageHelp[r.stage]||'')}">${esc(r.stage)}<small>${esc(entryStageShort[r.stage]||'')}</small></span>`:''}<small class="ed-date">${esc(dailyTiers.asOf)} 收盤</small></td>`}
  const r=co.market==='TW'&&rankingContinuity.entryDaysVersion===2?rankingContinuity.rows?.[co.yahoo]:null,n=rankingEntryDaysValue(co);
  if(!r)return '<td class="entry-days-cell">—<small>'+(co.market!=='TW'?'僅台股':rankingContinuity.status==='loading'?'更新中…':rankingContinuity.status==='unavailable'?'更新失敗':'已查無紀錄')+'</small></td>';
  const title=`截至 ${rankingContinuity.entryAsOf||'未確認'}；收盤基礎動能前20名：技術60%＋籌碼40%，不同於含延續性的盤中綜合排名。僅計交易日；缺漏日不視為退榜，無法確認的連續區間顯示至少。不額外加分。`;

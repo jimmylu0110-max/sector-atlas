@@ -111,3 +111,17 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .terminal-add-data .data-order-box{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid rgba(22,107,105,.45);border-radius:10px;background:rgba(22,107,105,.08);font-size:13px;font-weight:600;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;white-space:nowrap}
 .terminal-add-data .data-order-box i{font-style:normal;font-size:11px;min-width:16px;height:16px;display:inline-grid;place-items:center;border-radius:8px;background:var(--accent,#166b69);color:#fff;font-variant-numeric:tabular-nums}
 .terminal-add-data .data-order-box.dragging{cursor:grabbing;box-shadow:0 6px 16px rgba(0,0,0,.18);border-color:var(--accent,#166b69);opacity:.9}
+/* 進榜天數：白話呈現 */
+.entry-days-clear{font-variant-numeric:tabular-nums}
+.entry-days-clear .ed-line{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;line-height:1.5}
+.entry-days-clear .ed-k{font-size:11px;opacity:.6;min-width:2.2em}
+.entry-days-clear .ed-line b{font-size:13px;min-width:3.3em}
+.entry-days-clear .ed-tier{font-size:11px;padding:0 5px;border-radius:5px;background:rgba(120,140,150,.14)}
+.entry-days-clear .ed-tier-0,.entry-days-clear .ed-tier-1{background:rgba(214,69,80,.14);color:var(--rise,#c2410c);font-weight:650}
+.entry-days-clear .ed-tier-2{background:rgba(230,154,62,.16)}
+.entry-days-clear .ed-out{font-size:11px;opacity:.55}
+.entry-days-clear .ed-mv{font-style:normal;font-weight:700;font-size:12px}.entry-days-clear .ed-mv.up{color:var(--rise,#d64550)}.entry-days-clear .ed-mv.down{color:var(--fall,#1f8a5b)}.entry-days-clear .ed-mv.new{font-size:10px;padding:0 4px;border-radius:4px;background:var(--accent,#166b69);color:#fff}
+.entry-days-clear .ed-stage{display:inline-flex;align-items:baseline;gap:4px;margin-top:2px;font-size:12px;font-weight:700}
+.entry-days-clear .ed-stage small{font-weight:400;opacity:.65;font-size:11px}
+.entry-days-clear .ed-stage-轉弱{color:var(--fall,#1f8a5b)}.entry-days-clear .ed-stage-確認,.entry-days-clear .ed-stage-成熟{color:var(--rise,#d64550)}
+.entry-days-clear .ed-date{display:block;opacity:.5;font-size:10px}
