@@ -91,3 +91,21 @@ refreshAnalysisWorkspace();
  for(const type of ['focusin','click'])document.addEventListener(type,e=>{const p=e.target.closest?.('[data-river-point]');if(p)show(p.ownerSVGElement,p)});
  document.addEventListener('contextmenu',e=>{if(e.target.closest?.('.pe-river-chart'))e.preventDefault()});
 })();
+
+/* 本益比河流圖即時化：最新成交價÷TTM EPS 接成最後一點，開啟時每 5 秒自動更新；
+   滑鼠停在圖上查看時暫停重畫，避免游標資訊跳掉。官方每日本益比公布後自動以官方值取代。 */
+function livePeRow(co,rows){
+ if(!rows?.length)return null;const q=quoteFor(co),pe=peRatio(co),price=typeof liveMetric==='function'?liveMetric(co,q).price:q?.price;
+ if(!(finite(pe)&&pe>0&&finite(price)&&price>0))return null;
+ const live=(typeof marketRankingQuotes==='object'?marketRankingQuotes[co.yahoo]:null)||(typeof intradayVolume==='object'?intradayVolume[co.yahoo]:null),date=live?.sessionDate||q?.date;
+ if(!date||rows.at(-1).date>=date)return null;
+ return {date,value:pe,price,eps:price/pe,live:true,basis:rows.at(-1).basis};
+}
+const livePeHistoryBase=historicalValuationPercentile;
+historicalValuationPercentile=function(co){const r=livePeHistoryBase(co),row=livePeRow(co,r.samples);if(row)r.samples=[...r.samples,row];return r};
+const livePeRefreshBase=refreshPeInline;
+refreshPeInline=function(root,co){const host=root.querySelector('.pe-history-inline');if(host&&peHistoryOpen.has(co.yahoo)&&host.matches(':hover'))return;return livePeRefreshBase(root,co)};
+setInterval(()=>{if(document.hidden)return;document.querySelectorAll('.financial-summary').forEach(root=>{const co=companyForSymbol(root.dataset.financialSymbol);if(!co||!peHistoryOpen.has(co.yahoo))return;loadDailyPeHistory(co);refreshPeInline(root,co)})},5000);
+const livePeChartBase=peHistoryChart;
+peHistoryChart=function(co){let html=livePeChartBase(co);const last=historicalValuationPercentile(co).samples.at(-1);if(last?.live){const t=(typeof marketRankingQuotes==='object'?marketRankingQuotes[co.yahoo]?.asOf:null);html=html.replace('<div class="pe-current">','<div class="pe-current"><span class="pe-live-badge">即時</span>')+`<small class="pe-live-note">最後一點為即時估算：最新成交價 ${decimal(last.price,2)} ÷ TTM EPS ${decimal(last.eps,2)} ＝ ${decimal(last.value,2)} 倍；每 5 秒更新，官方每日本益比公布後改用官方值。</small>`}return html};
+(()=>{const st=document.createElement('style');st.textContent='.pe-live-badge{display:inline-block;margin-right:6px;padding:0 6px;border-radius:6px;background:var(--accent,#166b69);color:#fff;font-size:11px;font-weight:700;vertical-align:1px}.pe-live-note{display:block;margin-top:4px;opacity:.75}';document.head.append(st)})();
