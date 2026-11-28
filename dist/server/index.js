@@ -350,8 +350,8 @@ async function announcementsResponse(request){
 }
 async function ownershipWeeksResponse(request,env){
  const weeks=new Map();
- try{const r=await env.DB.prepare('SELECT date,payload FROM public_ownership_weeks ORDER BY date DESC LIMIT 4').all();for(const w of r.results||[]){const rows={};for(const [sym,row]of Object.entries(JSON.parse(w.payload)))if(valid(row.over400)&&valid(row.over1000))rows[sym]=[row.over400,row.over1000];weeks.set(w.date,rows)}}catch{}
- try{const idx=await env.ASSETS.fetch(new Request('https://assets.local/data/ownership/index.json'));if(idx.ok){const list=((await idx.json()).weeks||[]).slice(-4);for(const date of list){if(weeks.has(date)&&Object.keys(weeks.get(date)).length>1500)continue;const f=await env.ASSETS.fetch(new Request('https://assets.local/data/ownership/'+date+'.json'));if(f.ok){const d=await f.json();weeks.set(date,{...(weeks.get(date)||{}),...(d.rows||{})})}}}}catch{}
+ try{const r=await env.DB.prepare('SELECT date,payload FROM public_ownership_weeks ORDER BY date DESC LIMIT 10').all();for(const w of r.results||[]){const rows={};for(const [sym,row]of Object.entries(JSON.parse(w.payload)))if(valid(row.over400)&&valid(row.over1000))rows[sym]=[row.over400,row.over1000];weeks.set(w.date,rows)}}catch{}
+ try{const idx=await env.ASSETS.fetch(new Request('https://assets.local/data/ownership/index.json'));if(idx.ok){const list=((await idx.json()).weeks||[]).slice(-10);for(const date of list){if(weeks.has(date)&&Object.keys(weeks.get(date)).length>1500)continue;const f=await env.ASSETS.fetch(new Request('https://assets.local/data/ownership/'+date+'.json'));if(f.ok){const d=await f.json();weeks.set(date,{...(weeks.get(date)||{}),...(d.rows||{})})}}}}catch{}
  const out=[...weeks.entries()].filter(([,rows])=>Object.keys(rows).length>200).sort((a,b)=>a[0].localeCompare(b[0])).slice(-3).map(([date,rows])=>({date,rows}));
  const res=json({status:out.length?'ok':'unavailable',fields:['over400','over1000'],weeks:out});res.headers.set('cache-control','public,max-age=600');return res;
 }
