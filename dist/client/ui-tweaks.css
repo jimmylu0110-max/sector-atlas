@@ -18,3 +18,11 @@ header .live-status{display:none!important}
 /* 明細與「新增數據」的展開標題原本太淡，提高對比 */
 .score-component-detail>summary,.terminal-add-data>summary{color:inherit!important;opacity:.85!important;font-weight:650;cursor:pointer}
 .score-component-detail>summary:hover,.terminal-add-data>summary:hover{opacity:1!important}
+/* 欄位設定：拿掉六點拖曳把手，整個方塊即可拖曳；外觀簡化 */
+.ranking-options-dialog .frame-grip{display:none!important}
+.ranking-options-dialog .frame-box{cursor:grab;border:1px solid var(--line,rgba(120,140,150,.28))!important;border-radius:10px!important;background:var(--panel,rgba(255,255,255,.35))!important;box-shadow:none!important;padding:4px 8px!important;gap:6px!important;transition:box-shadow .15s,border-color .15s}
+.ranking-options-dialog .frame-box:hover{border-color:rgba(22,107,105,.45)!important;box-shadow:0 1px 4px rgba(0,0,0,.08)!important}
+.ranking-options-dialog .frame-box.frame-moving{cursor:grabbing;box-shadow:0 6px 16px rgba(0,0,0,.18)!important;border-color:var(--accent,#166b69)!important}
+.ranking-options-dialog .frame-tab{border:0!important;background:none!important;padding:4px 2px!important;font-weight:600;box-shadow:none!important}
+.ranking-options-dialog .frame-strip{scrollbar-width:thin;scrollbar-color:rgba(110,128,138,.35) transparent;gap:6px!important}
+.ranking-options-dialog .frame-box input[type=checkbox]{accent-color:var(--accent,#166b69)}
