@@ -37,3 +37,36 @@ for(const sym of wanted){const co=byYahoo.get(sym),q=encodeURIComponent(co.name+
  heads[co.symbol]={fetchedAt:new Date().toISOString(),rows:items.sort((a,b)=>b.time-a.time).slice(0,12)}}
 for(const [code,v] of Object.entries(heads))if(now-Date.parse(v.fetchedAt)>7*864e5)delete heads[code];
 fs.writeFileSync(headFile,JSON.stringify({updatedAt:new Date().toISOString(),source:'Google News RSS（GitHub 定時抓取）',rows:heads}));console.log('headlines ok',ok,'failed',fail,'stocks kept',Object.keys(heads).length);
+// ---- 3) broker target prices from today's news headlines ----
+// Only named institutions with an explicit price in the headline/snippet are taken; the date is the
+// report (news) date, not the research report date. Prices far from the latest close are rejected.
+try{
+ const brokers=[['摩根士丹利',/摩根士丹利|大摩/],['摩根大通',/摩根大通|小摩/],['高盛',/高盛/],['美銀',/美銀/],['花旗',/花旗/],['瑞銀',/瑞銀/],['麥格理',/麥格理/],['野村',/野村/],['里昂',/里昂/],['滙豐',/[滙匯]豐/],['德意志',/德意志|德銀/],['巴克萊',/巴克萊/],['杰富瑞',/杰富瑞/],['伯恩斯坦',/伯恩斯坦/],['瑞穗',/瑞穗/],['大和',/大和/],['凱基',/凱基/],['元大',/元大/],['富邦',/富邦/],['國泰',/國泰/],['群益',/群益/],['永豐',/永豐/],['統一',/統一投顧|統一證/],['兆豐',/兆豐/],['第一金',/第一金/],['華南永昌',/華南永昌|華南投顧/],['玉山',/玉山/],['台新',/台新/],['康和',/康和/],['宏遠',/宏遠/],['新光',/新光投顧/],['中信',/中信投顧|中信證/],['國票',/國票/],['日盛',/日盛/]];
+ const targetsFile='dist/client/institution-targets-data.json';let tdata={targets:{}};try{tdata=JSON.parse(fs.readFileSync(targetsFile,'utf8'))}catch{}
+ const latestDay=fs.readdirSync('dist/client/data/days').filter(f=>/^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().at(-1),closes={};
+ try{for(const [s,r] of Object.entries(JSON.parse(fs.readFileSync('dist/client/data/days/'+latestDay,'utf8')).quotes||{}))closes[s]=r[3]}catch{}
+ const names=directory.filter(r=>r.name&&r.name.length>=2).sort((a,b)=>b.name.length-a.name.length);
+ const items=[];
+ for(const q of ['目標價 when:3d','目標價 上修 when:3d','目標價 下修 when:3d','喊 目標價 when:3d','調升 目標價 when:3d']){
+  const xml=await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant`,'xml');await sleep(800);if(!xml)continue;
+  for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){const it=m[1],f=k=>text(it.match(new RegExp('<'+k+'(?:\\s[^>]*)?>([\\s\\S]*?)<\\/'+k+'>'))?.[1]),title=f('title'),link=f('link'),time=Date.parse(f('pubDate'));if(title&&Number.isFinite(time)&&!items.some(x=>x.title===title))items.push({title,link,time,desc:f('description')})}}
+ let added=0;const changes=[];
+ for(const it of items){
+  const title=it.title.replace(/\s+-\s+[^-]+$/,'');// drop " - publisher"
+  const priceM=title.match(/目標價[^0-9]{0,10}([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)\s*元/);if(!priceM)continue;
+  const price=Number(priceM[1].replace(/,/g,''));if(!(price>0))continue;
+  const broker=brokers.find(([,re])=>re.test(title));if(!broker)continue;
+  const co=names.find(r=>title.includes(r.name));if(!co)continue;
+  // one stock and one broker per headline only; skip headlines naming several companies
+  if(names.filter(r=>r.name!==co.name&&r.name.length>=2&&title.includes(r.name)&&!co.name.includes(r.name)).length)continue;
+  const close=closes[co.yahoo];if(Number.isFinite(close)&&(price<close*0.35||price>close*3))continue;
+  const date=new Date(it.time+8*3600e3).toISOString().slice(0,10),action=/上修|調升|調高|上調|升至|拉高/.test(title)?'上修':/下修|調降|調低|下調|降至/.test(title)?'下修':/維持/.test(title)?'維持':'首次／未標示';
+  const list=tdata.targets[co.yahoo]??=[],prev=list.filter(x=>x.institution===broker[0]).sort((a,b)=>b.date.localeCompare(a.date))[0];
+  if(prev&&prev.date>=date&&prev.price===price)continue;if(prev&&prev.date>date)continue;
+  if(list.some(x=>x.institution===broker[0]&&x.date===date&&x.price===price))continue;
+  list.push({institution:broker[0],price,date,source:it.link,sourceType:'媒體轉述',dateType:'報導日期',currency:'TWD',action,previous:prev?.price??null,headline:title.slice(0,120),auto:true});
+  list.sort((a,b)=>b.date.localeCompare(a.date));tdata.targets[co.yahoo]=list.slice(0,20);added++;changes.push(`${co.name}(${co.symbol}) ${broker[0]} ${prev?prev.price+'→':''}${price} ${action} ${date}`);
+ }
+ if(added){tdata.checkedAt=new Date(now+8*3600e3).toISOString().slice(0,10);fs.writeFileSync(targetsFile,JSON.stringify(tdata,null,2))}
+ console.log('target headlines',items.length,'added',added);for(const c of changes)console.log('  target',c);
+}catch(e){console.log('targets failed',e.message)}
