@@ -37,3 +37,22 @@ header .live-status{display:none!important}
 .settings-track{position:relative;height:6px;margin:6px 2px 4px;border-radius:6px;background:rgba(120,140,150,.14);cursor:pointer;touch-action:none}
 .settings-track>i{position:absolute;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,rgba(22,107,105,.55),rgba(22,107,105,.8));cursor:grab}
 .settings-track.dragging>i{cursor:grabbing}.settings-track[hidden]{display:none}
+/* 單排時欄位預覽只排一列；雙排才兩列 */
+.ranking-options-dialog [data-strip="fields"][data-double="false"]{grid-template-rows:auto!important}
+.ranking-options-dialog [data-strip="fields"][data-double="false"] .frame-identity{grid-row:auto!important}
+/* 設定視窗標題列：窄、小一點 */
+.ranking-options-dialog>header{position:sticky;top:-18px;z-index:3;height:auto!important;min-height:0!important;margin:-18px -18px 8px!important;padding:8px 14px!important;background:var(--panel,#edf1f3)!important;border-bottom:1px solid var(--line,rgba(120,140,150,.28))!important;backdrop-filter:none!important;box-shadow:none!important}
+.ranking-options-dialog>header h3{font-size:15px!important;margin:0!important;padding:0!important}
+.ranking-options-dialog>header button{min-height:28px!important;padding:3px 12px!important;font-size:13px!important;border-radius:7px!important}
+/* 全站捲軸統一：細、圓角、墨綠色指示條 */
+*{scrollbar-width:thin;scrollbar-color:rgba(22,107,105,.6) rgba(120,140,150,.14)}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:rgba(120,140,150,.14);border-radius:6px}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,rgba(22,107,105,.55),rgba(22,107,105,.8));border-radius:6px}
+::-webkit-scrollbar-thumb:horizontal{background:linear-gradient(90deg,rgba(22,107,105,.55),rgba(22,107,105,.8))}
+::-webkit-scrollbar-thumb:hover{background:rgba(22,107,105,.9)}
+::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+.broker-charts-scroll::-webkit-scrollbar{width:6px!important;height:6px!important}
+.broker-charts-scroll::-webkit-scrollbar-track{background:rgba(120,140,150,.14)!important;border-radius:6px}
+.broker-charts-scroll::-webkit-scrollbar-thumb{background:linear-gradient(180deg,rgba(22,107,105,.55),rgba(22,107,105,.8))!important;border-radius:6px!important;border:0!important}
