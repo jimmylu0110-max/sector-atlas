@@ -105,3 +105,9 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .terminal-add-data .data-settings-box:hover{border-color:rgba(22,107,105,.45)}
 .terminal-add-data .data-settings-box[data-on=true]{border-color:rgba(22,107,105,.55);background:rgba(22,107,105,.08);font-weight:600}
 .terminal-add-data .data-settings-box input{accent-color:var(--accent,#166b69);margin:0}
+/* 數據顯示順序 */
+.terminal-add-data .data-order-group h5 small{font-weight:400;opacity:.8;margin-left:4px}
+.terminal-add-data .data-order-boxes{display:flex;flex-wrap:wrap;gap:6px}
+.terminal-add-data .data-order-box{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid rgba(22,107,105,.45);border-radius:10px;background:rgba(22,107,105,.08);font-size:13px;font-weight:600;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;white-space:nowrap}
+.terminal-add-data .data-order-box i{font-style:normal;font-size:11px;min-width:16px;height:16px;display:inline-grid;place-items:center;border-radius:8px;background:var(--accent,#166b69);color:#fff;font-variant-numeric:tabular-nums}
+.terminal-add-data .data-order-box.dragging{cursor:grabbing;box-shadow:0 6px 16px rgba(0,0,0,.18);border-color:var(--accent,#166b69);opacity:.9}
