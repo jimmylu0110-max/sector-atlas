@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-28",
+  "checkedAt": "2026-11-29",
   "targets": {
     "2330.TW": [
       {
@@ -135,6 +135,36 @@
         "action": "維持",
         "previous": null,
         "headline": "熱門股／日月光投控翻紅走揚！花旗重申買進、目標價908元 潛在漲幅逾7成",
+        "auto": true
+      }
+    ],
+    "2383.TW": [
+      {
+        "institution": "摩根士丹利",
+        "price": 8800,
+        "date": "2026-11-28",
+        "source": "https://news.google.com/rss/articles/CBMiT0FVX3lxTFBqQTMxSEZ6SDVpdmVoQ2JWcUl5RXlPUC1fVWhfMXFseFl0LWQ4TEpNb09Ia28yNDhJZXowSkJNekd6NzNOZ0xyUTQyRjhZSm8?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": null,
+        "headline": "搶單大贏家！銅箔基板廠台光電通吃AI大單 大摩目標價喊8800元",
+        "auto": true
+      }
+    ],
+    "2454.TW": [
+      {
+        "institution": "花旗",
+        "price": 6800,
+        "date": "2026-11-26",
+        "source": "https://news.google.com/rss/articles/CBMiqwFBVV95cUxNQ0l2dG9QNW9keGJybG1OclYtVDdUUURYRTFxUm5oMG9oOGtBQUJNT19xNjJlbUs4NWFQWlkyMjc4NWh1dThfTVNUTm8xU0pQMkxqbmkxTkM4eDNkeUp3c29xZ3YyT0hHZmtaTTlmOFNDZnF2Wm4yak5MbTRELUFRMVhHZzE3dmNrYWRVNDJhRU1wSHRUZU5oUjBTdF9CRHhreC1WRXFrcDhmTnM?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "維持",
+        "previous": null,
+        "headline": "AI ASIC 動能強勁，花旗維持聯發科買進評等目標價 6,800 元",
         "auto": true
       }
     ]
