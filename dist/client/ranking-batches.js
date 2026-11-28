@@ -38,7 +38,7 @@ async function calculateRankingBatch(){
   while(batchInteractionBusy()&&Date.now()-readyAt<2000&&!document.hidden)await new Promise(resolve=>setTimeout(resolve,100));
   if(document.hidden){rankingBatchPending=true;return}
   // Nothing changed since the last frame: keep the table as it is (no repaint, no motion).
-  let frameSig=(typeof dailyTiers!=='undefined'?dailyTiers?.asOf||'':'')+'|'+(typeof ownership!=='undefined'?Object.keys(ownership.weeks||{}).length:0)+'|';for(const [k,e]of next)frameSig+=k+':'+e.technical+':'+e.chips+':'+e.continuity+':'+(e.report?.total??'')+'|';
+  let frameSig=(typeof selectedCompany!=='undefined'?selectedCompany||'':'')+'|'+(typeof momentumSourceSymbol!=='undefined'?momentumSourceSymbol||'':'')+'|'+(typeof rankFilters!=='undefined'?JSON.stringify(rankFilters):'')+'|'+(typeof dailyTiers!=='undefined'?dailyTiers?.asOf||'':'')+'|'+(typeof ownership!=='undefined'?Object.keys(ownership.weeks||{}).length:0)+'|';for(const [k,e]of next)frameSig+=k+':'+e.technical+':'+e.chips+':'+e.continuity+':'+(e.report?.total??'')+'|';
   if(frameSig===rankingLastFrameSig&&rankingBatchPublished.size){return}
   rankingLastFrameSig=frameSig;
   rankingBatchPublished=next;
@@ -74,3 +74,6 @@ function preserveIndustryViewport(work){
  const next=findIndustryAnchor(panel,identity);
  if(next){const delta=next.getBoundingClientRect().top-top;if(Math.abs(delta)>1)scroller.scrollTop+=delta}
 }
+/* 點選／查詢個股時：即使分數沒變也要重畫，讓「同板塊 · 目前表外個股」立即出現在榜單下方 */
+let rankingSelectionKey='';
+setInterval(()=>{const k=(typeof selectedCompany!=='undefined'?selectedCompany||'':'')+'|'+(typeof momentumSourceSymbol!=='undefined'?momentumSourceSymbol||'':'');if(k===rankingSelectionKey)return;rankingSelectionKey=k;rankingBatchPending=true},400);
