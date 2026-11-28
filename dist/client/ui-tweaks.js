@@ -44,3 +44,11 @@ loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},
   grip.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerId:e.pointerId,clientX:e.clientX,clientY:e.clientY,button:0,buttons:1,pointerType:e.pointerType,isPrimary:true}))},true);
  document.addEventListener('pointerup',()=>{if(pend?.started){const stop=ev=>{ev.stopPropagation();ev.preventDefault()};window.addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>window.removeEventListener('click',stop,true),60)}pend=null},true);
 })();
+/* 欄位設定的兩排：細捲動條，可點、可拖動 */
+(()=>{function sync(strip){let t=strip.nextElementSibling;if(!t||!t.classList.contains('settings-track')){t=document.createElement('div');t.className='settings-track';t.innerHTML='<i></i>';strip.after(t);bind(t,strip)}
+ const over=strip.scrollWidth>strip.clientWidth+2;t.hidden=!over;if(!over)return;const w=strip.clientWidth/strip.scrollWidth,max=strip.scrollWidth-strip.clientWidth,i=t.firstElementChild;i.style.width=(w*100)+'%';i.style.left=((max?strip.scrollLeft/max:0)*(1-w)*100)+'%'}
+ function bind(t,strip){let drag=null;const toScroll=x=>{const r=t.getBoundingClientRect(),w=strip.clientWidth/strip.scrollWidth,ratio=Math.max(0,Math.min(1,(x-r.left-drag.grab)/(r.width*(1-w))));strip.scrollLeft=ratio*(strip.scrollWidth-strip.clientWidth)};
+  t.addEventListener('pointerdown',e=>{const i=t.firstElementChild.getBoundingClientRect();drag={grab:e.target===t.firstElementChild?e.clientX-i.left:i.width/2};t.setPointerCapture(e.pointerId);t.classList.add('dragging');toScroll(e.clientX);e.preventDefault()});
+  t.addEventListener('pointermove',e=>{if(drag)toScroll(e.clientX)});const end=()=>{drag=null;t.classList.remove('dragging')};t.addEventListener('pointerup',end);t.addEventListener('pointercancel',end)}
+ document.addEventListener('scroll',e=>{if(e.target?.matches?.('.ranking-options-dialog .frame-strip'))sync(e.target)},true);
+ setInterval(()=>document.querySelectorAll('.ranking-options-dialog[open] .frame-strip').forEach(sync),500);})();

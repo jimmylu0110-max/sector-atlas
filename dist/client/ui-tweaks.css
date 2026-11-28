@@ -26,3 +26,14 @@ header .live-status{display:none!important}
 .ranking-options-dialog .frame-tab{border:0!important;background:none!important;padding:4px 2px!important;font-weight:600;box-shadow:none!important}
 .ranking-options-dialog .frame-strip{scrollbar-width:thin;scrollbar-color:rgba(110,128,138,.35) transparent;gap:6px!important}
 .ranking-options-dialog .frame-box input[type=checkbox]{accent-color:var(--accent,#166b69)}
+/* 欄位設定：上下兩排方塊統一成同一種樣式；捲軸改成細指示條（可拖動） */
+.ranking-options-dialog .frame-strip{scrollbar-width:none!important;padding-bottom:2px}
+.ranking-options-dialog .frame-strip::-webkit-scrollbar{display:none}
+.ranking-options-dialog [data-strip="fields"]{grid-auto-rows:auto!important;grid-template-rows:auto auto!important;align-items:stretch}
+.ranking-options-dialog .frame-field{min-height:0!important;height:auto!important;display:flex!important;align-items:center!important;flex-direction:row!important}
+.ranking-options-dialog .frame-field>b{display:none!important}
+.ranking-options-dialog .frame-identity{display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.65;border:1px dashed var(--line,rgba(120,140,150,.35));border-radius:10px;padding:4px 10px}
+.ranking-options-dialog .frame-box{min-height:38px!important;white-space:nowrap}
+.settings-track{position:relative;height:6px;margin:6px 2px 4px;border-radius:6px;background:rgba(120,140,150,.14);cursor:pointer;touch-action:none}
+.settings-track>i{position:absolute;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,rgba(22,107,105,.55),rgba(22,107,105,.8));cursor:grab}
+.settings-track.dragging>i{cursor:grabbing}.settings-track[hidden]{display:none}
