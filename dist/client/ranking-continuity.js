@@ -38,8 +38,8 @@ function entryTierLine(kind,t,rank){
  const help=kind==='技術'?'技術面收盤排名':'籌碼面收盤排名';
  if(!t||!Number.isInteger(t.tier))return `<div class="ed-line" title="${help}：不在前200名"><span class="ed-k">${kind}</span><span class="ed-out">${t?.move==='down'?'今天掉出前200':'不在前200'}</span></div>`;
  const move=t.move==='down'?'<i class="ed-mv down" title="比昨天降一個層級">↓</i>':t.move==='up'?'<i class="ed-mv up" title="比昨天升一個層級">↑</i>':t.move==='jump'?'<i class="ed-mv up" title="一次升兩級以上">⇈</i>':t.move==='new'?'<i class="ed-mv new" title="今天新進前200">新</i>':'';
- const title=`${help}：今天第 ${t.rank} 名，已在「前${entryTierTop[t.tier]}名」這一層連續 ${t.days} 天${t.gap?'（中間斷1天後接續）':''}${t.base&&t.base!==t.days?`；進入前200名已 ${t.base} 天`:''}`;
- return `<div class="ed-line" title="${esc(title)}"><span class="ed-k">${kind}</span><b>${t.rank}名</b><span class="ed-tier ed-tier-${t.tier}">前${entryTierTop[t.tier]}・${t.days}天${t.gap?'*':''}</span>${move}</div>`;
+ const title=`${help}：今天第 ${t.rank} 名，已在「前${entryTierTop[t.tier]}名」這一層連續 ${t.days} 天${t.rank>entryTierTop[t.tier]?'（名次略超出，但仍在緩衝範圍內，暫不降級）':''}${t.gap?'（中間斷1天後接續）':''}${t.base&&t.base!==t.days?`；進入前200名已 ${t.base} 天`:''}`;
+ return `<div class="ed-line" title="${esc(title)}"><span class="ed-k">${kind}</span><b>${t.rank}名</b><span class="ed-tier ed-tier-${t.tier}">前${entryTierTop[t.tier]}${t.rank>entryTierTop[t.tier]?'緩衝':''}・${t.days}天${t.gap?'*':''}</span>${move}</div>`;
 }
 function rankingEntryDaysCell(co){
  if(tiersReady()){if(co.market!=='TW')return '<td class="entry-days-cell">—<small>僅台股</small></td>';const r=dailyTiers.rows[co.yahoo];if(!r)return '<td class="entry-days-cell">—<small>未納入收盤排名</small></td>';return `<td class="entry-days-cell entry-days-clear">${entryTierLine('技術',r.t,r.tr)}${entryTierLine('籌碼',r.c,r.cr)}${r.stage?`<span class="ed-stage ed-stage-${esc(r.stage)}" title="${esc(entryStageHelp[r.stage]||'')}">${esc(r.stage)}<small>${esc(entryStageShort[r.stage]||'')}</small></span>`:''}<small class="ed-date">${esc(dailyTiers.asOf)} 收盤</small></td>`}
