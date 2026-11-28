@@ -93,7 +93,7 @@ function fitTechnicalOverview(terminal){
 
 const technicalWorkspaceBase=refreshAnalysisWorkspace;
 refreshAnalysisWorkspace=function(...args){
- if(typeof mobileInteractionBusy==='function'&&mobileInteractionBusy()){queueMobileView('workspace',()=>refreshAnalysisWorkspace(...args));return}
+ if(!window.forceWorkspaceRefresh&&typeof mobileInteractionBusy==='function'&&mobileInteractionBusy()){queueMobileView('workspace',()=>refreshAnalysisWorkspace(...args));return}
  const terminal=$('.stock-terminal'),co=analysisCompany(),technical=terminalExpanded&&terminalView==='technical';if(!terminal||!co)return technicalWorkspaceBase(...args);
  if(terminal.dataset.terminalView!==terminalView){const library=terminal.querySelector('.terminal-library-host');if(library)delete library.dataset.open}terminal.dataset.terminalView=terminalView;if(terminalExpanded&&terminalView==='finance')terminalWorkbenchOpen=true;loadMarginHistory(co);
  const saved=analysisLayout;

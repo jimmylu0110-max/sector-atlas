@@ -148,7 +148,7 @@ function terminalDataSettingsMarkup(co){
  const orderCards=terminalRenderedCards||[],orderRow=orderCards.length>=0?`<div class="data-settings-group data-order-group"><h5>顯示順序 <small>拖曳排序；下方方塊拖進來＝顯示，拖出去＝不顯示</small></h5><div class="data-order-boxes">${orderCards.map(([id,label],i)=>`<span class="data-order-box" data-order-id="${esc(id)}"><i>${i+1}</i>${esc(label)}</span>`).join('')}</div></div>`:'';
  return `<details class="terminal-add-data"${terminalAddDataOpen?' open':''}><summary aria-label="數據顯示設定">數據顯示設定 <small>已顯示 ${count}／${entries.length}</small></summary><p class="data-settings-note">勾選＝顯示，取消＝不顯示；新勾選的會加在最下方。</p>${orderRow}${body}</details>`;
 }
-document.addEventListener('change',e=>{const t=e.target;if(!t.matches?.('[data-module-toggle]'))return;t.blur();const id=t.dataset.moduleToggle;terminalAddDataOpen=true;if(t.checked){analysisLayout[id]='below'}else{analysisLayout[id]='hidden';try{terminalCollapsedModules.delete(id);saveModuleArrangement()}catch{}}analysisSave();refreshAnalysisWorkspace()});
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches?.('[data-module-toggle]'))return;t.blur();const id=t.dataset.moduleToggle;terminalAddDataOpen=true;if(t.checked){analysisLayout[id]='below'}else{analysisLayout[id]='hidden';try{terminalCollapsedModules.delete(id);saveModuleArrangement()}catch{}}analysisSave();forceTerminalRefresh()});
 
 /* 顯示順序：拖曳排序；把下方方塊拖進「顯示順序」＝顯示並放在該位置；把順序方塊拖出去＝不顯示 */
 let terminalOrderDrag=null;
@@ -181,5 +181,7 @@ const finishOrderDrag=()=>{const d=terminalOrderDrag;terminalOrderDrag=null;docu
  const ids=[...(d.list?.querySelectorAll('.data-order-box')||[])].map(b=>b.classList.contains('data-order-slot')?(d.inList?d.id:null):b.dataset.orderId).filter(Boolean);
  d.slot?.remove();
  terminalModuleOrder=[...ids,...terminalModuleOrder.filter(id=>!ids.includes(id))];saveModuleArrangement();if(changed)analysisSave();terminalAddDataOpen=true;
- const bottom=document.querySelector('.stock-terminal .broker-chip-pane');if(bottom)bottom.cachedModuleMarkup=null;refreshAnalysisWorkspace()};
+ forceTerminalRefresh()};
 document.addEventListener('pointerup',finishOrderDrag,true);document.addEventListener('pointercancel',finishOrderDrag,true);
+
+function forceTerminalRefresh(){const b=document.querySelector('.stock-terminal .broker-chip-pane');if(b)b.cachedModuleMarkup=null;window.forceWorkspaceRefresh=true;try{refreshAnalysisWorkspace()}finally{window.forceWorkspaceRefresh=false}}
