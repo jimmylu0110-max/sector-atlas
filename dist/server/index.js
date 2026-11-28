@@ -1314,6 +1314,16 @@ async function runTierPipeline(env,origin,limit=4){
  }catch(e){console.error('tier pipeline failed',e?.message);return{status:'error'}}
  finally{await db.prepare("UPDATE tier_state SET lease_until=0 WHERE id='pipeline' AND info=?").bind(token).run()}
 }
+/* 個股過往綜合評分：每天收盤層級資料（tier_days）裡的技術、籌碼、延續性、大戶位階，依動能權重合成。 */
+async function scoreHistoryResponse(request,env){
+ const symbol=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4}\.(TW|TWO)$/.test(symbol))return json({status:'not_supported',rows:[]},400);
+ const cache=caches.default,key=new Request(new URL('/api/score-history-v1?symbol='+symbol,request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ try{await tierTables(env.DB);const res=await env.DB.prepare('SELECT date,json_extract(payload,?) AS r FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 400').bind('$.rows."'+symbol+'"',tierRule).all();
+  const w={tech:40,chips:24,continuity:16,holders:20},rows=[];
+  for(const x of (res.results||[]).reverse()){if(!x.r)continue;let r;try{r=JSON.parse(x.r)}catch{continue}const v={tech:valid(r.ts)?r.ts:null,chips:valid(r.cs)?r.cs:null,continuity:valid(r.cont?.score)?r.cont.score:null,holders:valid(r.hp)?r.hp:null},known=Object.keys(w).filter(k=>v[k]!==null);if(!known.includes('tech')||!known.includes('chips'))continue;const sum=known.reduce((n,k)=>n+w[k],0),value=known.reduce((n,k)=>n+v[k]*w[k],0)/sum;rows.push({date:x.date,value:Math.round(value*10)/10,...v,techRank:r.tr??null,chipRank:r.cr??null})}
+  const out=json({status:'ok',symbol,rows,weights:w,source:'每日收盤後技術、籌碼、延續性、大戶位階（同動能排行權重）'});out.headers.set('cache-control','public,max-age=900');await cache.put(key,out.clone());return out;
+ }catch(e){return json({status:'unavailable',rows:[],error:String(e?.message||e)},503)}
+}
 async function dailyTiersResponse(request,env,ctx){
  if(request.method!=='GET')return json({status:'method_not_allowed'},405);
  try{const db=env.DB;await tierTables(db);
@@ -1444,6 +1454,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/chip-history')return chipHistoryResponse(request,env);
   if(url.pathname==='/api/holding-share')return holdingShare(request,env);
   if(url.pathname==='/api/valuation-history')return valuationHistoryResponse(request,env);
+  if(url.pathname==='/api/score-history')return scoreHistoryResponse(request,env);
   if(sharedPublicReaders[url.pathname])return publicSnapshotResponse(request,env);
   if(url.pathname==='/api/weighted-ranking')return sharedWeightedRankingResponse(request,env,ctx);
   if(url.pathname==='/api/ranking-continuity')return rankingContinuityResponse(request,env);

@@ -112,7 +112,7 @@ refreshAnalysisWorkspace=function(){
  const library=sidebar.querySelector('.terminal-library-host');if(library.dataset.open!==String(terminalWorkbenchOpen)||library.dataset.symbol!==co.yahoo||library.dataset.preview!==String(terminalFinancePreview)){library.innerHTML=terminalFinanceLibrary(co);library.dataset.open=String(terminalWorkbenchOpen);library.dataset.symbol=co.yahoo;library.dataset.preview=String(terminalFinancePreview)}
  const visible=Object.keys(analysisDefinitions()).filter(id=>terminalModuleSupported(co,id)&&analysisLayout[id]&&analysisLayout[id]!=='hidden');
  const compact=!terminalExpanded,chipPriority=['chips:over400','chips:over1000','chips:trust','chips:foreign','chips:margin'];
- terminalVisibleOrderIds=null;const left=compact?visible.filter(id=>id.startsWith('chips:')||analysisLayout[id]==='below').sort((a,b)=>(a==='chips:margin'?100:chipPriority.indexOf(a)<0?99:chipPriority.indexOf(a))-(b==='chips:margin'?100:chipPriority.indexOf(b)<0?99:chipPriority.indexOf(b))):visible.filter(id=>analysisLayout[id]==='left'||analysisLayout[id]==='below'),right=compact?[]:visible.filter(id=>analysisLayout[id]==='right');
+ terminalVisibleOrderIds=null;const left=compact?visible.slice().sort((a,b)=>(a==='chips:margin'?100:chipPriority.indexOf(a)<0?99:chipPriority.indexOf(a))-(b==='chips:margin'?100:chipPriority.indexOf(b)<0?99:chipPriority.indexOf(b))):visible.filter(id=>analysisLayout[id]==='left'||analysisLayout[id]==='below'),right=compact?[]:visible.filter(id=>analysisLayout[id]==='right');
  const leftMarkup=`<div class="terminal-left-data" data-analysis-zone="left">${(terminalRenderedCards=[],orderedTerminalModules(left).map(id=>{const h=terminalModuleCard(co,id,'left');if(h){const m=/data-module-collapse="[^"]*"[^>]*>([^<]*)/.exec(h);terminalRenderedCards.push([id,(m?.[1]||analysisDefinitions()[id]?.label||id).trim()])}return h}).join(''))}${terminalDataSettingsMarkup(co)}</div>`;
  if(bottom.cachedModuleMarkup!==leftMarkup){bottom.innerHTML=leftMarkup;bottom.cachedModuleMarkup=leftMarkup}
  const rightHost=sidebar.querySelector('.terminal-right-data'),rightMarkup=orderedTerminalModules(right).map(id=>terminalModuleCard(co,id,'right')).join('');
@@ -144,23 +144,41 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-add-below]
 function terminalDataSettingsMarkup(co){
  const groups=[['chips:','籌碼'],['finance:','財務'],['','其他']],entries=Object.entries(analysisDefinitions()).filter(([id])=>terminalModuleSupported(co,id));
  const shown=id=>!!analysisLayout[id]&&analysisLayout[id]!=='hidden',count=entries.filter(([id])=>shown(id)).length;
- const used=new Set(),body=groups.map(([prefix,label])=>{const items=entries.filter(([id])=>!used.has(id)&&(!prefix||id.startsWith(prefix)));items.forEach(([id])=>used.add(id));return items.length?`<div class="data-settings-group"><h5>${label}</h5><div class="data-settings-boxes">${items.map(([id,def])=>`<label class="data-settings-box" data-on="${shown(id)}"><input type="checkbox" data-module-toggle="${esc(id)}" ${shown(id)?'checked':''}><span>${esc(def.label)}</span></label>`).join('')}</div></div>`:''}).join('');
- const orderCards=terminalRenderedCards||[],orderRow=orderCards.length>1?`<div class="data-settings-group data-order-group"><h5>顯示順序 <small>按住方塊拖曳調整</small></h5><div class="data-order-boxes">${orderCards.map(([id,label],i)=>`<span class="data-order-box" data-order-id="${esc(id)}"><i>${i+1}</i>${esc(label)}</span>`).join('')}</div></div>`:'';
+ const used=new Set(),body=groups.map(([prefix,label])=>{const items=entries.filter(([id])=>!used.has(id)&&(!prefix||id.startsWith(prefix)));items.forEach(([id])=>used.add(id));return items.length?`<div class="data-settings-group"><h5>${label}</h5><div class="data-settings-boxes">${items.map(([id,def])=>`<label class="data-settings-box" data-on="${shown(id)}" title="勾選或拖到上方「顯示順序」即可顯示"><input type="checkbox" data-module-toggle="${esc(id)}" ${shown(id)?'checked':''}><span>${esc(def.label)}</span></label>`).join('')}</div></div>`:''}).join('');
+ const orderCards=terminalRenderedCards||[],orderRow=orderCards.length>=0?`<div class="data-settings-group data-order-group"><h5>顯示順序 <small>拖曳排序；下方方塊拖進來＝顯示，拖出去＝不顯示</small></h5><div class="data-order-boxes">${orderCards.map(([id,label],i)=>`<span class="data-order-box" data-order-id="${esc(id)}"><i>${i+1}</i>${esc(label)}</span>`).join('')}</div></div>`:'';
  return `<details class="terminal-add-data"${terminalAddDataOpen?' open':''}><summary aria-label="數據顯示設定">數據顯示設定 <small>已顯示 ${count}／${entries.length}</small></summary><p class="data-settings-note">勾選＝顯示，取消＝不顯示；新勾選的會加在最下方。</p>${orderRow}${body}</details>`;
 }
 document.addEventListener('change',e=>{const t=e.target;if(!t.matches?.('[data-module-toggle]'))return;const id=t.dataset.moduleToggle;terminalAddDataOpen=true;if(t.checked){analysisLayout[id]='below'}else{analysisLayout[id]='hidden';try{terminalCollapsedModules.delete(id);saveModuleArrangement()}catch{}}analysisSave();refreshAnalysisWorkspace()});
 
-/* 顯示順序：在「數據顯示設定」裡拖曳方塊排序 */
+/* 顯示順序：拖曳排序；把下方方塊拖進「顯示順序」＝顯示並放在該位置；把順序方塊拖出去＝不顯示 */
 let terminalOrderDrag=null;
 const orderRefreshBase=refreshAnalysisWorkspace;
 refreshAnalysisWorkspace=function(...a){if(terminalOrderDrag?.started)return;return orderRefreshBase.apply(this,a)};
-document.addEventListener('pointerdown',e=>{const box=e.target.closest?.('.data-order-box');if(!box||e.button!==0)return;e.preventDefault();terminalOrderDrag={box,list:box.parentElement,x:e.clientX,y:e.clientY,id:e.pointerId,started:false}},true);
-document.addEventListener('pointermove',e=>{const d=terminalOrderDrag;if(!d||e.pointerId!==d.id)return;
- if(!d.started){if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<5)return;d.started=true;d.box.classList.add('dragging');document.body.classList.add('frame-dragging')}
- e.preventDefault();const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.data-order-box');if(!t||t===d.box||t.parentElement!==d.list)return;
- const r=t.getBoundingClientRect(),after=e.clientY>r.bottom?true:e.clientY<r.top?false:e.clientX>r.left+r.width/2;t[after?'after':'before'](d.box);
- [...d.list.children].forEach((b,i)=>{const n=b.querySelector('i');if(n)n.textContent=i+1})},{capture:true,passive:false});
-const finishOrderDrag=()=>{const d=terminalOrderDrag;terminalOrderDrag=null;document.body.classList.remove('frame-dragging');if(!d?.started)return;d.box.classList.remove('dragging');
- const ids=[...d.list.querySelectorAll('[data-order-id]')].map(b=>b.dataset.orderId);terminalModuleOrder=[...ids,...terminalModuleOrder.filter(id=>!ids.includes(id))];saveModuleArrangement();terminalAddDataOpen=true;
+function orderCardMembers(id){const g=typeof pairedChipGroups!=='undefined'?Object.values(pairedChipGroups).find(x=>x.keys.includes(id.replace(/^chips:/,''))):null;return g?g.keys.map(k=>'chips:'+k):[id]}
+document.addEventListener('pointerdown',e=>{if(e.button!==0)return;const box=e.target.closest?.('.data-order-box,.data-settings-box');if(!box)return;if(box.matches('.data-settings-box')&&e.target.closest('input'))return;const settings=box.closest('.terminal-add-data');if(!settings)return;
+ terminalOrderDrag={box,kind:box.matches('.data-order-box')?'order':'add',id:box.dataset.orderId||box.querySelector('[data-module-toggle]')?.dataset.moduleToggle,settings,list:settings.querySelector('.data-order-boxes'),x:e.clientX,y:e.clientY,pid:e.pointerId,started:false};if(box.matches('.data-order-box'))e.preventDefault()},true);
+document.addEventListener('pointermove',e=>{const d=terminalOrderDrag;if(!d||e.pointerId!==d.pid)return;
+ if(!d.started){if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<6)return;d.started=true;document.body.classList.add('frame-dragging');try{getSelection().removeAllRanges()}catch{}
+  if(d.kind==='order'){d.box.classList.add('dragging')}else{const g=d.box.cloneNode(true);g.classList.add('data-drag-ghost');document.body.append(g);d.ghost=g;d.box.classList.add('drag-source');if(!d.list){const grp=document.createElement('div');grp.className='data-settings-group data-order-group';grp.innerHTML='<h5>顯示順序</h5><div class="data-order-boxes"></div>';d.settings.querySelector('.data-settings-note')?.after(grp);d.list=grp.querySelector('.data-order-boxes')}d.slot=document.createElement('span');d.slot.className='data-order-box data-order-slot';d.slot.textContent='放這裡顯示'}}
+ e.preventDefault();
+ if(d.ghost){d.ghost.style.left=(e.clientX+8)+'px';d.ghost.style.top=(e.clientY+8)+'px'}
+ const lr=d.list?.getBoundingClientRect(),inList=lr&&e.clientX>=lr.left-12&&e.clientX<=lr.right+12&&e.clientY>=lr.top-14&&e.clientY<=lr.bottom+14;
+ d.list?.classList.toggle('drop-ready',d.kind==='add'&&inList);d.inList=inList;
+ const moving=d.kind==='order'?d.box:d.slot;
+ if(d.kind==='order')d.box.classList.toggle('will-remove',!inList);
+ if(!inList){if(d.kind==='add')d.slot.remove();return}
+ const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.data-order-box');
+ if(!t||t===moving||t.parentElement!==d.list){if(d.kind==='add'&&!d.slot.isConnected)d.list.append(d.slot);return}
+ const r=t.getBoundingClientRect(),after=e.clientY>r.bottom?true:e.clientY<r.top?false:e.clientX>r.left+r.width/2;t[after?'after':'before'](moving);
+ [...d.list.querySelectorAll('.data-order-box:not(.data-order-slot)')].forEach((b,i)=>{const n=b.querySelector('i');if(n)n.textContent=i+1})},{capture:true,passive:false});
+const finishOrderDrag=()=>{const d=terminalOrderDrag;terminalOrderDrag=null;document.body.classList.remove('frame-dragging');if(!d?.started)return;
+ d.ghost?.remove();d.box.classList.remove('dragging','drag-source','will-remove');d.list?.classList.remove('drop-ready');
+ const stop=ev=>{ev.stopPropagation();ev.preventDefault()};window.addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>window.removeEventListener('click',stop,true),80);
+ let changed=false;
+ if(d.kind==='order'&&!d.inList){for(const m of orderCardMembers(d.id))if(analysisDefinitions()[m]){analysisLayout[m]='hidden';try{terminalCollapsedModules.delete(m)}catch{}}changed=true}
+ else if(d.kind==='add'&&d.inList&&d.id){analysisLayout[d.id]='below';changed=true}
+ const ids=[...(d.list?.querySelectorAll('.data-order-box')||[])].map(b=>b.classList.contains('data-order-slot')?(d.inList?d.id:null):b.dataset.orderId).filter(Boolean);
+ d.slot?.remove();
+ terminalModuleOrder=[...ids,...terminalModuleOrder.filter(id=>!ids.includes(id))];saveModuleArrangement();if(changed)analysisSave();terminalAddDataOpen=true;
  const bottom=document.querySelector('.stock-terminal .broker-chip-pane');if(bottom)bottom.cachedModuleMarkup=null;refreshAnalysisWorkspace()};
 document.addEventListener('pointerup',finishOrderDrag,true);document.addEventListener('pointercancel',finishOrderDrag,true);

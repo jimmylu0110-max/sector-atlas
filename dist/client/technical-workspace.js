@@ -97,7 +97,7 @@ refreshAnalysisWorkspace=function(...args){
  const terminal=$('.stock-terminal'),co=analysisCompany(),technical=terminalExpanded&&terminalView==='technical';if(!terminal||!co)return technicalWorkspaceBase(...args);
  if(terminal.dataset.terminalView!==terminalView){const library=terminal.querySelector('.terminal-library-host');if(library)delete library.dataset.open}terminal.dataset.terminalView=terminalView;if(terminalExpanded&&terminalView==='finance')terminalWorkbenchOpen=true;loadMarginHistory(co);
  const saved=analysisLayout;
- if(!terminalExpanded)analysisLayout={...analysisLayout,'chips:main':'hidden','chips:margin':'below'};
+ if(!terminalExpanded)analysisLayout={...analysisLayout,'chips:main':analysisLayout['chips:main']==='below'?'below':'hidden','chips:margin':analysisLayout['chips:margin']==='hidden'?'hidden':'below'};
  if(terminalExpanded&&terminalView==='finance')analysisLayout=Object.fromEntries(Object.keys(analysisDefinitions()).map(id=>[id,'hidden']));
  if(technical)analysisLayout={...Object.fromEntries(Object.keys(analysisDefinitions()).map(id=>[id,'hidden'])),...technicalLayout};
  if(co.market!=='TW'&&(!terminalExpanded||technical))analysisLayout={...Object.fromEntries(Object.keys(analysisDefinitions()).map(id=>[id,'hidden'])),'chips:macd':'left','chips:kd':'left'};
@@ -156,3 +156,18 @@ setInterval(refreshAllMargin,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAllMargin()});
 
 window.addEventListener('online',()=>{refreshAllMargin();const co=analysisCompany();if(co){const old=marginHistory.get(co.symbol);if(old)old.checkedAt=0;loadMarginHistory(co)}});
+
+/* 過往綜合評分（盤後）：來自每日收盤的技術、籌碼、延續性、大戶位階，與動能排行同權重 */
+chipModuleDefs.combined={label:'過往綜合評分 · 盤後',unit:'分',color:'#e69a3e',carry:true};
+const scoreHistoryCache=new Map();
+function loadScoreHistory(co){
+ if(co.market!=='TW')return;const old=scoreHistoryCache.get(co.yahoo);if(old?.loading||Date.now()-(old?.at||0)<600000)return;
+ scoreHistoryCache.set(co.yahoo,{...old,rows:old?.rows||[],loading:true,at:Date.now()});
+ fetch('/api/score-history?symbol='+encodeURIComponent(co.yahoo),{signal:AbortSignal.timeout(30000)}).then(r=>r.json()).then(d=>{scoreHistoryCache.set(co.yahoo,{rows:d.rows||[],at:Date.now(),loading:false});if(analysisCompany()?.yahoo===co.yahoo&&analysisLayout['chips:combined']&&analysisLayout['chips:combined']!=='hidden'){const b=document.querySelector('.stock-terminal .broker-chip-pane');if(b)b.cachedModuleMarkup=null;refreshAnalysisWorkspace()}}).catch(()=>scoreHistoryCache.set(co.yahoo,{rows:old?.rows||[],at:Date.now(),loading:false}));
+}
+const combinedSeriesBase=analysisSeries;
+analysisSeries=function(co,id){if(id==='chips:combined'){loadScoreHistory(co);return scoreHistoryCache.get(co.yahoo)?.rows||[]}return combinedSeriesBase(co,id)};
+const combinedModuleSeriesBase=analysisModuleSeries;
+analysisModuleSeries=function(co,id,bars){if(id!=='chips:combined')return combinedModuleSeriesBase(co,id,bars);const rows=analysisSeries(co,id);let j=-1;return bars.map((b,index)=>{while(j+1<rows.length&&rows[j+1].date<=b.date)j++;return j<0||rows[j].date<(bars[index-1]?.date||'')?null:{...rows[j],sourceDate:rows[j].date,date:b.date,index}})};
+const combinedSupportedBase=terminalModuleSupported;
+terminalModuleSupported=function(co,id){return id==='chips:combined'?co.market==='TW':combinedSupportedBase(co,id)};
