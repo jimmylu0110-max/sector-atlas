@@ -1,7 +1,7 @@
 /* Keep automatic data updates from replacing a view under a mobile gesture. */
 const mobileTouches=new Set();let mobileQuietUntil=0,mobileRefreshTimer=0;
 const mobilePendingViews=new Map();
-function mobileInteractionBusy(){return !!document.querySelector('.stock-terminal.inspection-active,.market-dialog.inspection-active')||(matchMedia('(hover:hover) and (pointer:fine)').matches&&!!document.querySelector('.compact-finance-plot:hover,.stock-terminal .market-chart:hover,.stock-terminal .volume-chart:hover,.stock-terminal .terminal-chip-svg:hover'))||mobileTouches.size>0||Date.now()<mobileQuietUntil||!!document.activeElement?.matches?.('input,textarea,select,[contenteditable=true]')}
+function mobileInteractionBusy(){return !!document.querySelector('.stock-terminal.inspection-active,.market-dialog.inspection-active')||(matchMedia('(hover:hover) and (pointer:fine)').matches&&!!document.querySelector('.compact-finance-plot:hover,.stock-terminal .market-chart:hover,.stock-terminal .volume-chart:hover,.stock-terminal .terminal-chip-svg:hover'))||mobileTouches.size>0||Date.now()<mobileQuietUntil||!!document.activeElement?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=button]),textarea,select,[contenteditable=true]')}
 function queueMobileView(key,fn){mobilePendingViews.set(key,fn);if(!mobileRefreshTimer)mobileRefreshTimer=setTimeout(flushMobileViews,350)}
 function flushMobileViews(){mobileRefreshTimer=0;if(mobileInteractionBusy()){mobileRefreshTimer=setTimeout(flushMobileViews,350);return}const work=[...mobilePendingViews.values()];mobilePendingViews.clear();for(const fn of work)fn()}
 document.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.button===0)mobileTouches.add(e.pointerId)},true);

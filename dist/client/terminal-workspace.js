@@ -148,7 +148,7 @@ function terminalDataSettingsMarkup(co){
  const orderCards=terminalRenderedCards||[],orderRow=orderCards.length>=0?`<div class="data-settings-group data-order-group"><h5>顯示順序 <small>拖曳排序；下方方塊拖進來＝顯示，拖出去＝不顯示</small></h5><div class="data-order-boxes">${orderCards.map(([id,label],i)=>`<span class="data-order-box" data-order-id="${esc(id)}"><i>${i+1}</i>${esc(label)}</span>`).join('')}</div></div>`:'';
  return `<details class="terminal-add-data"${terminalAddDataOpen?' open':''}><summary aria-label="數據顯示設定">數據顯示設定 <small>已顯示 ${count}／${entries.length}</small></summary><p class="data-settings-note">勾選＝顯示，取消＝不顯示；新勾選的會加在最下方。</p>${orderRow}${body}</details>`;
 }
-document.addEventListener('change',e=>{const t=e.target;if(!t.matches?.('[data-module-toggle]'))return;const id=t.dataset.moduleToggle;terminalAddDataOpen=true;if(t.checked){analysisLayout[id]='below'}else{analysisLayout[id]='hidden';try{terminalCollapsedModules.delete(id);saveModuleArrangement()}catch{}}analysisSave();refreshAnalysisWorkspace()});
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches?.('[data-module-toggle]'))return;t.blur();const id=t.dataset.moduleToggle;terminalAddDataOpen=true;if(t.checked){analysisLayout[id]='below'}else{analysisLayout[id]='hidden';try{terminalCollapsedModules.delete(id);saveModuleArrangement()}catch{}}analysisSave();refreshAnalysisWorkspace()});
 
 /* 顯示順序：拖曳排序；把下方方塊拖進「顯示順序」＝顯示並放在該位置；把順序方塊拖出去＝不顯示 */
 let terminalOrderDrag=null;
@@ -156,7 +156,8 @@ const orderRefreshBase=refreshAnalysisWorkspace;
 refreshAnalysisWorkspace=function(...a){if(terminalOrderDrag?.started)return;return orderRefreshBase.apply(this,a)};
 function orderCardMembers(id){const g=typeof pairedChipGroups!=='undefined'?Object.values(pairedChipGroups).find(x=>x.keys.includes(id.replace(/^chips:/,''))):null;return g?g.keys.map(k=>'chips:'+k):[id]}
 document.addEventListener('pointerdown',e=>{if(e.button!==0)return;const box=e.target.closest?.('.data-order-box,.data-settings-box');if(!box)return;if(box.matches('.data-settings-box')&&e.target.closest('input'))return;const settings=box.closest('.terminal-add-data');if(!settings)return;
- terminalOrderDrag={box,kind:box.matches('.data-order-box')?'order':'add',id:box.dataset.orderId||box.querySelector('[data-module-toggle]')?.dataset.moduleToggle,settings,list:settings.querySelector('.data-order-boxes'),x:e.clientX,y:e.clientY,pid:e.pointerId,started:false};if(box.matches('.data-order-box'))e.preventDefault()},true);
+ terminalOrderDrag={box,kind:box.matches('.data-order-box')?'order':'add',id:box.dataset.orderId||box.querySelector('[data-module-toggle]')?.dataset.moduleToggle,settings,list:settings.querySelector('.data-order-boxes'),x:e.clientX,y:e.clientY,pid:e.pointerId,started:false};e.preventDefault()},true);
+document.addEventListener('dragstart',e=>{if(e.target.closest?.('.terminal-add-data'))e.preventDefault()},true);
 document.addEventListener('pointermove',e=>{const d=terminalOrderDrag;if(!d||e.pointerId!==d.pid)return;
  if(!d.started){if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<6)return;d.started=true;document.body.classList.add('frame-dragging');try{getSelection().removeAllRanges()}catch{}
   if(d.kind==='order'){d.box.classList.add('dragging')}else{const g=d.box.cloneNode(true);g.classList.add('data-drag-ghost');document.body.append(g);d.ghost=g;d.box.classList.add('drag-source');if(!d.list){const grp=document.createElement('div');grp.className='data-settings-group data-order-group';grp.innerHTML='<h5>顯示順序</h5><div class="data-order-boxes"></div>';d.settings.querySelector('.data-settings-note')?.after(grp);d.list=grp.querySelector('.data-order-boxes')}d.slot=document.createElement('span');d.slot.className='data-order-box data-order-slot';d.slot.textContent='放這裡顯示'}}
