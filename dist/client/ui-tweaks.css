@@ -130,3 +130,6 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .entry-days-clear .ed-line b{min-width:2.4em;font-size:12px}
 .entry-days-clear .ed-tier{font-size:10.5px;padding:0 4px}
 .entry-days-clear .ed-stage{font-size:11px;margin-top:0}.entry-days-clear .ed-stage small{font-size:10px}
+.momentum-table td.entry-days-clear{position:relative}
+.entry-days-clear .ed-line{line-height:1.3}
+.ranking-two-rows .entry-days-clear .ed-stage{position:absolute;top:3px;right:6px;margin:0}
