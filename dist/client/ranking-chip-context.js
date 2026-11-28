@@ -26,7 +26,7 @@ const rankChipContextCache=new Map();
 function rankChipContext(co,key){
  if(co.market!=='TW')return {};
  if(!key.startsWith('holder'))return rankFlowSummary(companyFlow(co,key),quoteFor(co)?.bars||[]);
- const field=key==='holder400'?'over400':'over1000',map=new Map((ownership.series?.[co.symbol]||[]).map(r=>[r.date,r])),current=ownership.rows?.[co.symbol];if(current)map.set(current.date,{...map.get(current.date),...current});
+ const field=key==='holder400'?'over400':'over1000',map=new Map([...(ownership.series?.[co.symbol]||[]),...(ownership.weeks?.[co.symbol]||[])].map(r=>[r.date,r])),current=ownership.rows?.[co.symbol];if(current)map.set(current.date,{...map.get(current.date),...current});
  const rows=[...map.values()].filter(r=>finite(r[field])&&r[field]>=0&&r[field]<=100.02).sort((a,b)=>a.date.localeCompare(b.date)),last=rows.at(-1);if(!last)return {};
  const changeAt=(end,days)=>{const target=Date.parse(end.date)-days*86400000,base=rows.findLast(r=>Date.parse(r.date)<=target);return base&&target-Date.parse(base.date)<=4*86400000?end[field]-base[field]:null};
  const history=rows.filter(r=>r.date<last.date&&Date.parse(last.date)-Date.parse(r.date)<=366*86400000),weekly=changeAt(last,7),change=changeAt(last,28);
