@@ -38,7 +38,7 @@ function paintScoreDialog(){
  const co=companyForSymbol(scoreDialogState.symbol);if(!co)return;const kind=scoreDialogState.kind,ctx=scoreContext(co,kind);
  const title=kind==='momentum'?'動能（綜合）分':'加權總分';
  scoreDetailDialog.innerHTML=`<header><b>${esc(co.name)} ${esc(co.symbol)} · ${title}明細</b><button type="button" data-score-detail-close aria-label="關閉">×</button></header>
- <div class="report-total sd-head"><div><small>${title}</small><strong>${decimal(ctx.total,1)}<span>／100</span></strong></div><p>點任一列可展開細項。</p></div>
+ <div class="report-total sd-head"><div><small>${title}</small><strong>${decimal(ctx.total,1)}<span>／100</span></strong></div><p>點任一列可展開細項${kind==='weighted'?'；動能分為收盤後計算，盤中排行榜的動能分會隨即時報價小幅變動':''}。</p></div>
  ${scoreTableMarkup(co,kind)}${weightEditorMarkup(kind)}<p class="sd-foot">分數為研究用規則，不是買進訊號。</p>`;
 }
 function openScoreDialog(co,kind,openKey){
@@ -77,7 +77,7 @@ scoreDetailDialog.addEventListener('close',()=>{scoreDialogState.kind=null});
 .sd-caret{display:inline-block;font-style:normal;width:14px;opacity:.6;transition:transform .15s}.sd-row.open .sd-caret{transform:rotate(90deg)}
 .sd-row.open td{background:rgba(22,107,105,.08);border-bottom-color:transparent}.sd-detail td{background:rgba(22,107,105,.04);padding:4px 10px 12px 26px}
 .sd-total td{border-top:2px solid var(--line,rgba(120,140,150,.4));font-weight:700;border-bottom:0}
-.sd-sub{width:100%;border-collapse:collapse;font-size:12.5px}.sd-sub td{padding:4px 4px;border-bottom:1px dashed var(--line,rgba(120,140,150,.2))}.sd-sub .num{text-align:right;white-space:nowrap}.sd-sub .ev{opacity:.75}
+.sd-sub{width:100%;border-collapse:collapse;font-size:12.5px}.sd-sub td{padding:4px 4px;border-bottom:1px dashed var(--line,rgba(120,140,150,.2))}.sd-sub .num{text-align:right;white-space:nowrap}.sd-sub .num small{display:inline!important;opacity:.55;font-size:11px}.sd-sub .ev{opacity:.75}
 .sd-table.nested{font-size:12.5px;margin:0}.sd-table.nested td,.sd-table.nested th{padding:4px}
 .sd-empty,.sd-note{opacity:.7;font-size:12px;margin:6px 0 0}.sd-foot{opacity:.6;font-size:12px;margin-top:10px}
 .sd-weights{margin-top:10px;border:1px solid var(--line,rgba(120,140,150,.25));border-radius:10px;padding:8px 12px}.sd-weights>summary{cursor:pointer;font-weight:650}
