@@ -4,7 +4,7 @@ let marketRefreshBusy=false,marketRefreshAttempt=0,marketRefreshCoverage=null,ma
 let marketRefreshSlot=null,marketRefreshGeneration=0,marketRefreshController=null;
 const marketQuotePageSize=64;
 const marketFailedOffsets=new Set();
-function taiwanMarketSlot(now=Date.now()){const tw=new Date(now+28800000),m=tw.getUTCHours()*60+tw.getUTCMinutes();return tw.getUTCDay()>0&&tw.getUTCDay()<6&&m>=510&&m<810?Math.floor(now/30000):null}
+function taiwanMarketSlot(now=Date.now()){const tw=new Date(now+28800000),m=tw.getUTCHours()*60+tw.getUTCMinutes();return tw.getUTCDay()>0&&tw.getUTCDay()<6&&m>=510&&m<816?Math.floor(now/30000):null}
 function marketRefreshClock(){
  if(document.hidden)return;const slot=taiwanMarketSlot();if(slot===null){marketRefreshSlot=null;return}if(slot===marketRefreshSlot)return;
  const opening=marketRefreshSlot===null||Math.floor(slot/2880)!==Math.floor(marketRefreshSlot/2880)||new Date(slot*30000+28800000).toISOString().slice(11,19)==='09:00:00';marketRefreshSlot=slot;loadAllMarketIntraday(true,opening);

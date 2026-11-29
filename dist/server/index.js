@@ -1368,7 +1368,7 @@ const liveStatuses=['open','stale','closed','no_trade','preopen'];
 // the 120 most actively traded stocks every tick (5 s), plus 2×120 others in rotation (~40 s for the rest).
 const liveTickMs=5000,liveChunk=120,liveRotatingCalls=2;
 function liveTaipeiMinute(now=Date.now()){const t=new Date(now+8*3600000);return {day:t.getUTCDay(),minute:t.getUTCHours()*60+t.getUTCMinutes(),date:t.toISOString().slice(0,10)}}
-function liveInSession(now=Date.now()){const {day,minute}=liveTaipeiMinute(now);return day>0&&day<6&&minute>=525&&minute<816}
+function liveInSession(now=Date.now()){const {day,minute}=liveTaipeiMinute(now);return day>0&&day<6&&minute>=510&&minute<816}
 function liveCompact(q){return liveFields.map(k=>k==='status'?Math.max(0,liveStatuses.indexOf(q.status)):valid(q[k])?Math.round(q[k]*10000)/10000:null)}
 class MarketLive{
  constructor(state,env){globalThis.__liveDirect=true;liveEnvRef=env;this.state=state;this.env=env;this.rows=new Map();this.changed=new Map();this.version=0;this.loaded=false;this.slice=0;this.symbols=null;this.fetchedAt=null;this.sessionDate=null;this.ticks=0;this.lastErrors=0}
