@@ -203,3 +203,5 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .stock-sector-back small{font-size:11px;opacity:.65;margin-left:auto;text-align:right}
 .stock-sector-back.current{border-color:var(--accent,#166b69)!important;background:rgba(22,107,105,.1)!important}
 .stock-sector-back:hover{border-color:rgba(22,107,105,.6)!important}
+
+@media (max-width:640px){.institution-target-labels .institution-target-mark b,.institution-target-mark b{font-size:8.6px;letter-spacing:-.7px}}
