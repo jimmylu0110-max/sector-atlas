@@ -22,3 +22,16 @@ function paintFocusBoard(){
   body=`<table class="focus-table">${head}<tbody>${list.slice(0,focusVisible).map(focusRow).join('')}</tbody></table>${list.length>focusVisible?`<details class="focus-more"><summary>其餘 ${list.length-focusVisible} 檔</summary><table class="focus-table">${head}<tbody>${list.slice(focusVisible).map(focusRow).join('')}</tbody></table></details>`:''}<p class="focus-note">同類別依起漲分排序（技術36%＋籌碼28%＋未過熱16%＋大戶持股位階20%；依2025/12–2026/11回測選定）。縮小研究範圍用，不是買進訊號。技術與籌碼名次每天收盤後由伺服器計算一次，每台裝置相同。</p>`}
  const key=(dailyTiers.asOf||'')+'|'+dailyTiers.status+'|'+list.length;if(wrap.dataset.focusKey===key&&wrap.querySelector('.focus-table,.focus-empty'))return;wrap.dataset.focusKey=key;wrap.innerHTML=body;wrap.classList.add('focus-wrap');
 }
+/* 焦點改用與其他排行榜相同的表格（同欄位、同設定），只是名單換成今日焦點股；預設依焦點順序 */
+paintFocusBoard=function(){
+ const title=momentumBoard.querySelector('.momentum-title-line h2');if(title)title.textContent='今日焦點';
+ const sub=momentumBoard.querySelector('.momentum-title-line small');if(sub)sub.textContent=dailyTiers.asOf?`${dailyTiers.asOf} 收盤 · 雙強／動能起漲／籌碼轉強 · 共 ${(dailyTiers.focus||[]).length} 檔`:'每日收盤後產生';
+ const wrap=momentumBoard.querySelector('.momentum-table-wrap');if(!wrap)return;wrap.classList.remove('focus-wrap');delete wrap.dataset.focusKey;
+ if(!(dailyTiers.focus||[]).length){const msg=dailyTiers.status==='loading'?'讀取中…':dailyTiers.status!=='ok'?'正在建立每日收盤排名紀錄，完成後自動顯示。':'今天沒有符合「雙強、動能起漲、籌碼轉強」的股票。';if(!wrap.querySelector('.focus-empty'))wrap.insertAdjacentHTML('afterbegin',`<p class="focus-empty">${msg}</p>`)}
+};
+const focusSortBase=sortRankingRows;
+sortRankingRows=function(rows,scope,defaultSort){
+ if(scope!=='momentum-focus')return focusSortBase(rows,scope,defaultSort);
+ const order=new Map((dailyTiers?.focus||[]).map((f,i)=>[f.symbol,i]));let n=0;for(const r of rows)if(order.has(r.co?.yahoo))rows[n++]=r;rows.length=n;
+ return focusSortBase(rows,scope,(a,b)=>order.get(a.co.yahoo)-order.get(b.co.yahoo));
+};

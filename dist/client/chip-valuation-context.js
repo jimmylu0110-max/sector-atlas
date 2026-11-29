@@ -23,7 +23,7 @@ function historicalValuationPercentile(co){
 const peHistoryOpen=new Set(),peHistoryCursor=new Map();
 const contextValuationMarkup=valuationMarkup;valuationMarkup=function(co){return contextValuationMarkup(co).replace('<div><small>TTM本益比</small>',`<div role="button" tabindex="0" data-pe-history="${esc(co.yahoo)}" aria-expanded="${peHistoryOpen.has(co.yahoo)}" title="點擊展開估值歷史"><small>TTM本益比</small>`)};
 function peHistoricalRows(co){const rows=historicalValuationPercentile(co).samples;return rows.map((r,i)=>{const past=rows.slice(0,i+1),minimum=r.basis==='daily'?60:8;return {...r,count:past.length,percentile:past.length>=minimum?100*(past.filter(x=>x.value<r.value).length+.5*past.filter(x=>x.value===r.value).length)/past.length:null}})}
-function peHistoryReadout(row){return row?`${esc(row.date)} · 本益比 <b>${decimal(row.value,2)} 倍</b> · ${finite(row.percentile)?`截至該期 <b>${decimal(row.percentile,1)} 百分位</b>`:`百分位：樣本 ${row.count}/${row.basis==='daily'?60:8} ${row.basis==='daily'?'日':'季'}，尚不足`}（${row.basis==='daily'?'來源每日本益比':'期末回算'}）`:'沒有同幣別、連續四季正 EPS 與期末股價的可比資料。'}
+function peHistoryReadout(row){return row?`${esc(row.date)} · 本益比 <b>${decimal(row.value,2)} 倍</b> · ${finite(row.percentile)?`截至該期 <b>${decimal(row.percentile,1)} 百分位</b>`:`百分位：樣本 ${row.count}/${row.basis==='daily'?60:8} ${row.basis==='daily'?'日':'季'}，尚不足`}（${row.basis==='daily'?'官方每日本益比':'期末回算'}）`:'沒有同幣別、連續四季正 EPS 與期末股價的可比資料。'}
 function peRiverMarkup(co,rows,current){
  if(rows.length<8)return '<div class="chart-empty">本益比河流圖：有效歷史至少需 8 季，目前 '+rows.length+' 季；不以預估 EPS 或缺值補畫。</div>';
  const sorted=rows.map(r=>r.value).sort((a,b)=>a-b),quantile=p=>{const n=(sorted.length-1)*p,i=Math.floor(n);return sorted[i]+(sorted[Math.min(i+1,sorted.length-1)]-sorted[i])*(n-i)},multiples=[.1,.3,.5,.7,.9].map(quantile),colors=['#269d8e','#63b5ac','#bda43a','#e69a3e','#e56878'];
@@ -109,3 +109,16 @@ setInterval(()=>{if(document.hidden)return;document.querySelectorAll('.financial
 const livePeChartBase=peHistoryChart;
 peHistoryChart=function(co){let html=livePeChartBase(co);const last=historicalValuationPercentile(co).samples.at(-1);if(last?.live){const t=(typeof marketRankingQuotes==='object'?marketRankingQuotes[co.yahoo]?.asOf:null);html=html.replace('<div class="pe-current">','<div class="pe-current"><span class="pe-live-badge">即時</span>')+`<small class="pe-live-note">最後一點為即時估算：最新成交價 ${decimal(last.price,2)} ÷ TTM EPS ${decimal(last.eps,2)} ＝ ${decimal(last.value,2)} 倍；每 5 秒更新，官方每日本益比公布後改用官方值。</small>`}return html};
 (()=>{const st=document.createElement('style');st.textContent='.pe-live-badge{display:inline-block;margin-right:6px;padding:0 6px;border-radius:6px;background:var(--accent,#166b69);color:#fff;font-size:11px;font-weight:700;vertical-align:1px}.pe-live-note{display:block;margin-top:4px;opacity:.75}';document.head.append(st)})();
+/* 河流圖＋歷史百分位合成一張圖；拿掉重複的本益比走勢圖；股價線變細 */
+const peMergeBase=peHistoryChart;
+peHistoryChart=function(co){
+ let html=peMergeBase(co);
+ html=html.replace(/<svg[^>]*class="pe-history-chart"[\s\S]*?<\/svg>/,'');
+ html=html.replace(/r="5" fill="var\(--text\)"/g,'r="5" fill="transparent"').replace('stroke="var(--text)" fill="none" stroke-width="2.5"','stroke="var(--text)" fill="none" stroke-width="1.4"');
+ const rows=peHistoricalRows(co);
+ if(rows.length>=8){const W=680,L=58,R=28,T=24,H=220,B=28,x=i=>L+i*(W-L-R)/(rows.length-1),yp=v=>T+(1-v/100)*(H-T-B);let d='',on=false;rows.forEach((r,i)=>{if(!finite(r.percentile)){on=false;return}d+=(on?'L':'M')+x(i).toFixed(1)+','+yp(r.percentile).toFixed(1);on=true});
+  const overlay=`<g class="pe-pct-overlay" pointer-events="none"><path d="${d}" fill="none" stroke="#b18aff" stroke-width="1.3" opacity=".85"/>${[0,50,100].map(v=>`<text x="${W-R-3}" y="${yp(v)+(v===100?10:v===0?-3:4)}" text-anchor="end" fill="#b18aff" style="font-size:10px">${v}%</text>`).join('')}</g>`;
+  html=html.replace(/(<svg class="pe-river-chart"[\s\S]*?)(<\/svg>)/,(_,a,b)=>a+overlay+b);
+  html=html.replace('<span>實線：同日收盤價</span>','<span>黑線：同日收盤價（左軸）</span><span style="color:#b18aff">紫線：截至當日的歷史百分位（右軸）</span>').replace('<span>實線：季末股價</span>','<span>黑線：季末股價（左軸）</span><span style="color:#b18aff">紫線：截至當期的歷史百分位（右軸）</span>');}
+ return html.replace(/來源：FinMind TaiwanStockPER，與同日原始收盤價對齊/,'來源：證交所／櫃買中心官方個股日本益比，與同日收盤價對齊').replace('（官方每日本益比）','（官方每日本益比）');
+};

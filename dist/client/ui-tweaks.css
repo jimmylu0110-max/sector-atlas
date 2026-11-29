@@ -168,3 +168,8 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .trend-dialog h4{margin:14px 0 6px;font-size:14px}
 .trend-dialog table{width:100%;border-collapse:collapse;font-size:13px}.trend-dialog td{padding:4px 6px;border-top:1px solid rgba(120,140,150,.2)}.trend-dialog td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .trend-rank-svg{width:100%;height:auto}.trend-rank-svg text{font-size:11px;fill:currentColor;opacity:.6}
+/* 趨勢狀態：標籤與分數同一列、短評在下，不重疊 */
+.momentum-table td.trend-cell{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px;row-gap:1px;align-content:start}
+.momentum-table td.trend-cell>.rank-metric-label{grid-column:1;grid-row:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.momentum-table td.trend-cell .trend-score,.ranking-two-rows .trend-cell .trend-score{position:static!important;grid-column:2;grid-row:1;justify-self:end;font-size:17px;line-height:1.15}
+.momentum-table td.trend-cell .trend-comment{grid-column:1/-1;font-size:11px;line-height:1.3;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
