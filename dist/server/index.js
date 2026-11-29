@@ -249,11 +249,19 @@ async function mergeMopsQuarterly(symbol,quarterly,trailing,values){
    let prior=0;if(q>1){const pk=`${y}Q${q-1}`;if(valid(rows[pk]?.[k]))prior=rows[pk][k];else{const dates=[1,2,3].slice(0,q-1).map(i=>qEnd(y,i)),vals=dates.map(d=>(quarterly[f]||[]).find(x=>x.date===d)?.value);if(vals.some(v=>!valid(v)))continue;prior=vals.reduce((a,b)=>a+b,0)}}
    (quarterly[f]??=[]).push({date,value:cur[k]-prior,currency:'TWD',source:'公開資訊觀測站（累計值換算單季）'});}
  }
+ // 中間季度缺時：近四季＝今年累計＋去年全年－去年同期累計（例如銀行、金控 Yahoo 缺季）。
+ const latestKey=Object.keys(rows).filter(k=>/^\d{4}Q[1-4]$/.test(k)).sort().at(-1);
+ if(latestKey){const y=+latestKey.slice(0,4),q=+latestKey.slice(5),end=qEnd(y,q),cur=rows[latestKey];
+  for(const [k,f] of Object.entries(fields)){if(!valid(cur[k]))continue;const tr=trailing[f]||[];if(tr.length&&tr.at(-1).date>=end)continue;
+   const qv=d=>(quarterly[f]||[]).find(x=>x.date===d)?.value,annual=tr.find(x=>x.date===`${y-1}-12-31`)?.value??([1,2,3,4].map(i=>qv(qEnd(y-1,i))).every(valid)?[1,2,3,4].reduce((a,i)=>a+qv(qEnd(y-1,i)),0):null);
+   const prevKey=`${y-1}Q${q}`,prevYtd=valid(rows[prevKey]?.[k])?rows[prevKey][k]:(Array.from({length:q},(_,i)=>qv(qEnd(y-1,i+1))).every(valid)?Array.from({length:q},(_,i)=>qv(qEnd(y-1,i+1))).reduce((a,b)=>a+b,0):null);
+   if(!valid(annual)||!valid(prevYtd))continue;const value=q===4?cur[k]:cur[k]+annual-prevYtd;
+   trailing[f]=[...tr,{date:end,value,currency:'TWD',source:'公開資訊觀測站：今年累計＋去年全年－去年同期累計'}];values[f]={asOfDate:end,reportedValue:{raw:value},currencyCode:'TWD'}}}
  for(const f of Object.values(fields)){const qs=(quarterly[f]||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)),last4=qs.slice(-4);if(last4.length<4)continue;const end=last4[3].date,span=(Date.parse(end)-Date.parse(last4[0].date))/864e5;if(span<250||span>300)continue;const tr=trailing[f]||[];if(tr.length&&tr.at(-1).date>=end)continue;const value=last4.reduce((a,b)=>a+b.value,0);trailing[f]=[...tr,{date:end,value,currency:'TWD',source:'近四季合計（含公開資訊觀測站）'}];values[f]={asOfDate:end,reportedValue:{raw:value},currencyCode:'TWD'}}
 }
 async function fundamentalsResponse(request){
  const url=new URL(request.url),symbol=(url.searchParams.get('symbol')||'').toUpperCase();if(!/^[A-Z0-9.=-]{1,16}$/.test(symbol))return json({error:'invalid symbol'},400);
- const cache=caches.default,key=new Request(`${url.origin}/api/fundamentals-cache-v13?symbol=${symbol}`),cached=await cacheRead(cache,key);if(cached)return cached;
+ const cache=caches.default,key=new Request(`${url.origin}/api/fundamentals-cache-v14?symbol=${symbol}`),cached=await cacheRead(cache,key);if(cached)return cached;
  const fields=['TotalRevenue','GrossProfit','OperatingIncome','NetIncome','OperatingCashFlow','CapitalExpenditure','DilutedEPS'];const balance=['Inventory','TotalDebt','CashAndCashEquivalents','StockholdersEquity'],quarterlyFields=[...new Set([...fields,...balance,'TaxProvision','PretaxIncome','CurrentDebtAndCapitalLeaseObligation','LongTermDebtAndCapitalLeaseObligation'])];
  const now=Math.floor(Date.now()/1000);const historyStart=new Date((now-1200*86400)*1000).toISOString().slice(0,10),historyDatasets=['TaiwanStockFinancialStatements','TaiwanStockBalanceSheet','TaiwanStockCashFlowsStatement'];const historyPromise=/^\d{4}\.(TW|TWO)$/.test(symbol)?Promise.allSettled(historyDatasets.map(dataset=>external(`https://api.finmindtrade.com/api/v4/data?dataset=${dataset}&data_id=${symbol.split('.')[0]}&start_date=${historyStart}`,9000))):Promise.resolve([]);let values={},quarterly={},trailing={},period=null,currency=null;
  try{const requested=[...fields.map(f=>'trailing'+f),...quarterlyFields.map(f=>'quarterly'+f),...balance.map(f=>'annual'+f)];const batches=[];for(let i=0;i<requested.length;i+=8)batches.push(requested.slice(i,i+8));const results=await Promise.allSettled(batches.map(batch=>external(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}?type=${batch.join(',')}&period1=${now-1200*86400}&period2=${now}`)));const d={timeseries:{result:results.flatMap(r=>r.status==='fulfilled'?(r.value?.timeseries?.result||[]):[])}};
