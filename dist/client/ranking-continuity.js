@@ -58,12 +58,15 @@ function trendComment(co){
  const r=dailyTiers?.rows?.[co.yahoo];if(!r)return '未納入收盤排名';
  const t=r.t||{},c=r.c||{},cont=r.cont,top=x=>entryTierTop[x],has=x=>Number.isInteger(x?.tier),kind=trendFocusKind(co);
  const lvl=!Number.isFinite(cont?.score)?'延續待確認':cont.broken?'延續弱':cont.score>=75?'延續強':cont.score>=55?'延續中':'延續弱';
- if(kind){const s=kind==='chip'?c:(has(t)?t:c);return `${trendFocusText[kind]}・剛擠進前${top(s.tier)}（第${s.days}天）`}
- if(r.stage==='轉弱'){const why=[];if(t.move==='down')why.push(has(t)?`技術降至前${top(t.tier)}`:'技術掉出前200');if(c.move==='down')why.push(has(c)?`籌碼降至前${top(c.tier)}`:'籌碼掉出前200');if(cont?.broken)why.push('跌破60日線');if(!why.length)why.push('延續性下滑');else if(Number.isFinite(cont?.score)&&cont.score<55&&!cont.broken)why.push('延續性下滑');return '轉弱：'+why.join('，')}
- const best=[t,c].filter(has).sort((a,b)=>a.tier-b.tier||b.days-a.days)[0];
- if(!best)return '技術、籌碼都不在前200名';
- if(r.stage==='新起'||best.move==='new')return `新進前${top(best.tier)}・第${best.days}天，${lvl}`;
- return `站穩前${top(best.tier)}・連續${best.days}天，${lvl}`;
+ if(kind==='double')return `雙強起漲・技術前${top(t.tier)}、籌碼前${top(c.tier)}`;
+ if(kind==='tech')return `動能起漲・剛擠進前${top(t.tier)}（第${t.days}天）`;
+ if(kind==='chip')return `籌碼轉強・剛擠進前${top(c.tier)}（第${c.days}天）`;
+ if(r.stage==='轉弱'){const why=[];if(t.move==='down')why.push(has(t)?`技術降至前${top(t.tier)}`:'技術掉出前200');if(c.move==='down')why.push(has(c)?`籌碼降至前${top(c.tier)}`:'籌碼掉出前200');if(cont?.broken)why.push('跌破60日線');if(!why.length||(Number.isFinite(cont?.score)&&cont.score<55&&!cont.broken))why.push('延續性下滑');return '轉弱：'+why.join('，')}
+ if(!has(t)&&!has(c))return '技術、籌碼都不在前200名';
+ const name=has(t)&&(!has(c)||t.tier<=c.tier)?'技術':'籌碼',best=name==='技術'?t:c,other=name==='技術'?c:t,otherName=name==='技術'?'籌碼':'技術';
+ const head=r.stage==='新起'||best.move==='new'?`${name}新進前${top(best.tier)}・第${best.days}天`:`${name}站穩前${top(best.tier)}・連續${best.days}天`;
+ const tail=!has(other)?`；${otherName}不在前200，${lvl}`:`，${lvl}`;
+ return head+tail;
 }
 function trendTone(co){const r=dailyTiers?.rows?.[co.yahoo];if(!r)return 'none';if(trendFocusKind(co))return 'focus';if(r.stage==='轉弱')return 'weak';const s=r.cont?.score;return Number.isFinite(s)?(s>=75?'strong':s>=55?'medium':'low'):'none'}
 const trendCellBase=rankingEntryDaysCell;
