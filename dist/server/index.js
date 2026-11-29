@@ -238,9 +238,22 @@ function auditFinancialPeriods(quarterly){
  const currencies=[...new Set(core.flatMap(k=>(quarterly[k]||[]).filter(r=>r.date===latest).map(r=>r.currency).filter(Boolean)))];
  return{checkedAt:new Date().toISOString(),latestPeriod:latest,missingLatestFields:missing,currencyConflict:currencies.length>1,status:latest&&!missing.length&&currencies.length<=1?'consistent':'partial',scope:'Available source observations; not proof that the latest company release is present'};
 }
+/* 公開資訊觀測站官方季報（GitHub Actions 每日寫入 data/mops/latest.json，累計值）→ 補 Yahoo 缺的最新季度。 */
+let mopsCache=null;
+async function mopsSnapshot(){if(mopsCache&&Date.now()-mopsCache.at<600000)return mopsCache.data;let data=null;try{const r=await liveEnvRef?.ASSETS?.fetch(new Request('https://assets.local/data/mops/latest.json'));if(r?.ok)data=await r.json()}catch{}mopsCache={at:Date.now(),data};return data}
+async function mergeMopsQuarterly(symbol,quarterly,trailing,values){
+ const snap=await mopsSnapshot(),rows=snap?.rows?.[symbol];if(!rows)return;
+ const qEnd=(y,q)=>`${y}-${['03-31','06-30','09-30','12-31'][q-1]}`,fields={rev:'TotalRevenue',op:'OperatingIncome',ni:'NetIncome',eps:'DilutedEPS'};
+ for(const key of Object.keys(rows).sort()){const m=/^(\d{4})Q([1-4])$/.exec(key);if(!m)continue;const y=+m[1],q=+m[2],date=qEnd(y,q),cur=rows[key];
+  for(const [k,f] of Object.entries(fields)){if(!valid(cur[k]))continue;if((quarterly[f]||[]).some(x=>x.date===date))continue;
+   let prior=0;if(q>1){const pk=`${y}Q${q-1}`;if(valid(rows[pk]?.[k]))prior=rows[pk][k];else{const dates=[1,2,3].slice(0,q-1).map(i=>qEnd(y,i)),vals=dates.map(d=>(quarterly[f]||[]).find(x=>x.date===d)?.value);if(vals.some(v=>!valid(v)))continue;prior=vals.reduce((a,b)=>a+b,0)}}
+   (quarterly[f]??=[]).push({date,value:cur[k]-prior,currency:'TWD',source:'公開資訊觀測站（累計值換算單季）'});}
+ }
+ for(const f of Object.values(fields)){const qs=(quarterly[f]||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)),last4=qs.slice(-4);if(last4.length<4)continue;const end=last4[3].date,span=(Date.parse(end)-Date.parse(last4[0].date))/864e5;if(span<250||span>300)continue;const tr=trailing[f]||[];if(tr.length&&tr.at(-1).date>=end)continue;const value=last4.reduce((a,b)=>a+b.value,0);trailing[f]=[...tr,{date:end,value,currency:'TWD',source:'近四季合計（含公開資訊觀測站）'}];values[f]={asOfDate:end,reportedValue:{raw:value},currencyCode:'TWD'}}
+}
 async function fundamentalsResponse(request){
  const url=new URL(request.url),symbol=(url.searchParams.get('symbol')||'').toUpperCase();if(!/^[A-Z0-9.=-]{1,16}$/.test(symbol))return json({error:'invalid symbol'},400);
- const cache=caches.default,key=new Request(`${url.origin}/api/fundamentals-cache-v12?symbol=${symbol}`),cached=await cacheRead(cache,key);if(cached)return cached;
+ const cache=caches.default,key=new Request(`${url.origin}/api/fundamentals-cache-v13?symbol=${symbol}`),cached=await cacheRead(cache,key);if(cached)return cached;
  const fields=['TotalRevenue','GrossProfit','OperatingIncome','NetIncome','OperatingCashFlow','CapitalExpenditure','DilutedEPS'];const balance=['Inventory','TotalDebt','CashAndCashEquivalents','StockholdersEquity'],quarterlyFields=[...new Set([...fields,...balance,'TaxProvision','PretaxIncome','CurrentDebtAndCapitalLeaseObligation','LongTermDebtAndCapitalLeaseObligation'])];
  const now=Math.floor(Date.now()/1000);const historyStart=new Date((now-1200*86400)*1000).toISOString().slice(0,10),historyDatasets=['TaiwanStockFinancialStatements','TaiwanStockBalanceSheet','TaiwanStockCashFlowsStatement'];const historyPromise=/^\d{4}\.(TW|TWO)$/.test(symbol)?Promise.allSettled(historyDatasets.map(dataset=>external(`https://api.finmindtrade.com/api/v4/data?dataset=${dataset}&data_id=${symbol.split('.')[0]}&start_date=${historyStart}`,9000))):Promise.resolve([]);let values={},quarterly={},trailing={},period=null,currency=null;
  try{const requested=[...fields.map(f=>'trailing'+f),...quarterlyFields.map(f=>'quarterly'+f),...balance.map(f=>'annual'+f)];const batches=[];for(let i=0;i<requested.length;i+=8)batches.push(requested.slice(i,i+8));const results=await Promise.allSettled(batches.map(batch=>external(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}?type=${batch.join(',')}&period1=${now-1200*86400}&period2=${now}`)));const d={timeseries:{result:results.flatMap(r=>r.status==='fulfilled'?(r.value?.timeseries?.result||[]):[])}};
@@ -261,6 +274,7 @@ async function fundamentalsResponse(request){
    if(cf?.status===200)for(const r of cf.data||[]){if(r.stock_id!==symbol.split('.')[0]||!cm[r.type])continue;const month=Number(r.date.slice(5,7)),previousMonth=month-3,previousDate=r.date.slice(0,4)+'-'+String(previousMonth).padStart(2,'0')+'-'+(previousMonth===6||previousMonth===9?'30':'31');const prior=(cf.data||[]).find(x=>x.date===previousDate&&x.type===r.type&&x.stock_id===r.stock_id);if(month!==3&&!prior)continue;add(cm[r.type],r.date,month===3?r.value:r.value-prior.value,'FinMind cash flows: YTD converted to single quarter');}
   }catch{/* Keep verified existing data if the history service is unavailable. */}
  }
+ if(/^\d{4}\.(TW|TWO)$/.test(symbol))try{await mergeMopsQuarterly(symbol,quarterly,trailing,values)}catch{}
  const publishedReport=applyPublishedFinancialReport(symbol,values,quarterly,trailing);
  for(const f of new Set([...quarterlyFields,...Object.keys(quarterly)])){const byDate=new Map((quarterly[f]||[]).map(x=>[x.date,x]));quarterly[f]=[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-12)}
  period=values.TotalRevenue?.asOfDate||null;currency=values.TotalRevenue?.currencyCode||null;

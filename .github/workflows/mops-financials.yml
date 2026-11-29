@@ -1,0 +1,27 @@
+name: mops-financials
+# Official latest-quarter income statements for all listed/OTC companies (incl. banks, insurers, holding cos).
+on:
+  schedule:
+    - cron: '30 10 * * *'    # 18:30 Taipei daily (filings can land any day near deadlines)
+    - cron: '30 14 * * *'    # 22:30 Taipei
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: {group: mops-financials, cancel-in-progress: false}
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node scripts/fetch-mops-financials.mjs
+      - name: Commit if changed
+        run: |
+          git config user.name "mops bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add dist/client/data/mops
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "官方季度財報（公開資訊觀測站）$(date -u +%F)"
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push && break; sleep 8; done
