@@ -10,15 +10,17 @@ function peRiverData(co){
 function peRiverWindow(co,n){const v=peRiverView.get(co.yahoo);if(!v)return {start:0,count:n};const count=Math.max(20,Math.min(n,v.count)),start=Math.max(0,Math.min(n-count,v.start));return {start,count}}
 function peRiverSvg(co,data,cursor){
  const {rows,multiples}=data,{start,count}=peRiverWindow(co,rows.length),vis=rows.slice(start,start+count);
- const W=680,H=300,L=50,R=92,T=12,B=24,pw=W-L-R,x=i=>L+(vis.length===1?pw/2:i*pw/(vis.length-1));
+ const W=480,H=420,L=44,R=8,T=12,B=26,pw=W-L-R,x=i=>L+(vis.length===1?pw/2:i*pw/(vis.length-1));
  const hi=Math.max(...vis.flatMap(r=>[r.price||0,r.eps*multiples[4]]))*1.08,lo=Math.max(0,Math.min(...vis.flatMap(r=>[r.price||Infinity,r.eps*multiples[0]]))*.9),y=v=>T+(1-(v-lo)/(hi-lo||1))*(H-T-B),yp=v=>T+(1-v/100)*(H-T-B);
  const line=fn=>{let d='',on=false;vis.forEach((r,i)=>{const v=fn(r);if(!finite(v)||v<=0){on=false;return}d+=(on?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1);on=true});return d};
  const bands=multiples.slice(0,-1).map((m,j)=>{const top=vis.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(r.eps*multiples[j+1]).toFixed(1)).join(''),bot=vis.map((r,i)=>[x(i),y(r.eps*m)]).reverse().map(([a,b])=>'L'+a.toFixed(1)+','+b.toFixed(1)).join('');return `<path d="${top}${bot}Z" fill="${peRiverColors[j]}" opacity=".14"/>`}).join('');
  let pd='',on=false;vis.forEach((r,i)=>{if(!finite(r.percentile)){on=false;return}pd+=(on?'L':'M')+x(i).toFixed(1)+','+yp(r.percentile).toFixed(1);on=true});
  const ci=Math.max(0,Math.min(vis.length-1,cursor??vis.length-1)),cr=vis[ci];
  const grid=[0,.5,1].map(t=>{const v=lo+(hi-lo)*t;return `<line class="chart-grid" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-5}" y="${y(v)+4}" text-anchor="end">${decimal(v,v>=100?0:1)}</text>`}).join('');
- const pct=[0,50,100].map(v=>`<text x="${W-R-3}" y="${yp(v)+(v===100?10:v===0?-3:4)}" text-anchor="end" fill="#b18aff" style="font-size:10px">${v}%</text>`).join('');
- return `<svg class="pe-river-svg" viewBox="0 0 ${W} ${H}" data-river-symbol="${esc(co.yahoo)}" data-start="${start}" data-count="${vis.length}" role="img" aria-label="${esc(co.name)}本益比河流圖">${grid}${bands}${multiples.map((m,j)=>`<path d="${line(r=>r.eps*m)}" stroke="${peRiverColors[j]}" fill="none" stroke-width="1.1"/>`).join('')}<path d="${pd}" fill="none" stroke="#b18aff" stroke-width="1.2" opacity=".85"/>${pct}<path d="${line(r=>r.price)}" stroke="var(--text)" fill="none" stroke-width="1.3"/><g class="pe-river-cursor"><line x1="${x(ci)}" x2="${x(ci)}" y1="${T}" y2="${H-B}" stroke="currentColor" stroke-dasharray="3 3" opacity=".5"/>${finite(cr.price)?`<circle cx="${x(ci)}" cy="${y(cr.price)}" r="3.5" fill="var(--text)"/>`:''}${multiples.map((m,j)=>({j,v:cr.eps*m,yy:y(cr.eps*m)})).map((b,k,arr)=>`<text class="pe-band-label" x="${W-R+6}" y="${b.yy+4}" fill="${peRiverColors[b.j]}">P${peRiverQ[b.j]} ${decimal(b.v,b.v>=100?0:1)}</text>`).join('')}</g><text x="${L}" y="${H-6}" style="font-size:10px;opacity:.6">${esc(vis[0].date)}</text><text x="${W-R}" y="${H-6}" text-anchor="end" style="font-size:10px;opacity:.6">${esc(vis.at(-1).date)}</text><rect class="pe-river-hit" x="${L}" y="${T}" width="${pw}" height="${H-T-B}" fill="transparent"/></svg>`;
+ const pct=[0,50,100].map(v=>`<text x="${W-R-3}" y="${yp(v)+(v===100?10:v===0?-3:4)}" text-anchor="end" fill="#b18aff" style="font-size:13px">${v}%</text>`).join('');
+ const tg=multiples.map((m,j)=>({j,v:cr.eps*m,top:y(cr.eps*m)/H*100})).sort((a,b)=>a.top-b.top);for(let k=1;k<tg.length;k++)if(tg[k].top-tg[k-1].top<5)tg[k].top=tg[k-1].top+5;const over=tg.at(-1).top-97;if(over>0)for(const t of tg)t.top-=over;
+ const tags=tg.map(t=>`<span class="pe-band-tag" style="top:${t.top.toFixed(2)}%;color:${peRiverColors[t.j]}">P${peRiverQ[t.j]} ${decimal(t.v,t.v>=100?0:1)}</span>`).join('');
+ return `<div class="pe-band-tags">${tags}</div><svg class="pe-river-svg" viewBox="0 0 ${W} ${H}" data-l="${L}" data-pw="${pw}" data-river-symbol="${esc(co.yahoo)}" data-start="${start}" data-count="${vis.length}" role="img" aria-label="${esc(co.name)}本益比河流圖">${grid}${bands}${multiples.map((m,j)=>`<path d="${line(r=>r.eps*m)}" stroke="${peRiverColors[j]}" fill="none" stroke-width="1.1"/>`).join('')}<path d="${pd}" fill="none" stroke="#b18aff" stroke-width="1.2" opacity=".85"/>${pct}<path d="${line(r=>r.price)}" stroke="var(--text)" fill="none" stroke-width="1.3"/><g class="pe-river-cursor"><line x1="${x(ci)}" x2="${x(ci)}" y1="${T}" y2="${H-B}" stroke="currentColor" stroke-dasharray="3 3" opacity=".5"/>${finite(cr.price)?`<circle cx="${x(ci)}" cy="${y(cr.price)}" r="3.5" fill="var(--text)"/>`:''}</g><text x="${L}" y="${H-6}" style="font-size:13px;opacity:.6">${esc(vis[0].date)}</text><text x="${W-R}" y="${H-6}" text-anchor="end" style="font-size:13px;opacity:.6">${esc(vis.at(-1).date)}</text><rect class="pe-river-hit" x="${L}" y="${T}" width="${pw}" height="${H-T-B}" fill="transparent"/></svg>`;
 }
 function peRiverReadout(r,multiples){return r?`${esc(r.date)}${r.live?'（即時）':''}｜收盤 ${decimal(r.price,2)}・本益比 ${decimal(r.value,2)} 倍・歷史百分位 ${finite(r.percentile)?decimal(r.percentile,1)+'%（'+riverTier(r.percentile)+'）':'樣本不足'}`:''}
 function peForwardMarkup(co,data){
@@ -44,15 +46,15 @@ peHistoryChart=function(co){
 (()=>{
  let drag=null;
  const ctxOf=svg=>{const co=companyForSymbol(svg.dataset.riverSymbol);const data=co&&peRiverData(co);return co&&data?{co,data}:null};
- const idxAt=(svg,clientX)=>{const m=svg.getScreenCTM();if(!m)return null;const pt=svg.createSVGPoint();pt.x=clientX;pt.y=0;const lx=pt.matrixTransform(m.inverse()).x,n=+svg.dataset.count,L=50,pw=680-50-92;return Math.max(0,Math.min(n-1,Math.round((lx-L)/pw*(n-1))))};
- const repaint=(svg,cursor)=>{const c=ctxOf(svg);if(!c)return;const wrap=svg.parentElement;wrap.innerHTML=peRiverSvg(c.co,c.data,cursor);const s=+wrap.firstElementChild.dataset.start,r=c.data.rows[s+(cursor??(+wrap.firstElementChild.dataset.count-1))];const out=wrap.parentElement.querySelector('.pe-river-readout');if(out)out.innerHTML=peRiverReadout(r,c.data.multiples)};
+ const idxAt=(svg,clientX)=>{const m=svg.getScreenCTM();if(!m)return null;const pt=svg.createSVGPoint();pt.x=clientX;pt.y=0;const lx=pt.matrixTransform(m.inverse()).x,n=+svg.dataset.count,L=+svg.dataset.l,pw=+svg.dataset.pw;return Math.max(0,Math.min(n-1,Math.round((lx-L)/pw*(n-1))))};
+ const repaint=(svg,cursor)=>{const c=ctxOf(svg);if(!c)return;const wrap=svg.closest('.pe-river-wrap');wrap.innerHTML=peRiverSvg(c.co,c.data,cursor);const ns=wrap.querySelector('.pe-river-svg'),s=+ns.dataset.start,r=c.data.rows[s+(cursor??(+ns.dataset.count-1))];const out=wrap.parentElement.querySelector('.pe-river-readout');if(out)out.innerHTML=peRiverReadout(r,c.data.multiples)};
  document.addEventListener('pointermove',e=>{const svg=e.target.closest?.('.pe-river-svg');
   if(drag){if(e.pointerId!==drag.id)return;const c=ctxOf(drag.svg);if(!c)return;const n=c.data.rows.length,{count}=peRiverWindow(c.co,n),dx=e.clientX-drag.x,per=drag.width/count,shift=Math.round(-dx/per);if(shift!==drag.applied){peRiverView.set(c.co.yahoo,{start:drag.start+shift,count});drag.applied=shift;repaint(drag.svg=document.querySelector(`.pe-river-svg[data-river-symbol="${CSS.escape(c.co.yahoo)}"]`)||drag.svg)}return}
   if(!svg)return;const i=idxAt(svg,e.clientX);if(i==null||svg.dataset.cursor===String(i))return;repaint(svg,i);const ns=document.querySelector(`.pe-river-svg[data-river-symbol="${CSS.escape(svg.dataset.riverSymbol)}"]`);if(ns)ns.dataset.cursor=String(i)});
  document.addEventListener('wheel',e=>{const svg=e.target.closest?.('.pe-river-svg');if(!svg)return;const c=ctxOf(svg);if(!c)return;e.preventDefault();
   const n=c.data.rows.length,{start,count}=peRiverWindow(c.co,n),i=idxAt(svg,e.clientX)??count-1,ratio=i/Math.max(1,count-1),next=Math.max(20,Math.min(n,Math.round(count*(e.deltaY>0?1.2:.8))));
   peRiverView.set(c.co.yahoo,{start:Math.round(start+i-ratio*(next-1)),count:next});repaint(svg,Math.round(ratio*(Math.min(n,next)-1)))},{passive:false});
- document.addEventListener('pointerdown',e=>{const svg=e.target.closest?.('.pe-river-svg');if(!svg||e.button!==0)return;const c=ctxOf(svg);if(!c)return;e.preventDefault();e.stopPropagation();const {start}=peRiverWindow(c.co,c.data.rows.length);drag={svg,id:e.pointerId,x:e.clientX,start,applied:0,width:svg.getBoundingClientRect().width*(680-50-92)/680}},true);
+ document.addEventListener('pointerdown',e=>{const svg=e.target.closest?.('.pe-river-svg');if(!svg||e.button!==0)return;const c=ctxOf(svg);if(!c)return;e.preventDefault();e.stopPropagation();const {start}=peRiverWindow(c.co,c.data.rows.length);drag={svg,id:e.pointerId,x:e.clientX,start,applied:0,width:svg.getBoundingClientRect().width*(+svg.dataset.pw)/480}},true);
  const endDrag=()=>{drag=null};document.addEventListener('pointerup',endDrag,true);document.addEventListener('pointercancel',endDrag,true);
  document.addEventListener('dblclick',e=>{const svg=e.target.closest?.('.pe-river-svg');if(!svg)return;peRiverView.delete(svg.dataset.riverSymbol);repaint(svg)});
 })();
@@ -74,9 +76,11 @@ analysisSeries=function(co,id){return id==='chips:periver'?[]:peRiverSeriesBase(
 .pe-history-inline>header{display:none!important}
 .pe-river-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin:6px 0 2px}
 .pe-river-readout{min-height:1.4em;font-size:12.5px;font-variant-numeric:tabular-nums;margin:2px 0}
-.pe-river-wrap{position:relative}
-.pe-river-svg{width:100%;height:auto;min-height:260px;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair}
-.pe-river-svg text{font-size:11px;fill:currentColor}.pe-river-svg .pe-band-label{font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.pe-river-wrap{position:relative;padding-right:66px}
+.pe-band-tags{position:absolute;right:0;top:0;bottom:0;width:64px;pointer-events:none}
+.pe-band-tag{position:absolute;left:2px;transform:translateY(-50%);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pe-river-svg{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair}
+.pe-river-svg text{font-size:14px;fill:currentColor}.pe-river-svg .pe-band-label{font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .pe-river-help{display:block;font-size:11px;opacity:.6;margin-top:2px}
 .pe-forward{margin:8px 0;padding:8px 10px;border:1px dashed rgba(22,107,105,.45);border-radius:10px;font-size:13px}
 .pe-forward strong{font-size:15px}.pe-forward small{opacity:.75}.pe-forward-bands{display:flex;flex-wrap:wrap;gap:2px 10px;margin:4px 0;font-variant-numeric:tabular-nums;font-weight:650}
