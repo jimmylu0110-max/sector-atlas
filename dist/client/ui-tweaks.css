@@ -195,3 +195,11 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .stock-sector-chip small{font-size:10.5px;opacity:.65}
 .stock-sector-chip.current{border-color:var(--accent,#166b69)!important;background:rgba(22,107,105,.1)!important;font-weight:700}
 .stock-sector-chip:hover{border-color:rgba(22,107,105,.6)!important}
+/* 所屬產業返回鈕（上下排列） */
+.company-panel-actions [data-back].ssb-hidden-back{display:none!important}
+.stock-sector-backs{display:flex;flex-direction:column;gap:5px;margin:6px 0 8px}
+.stock-sector-back{display:flex!important;align-items:baseline;gap:8px;width:100%;text-align:left;padding:7px 12px!important;min-height:0!important;border-radius:10px!important;border:1px solid var(--line,rgba(120,140,150,.4))!important;background:var(--panel,transparent)!important;font-size:13.5px!important;cursor:pointer}
+.stock-sector-back .ssb-arrow{opacity:.7}.stock-sector-back .ssb-name{font-weight:650}
+.stock-sector-back small{font-size:11px;opacity:.65;margin-left:auto;text-align:right}
+.stock-sector-back.current{border-color:var(--accent,#166b69)!important;background:rgba(22,107,105,.1)!important}
+.stock-sector-back:hover{border-color:rgba(22,107,105,.6)!important}

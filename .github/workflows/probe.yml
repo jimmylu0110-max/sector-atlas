@@ -7,14 +7,6 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 SectorAtlas/1.0"
-          echo "== TWSE BWIBBU_d"; curl -s -m 40 -A "$UA" "https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?date=20261127&selectType=ALL&response=json" | cut -c1-700; echo
-          sleep 4
-          echo "== TWSE BWIBBU_d old date"; curl -s -m 40 -A "$UA" "https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?date=20220103&selectType=ALL&response=json" | cut -c1-400; echo
-          sleep 4
-          echo "== TPEx peQryDate"; curl -s -m 40 -A "$UA" "https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate?date=2026%2F11%2F27&response=json" | cut -c1-700; echo
-          sleep 4
-          echo "== TPEx peratio old"; curl -s -m 40 -A "$UA" "https://www.tpex.org.tw/web/stock/aftertrading/peratio_analysis/pera_result.php?l=zh-tw&o=json&d=115/11/27" | cut -c1-700; echo
-          sleep 4
-          echo "== TPEx openapi"; curl -s -m 40 -A "$UA" "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis" | cut -c1-500; echo
-          sleep 4
-          echo "== TPEx peQryDate old"; curl -s -m 40 -A "$UA" "https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate?date=2022%2F01%2F03&response=json" | cut -c1-400; echo
+          for ep in t187ap06_L_fh t187ap06_L_basi t187ap06_L_ci t187ap07_L_fh; do echo "== $ep"; curl -s -m 60 -A "$UA" "https://openapi.twse.com.tw/v1/opendata/$ep" | python3 -c "import sys,json;d=json.load(sys.stdin);print(len(d));print(json.dumps(d[0],ensure_ascii=False)[:900]);print([ (r.get('公司代號'),r.get('年度'),r.get('季別')) for r in d[:5]])"; sleep 2; done
+          for ep in mopsfin_t187ap06_O_ci mopsfin_t187ap06_O_fh mopsfin_t187ap06_O_basi; do echo "== $ep"; curl -s -m 60 -A "$UA" "https://www.tpex.org.tw/openapi/v1/$ep" | python3 -c "import sys,json;d=json.load(sys.stdin);print(len(d));print(json.dumps(d[0],ensure_ascii=False)[:700])"; sleep 2; done
+          echo "== fubon"; curl -s -m 60 -A "$UA" "https://openapi.twse.com.tw/v1/opendata/t187ap06_L_fh" | python3 -c "import sys,json;d=json.load(sys.stdin);print([json.dumps(r,ensure_ascii=False)[:600] for r in d if r.get('公司代號')=='2881'])"

@@ -74,15 +74,17 @@ loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},
 })();
 /* 一次性：「趨勢狀態」已包含延續分，原「延續性」欄預設隱藏（可在欄位設定再打開） */
 (()=>{try{if(localStorage.getItem('atlas-trend-migrated-v1'))return;localStorage.setItem('atlas-trend-migrated-v1','1');if(typeof rankOptions!=='undefined'&&!rankOptions.hidden.includes('continuity')){rankOptions.hidden=[...rankOptions.hidden,'continuity'];if(typeof saveRankOptions==='function')saveRankOptions();if(typeof renderMomentumBoard==='function')renderMomentumBoard({userAction:true})}}catch{}})();
-/* 個股頁：返回列下方直接列出這檔股票所屬的全部產業／題材，點一下切到該板塊脈絡 */
+/* 個股頁：所屬的每個產業都做成「← 產業」返回鈕，上下排列；目前板塊在最上面 */
 (()=>{if(typeof stockPeerHeader!=='function')return;const base=stockPeerHeader;
  window.stockPeerHeader=function(panel,co,c){base(panel,co,c);try{
-  const actions=panel.querySelector('.company-panel-actions');if(!actions||panel.querySelector('.stock-sector-chips'))return;
+  const actions=panel.querySelector('.company-panel-actions');if(!actions||panel.querySelector('.stock-sector-backs'))return;
   const has=g=>{try{return parseCompanies(g).some(x=>x.symbol===co.symbol&&x.market===co.market)}catch{return false}};
-  const groups=chain.filter(g=>!g.referenceSegment&&has(g));
+  let groups=chain.filter(g=>!g.referenceSegment&&has(g));if(c&&!groups.some(g=>g.id===c.id))groups.unshift(c);
+  groups.sort((a,b)=>(b.id===c?.id)-(a.id===c?.id));
   const seg=g=>chain.filter(s=>s.referenceSegment&&s.parent===g.id&&has(s)).map(s=>s.name);
-  if(groups.length<1)return;
-  const chips=groups.map(g=>{const parts=seg(g);return `<button type="button" class="stock-sector-chip${g.id===c?.id?' current':''}" data-company="${esc(co.yahoo)}" data-company-group="${esc(g.id)}" title="${esc(g.name+(parts.length?'：'+parts.join('、'):''))}">${esc(g.name)}${parts.length?`<small>${esc(parts.join('、'))}</small>`:''}</button>`}).join('');
-  actions.insertAdjacentHTML('afterend',`<div class="stock-sector-chips"><span class="stock-sector-k">所屬產業 ${groups.length}</span>${chips}</div>`);
+  if(!groups.length)return;
+  const rows=groups.map(g=>{const parts=seg(g);return `<button type="button" class="stock-sector-back${g.id===c?.id?' current':''}" data-back="${esc(g.id)}" title="回到「${esc(g.name)}」"><span class="ssb-arrow">←</span><span class="ssb-name">${esc(g.name)}</span>${parts.length?`<small>${esc(parts.join('、'))}</small>`:''}</button>`}).join('');
+  actions.querySelector('[data-back]')?.classList.add('ssb-hidden-back');
+  actions.insertAdjacentHTML('afterend',`<div class="stock-sector-backs" aria-label="所屬產業">${rows}</div>`);
  }catch{}};
 })();
