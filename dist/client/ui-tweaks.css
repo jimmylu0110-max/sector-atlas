@@ -185,3 +185,6 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .paired-chip-readouts>div>strong{grid-column:2;min-width:0!important;white-space:nowrap}
 .paired-chip-readouts>div>[data-pair-level]{grid-column:3;font-size:13px;font-weight:700;white-space:nowrap;justify-self:start}
 .paired-chip-readouts>div>small{grid-column:1/-1;line-height:1.35}
+/* K線游標價位標籤：只留在右側價格軸，不蓋到K棒 */
+.stock-terminal .inspection-labels .inspection-price,.stock-terminal .inspection-labels .inspection-pointer-price{right:0!important;left:auto!important;font:600 9.5px/15px system-ui!important;padding:0 2px!important;letter-spacing:-.2px;border-radius:3px;font-variant-numeric:tabular-nums}
+.stock-terminal .inspection-labels .inspection-pointer-price{background:var(--panel,#edf0f2)!important;border:1px solid #8a99a3!important}

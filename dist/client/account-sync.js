@@ -38,9 +38,11 @@ async function syncAccountPreferences(){
   // Absence is not a deletion. Retain local-only entries for this account,
   // but respect explicit false tombstones from another device.
   if(!switched)for(const symbol of watchlistSymbols){const key='watch:'+symbol;if(!Object.prototype.hasOwnProperty.call(p,key)&&!accountPending.has(key))accountPending.set(key,true)}
-  if(!switched)for(const [key,value]of [['rankingOrder',rankOptions.order],['rankingHidden',rankOptions.hidden]])if(!Array.isArray(p[key])&&!accountPending.has(key))accountPending.set(key,[...value]);
-  if(!switched&&typeof personalRules!=='undefined'){for(const [g,w]of Object.entries(personalRules))for(const [k,v]of Object.entries(w)){const key='rankWeight:'+g+':'+k;if(p[key]===undefined&&!accountPending.has(key))accountPending.set(key,v)}for(const [key,value]of [['rankingTabOrder',personalTabOrder],['rankingTabHidden',personalTabHidden]])if(!Array.isArray(p[key])&&!accountPending.has(key))accountPending.set(key,[...value]);}
-  if(!switched&&typeof rankFilters!=='undefined'&&!Array.isArray(p.rankFilters)&&!accountPending.has('rankFilters')&&accountSyncEnabled('rankFilters'))accountPending.set('rankFilters',rankFilters.map(f=>({...f})));
+  // 帳號還沒有這項設定時，只有「這台裝置真的改過」才上傳；全新裝置的預設值絕不覆蓋帳號。
+  const isDefault=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  if(!switched)for(const [key,value,def]of [['rankingOrder',rankOptions.order,rankDefaultOrder],['rankingHidden',rankOptions.hidden,[]]])if(!Array.isArray(p[key])&&!accountPending.has(key)&&!isDefault(value,def))accountPending.set(key,[...value]);
+  if(!switched&&typeof personalRules!=='undefined'){for(const [g,w]of Object.entries(personalRules))for(const [k,v]of Object.entries(w)){const key='rankWeight:'+g+':'+k;if(p[key]===undefined&&!accountPending.has(key)&&v!==personalDefaults[g]?.[k])accountPending.set(key,v)}for(const [key,value,def]of [['rankingTabOrder',personalTabOrder,personalTabs],['rankingTabHidden',personalTabHidden,[]]])if(!Array.isArray(p[key])&&!accountPending.has(key)&&!isDefault(value,def))accountPending.set(key,[...value]);}
+  if(!switched&&typeof rankFilters!=='undefined'&&!Array.isArray(p.rankFilters)&&!accountPending.has('rankFilters')&&accountSyncEnabled('rankFilters'))if(rankFilters.length)accountPending.set('rankFilters',rankFilters.map(f=>({...f})));
   for(const [k,v]of accountPending)p[k]=v;
   saveAccountPending();
   const next=Object.keys(p).filter(k=>k.startsWith('watch:')&&p[k]).map(k=>k.slice(6));const changed=next.length!==watchlistSymbols.size||next.some(s=>!watchlistSymbols.has(s));

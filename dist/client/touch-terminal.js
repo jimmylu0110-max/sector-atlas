@@ -23,10 +23,10 @@ function updateInspection(g){
  let labels=el.querySelector('.inspection-labels');if(!labels){labels=document.createElement('div');labels.className='inspection-labels';labels.innerHTML='<span class="inspection-date"></span><span class="inspection-price"></span><span class="inspection-pointer-price"></span>';el.querySelector('.trade-chart-stage').append(labels)}
  const box=svg.getBoundingClientRect(),stage=labels.parentElement.getBoundingClientRect(),closePoint=inspectionScreenPoint(svg,x,y),datePoint=inspectionScreenPoint(svg,x,278);
  const date=labels.querySelector('.inspection-date');date.textContent=bar.date;date.style.left=chartClamp(datePoint.x-stage.left,48,Math.max(48,box.width-48))+'px';date.style.top=datePoint.y-stage.top-12+'px';
- const badge=labels.querySelector('.inspection-price');badge.textContent='收 '+cursorPriceLabel(price);badge.style.top=closePoint.y-stage.top+'px';
+ const badge=labels.querySelector('.inspection-price');badge.textContent=cursorPriceLabel(price);badge.title='K棒收盤價';badge.style.top=closePoint.y-stage.top+'px';
  let pointerBadge=labels.querySelector('.inspection-pointer-price');if(!pointerBadge){pointerBadge=document.createElement('span');pointerBadge.className='inspection-pointer-price';labels.append(pointerBadge)}
  pointerBadge.hidden=!updatePointerCross(svg,g,p,target);
- if(!pointerBadge.hidden){const point=inspectionScreenPoint(svg,target.pointerX,target.pointerY),closeTop=closePoint.y-stage.top;let top=point.y-stage.top;const lower=inspectionScreenPoint(svg,824,256).y-stage.top,upper=inspectionScreenPoint(svg,824,16).y-stage.top;if(Math.abs(top-closeTop)<22)top=closeTop+22<=lower?closeTop+22:closeTop-22;top=chartClamp(top,upper,lower);pointerBadge.textContent='指 '+cursorPriceLabel(target.pointerPrice);pointerBadge.style.top=top+'px';pointerBadge.title='滑鼠／手指所在價位，非K棒收盤價'}
+ if(!pointerBadge.hidden){const point=inspectionScreenPoint(svg,target.pointerX,target.pointerY),closeTop=closePoint.y-stage.top;let top=point.y-stage.top;const lower=inspectionScreenPoint(svg,824,256).y-stage.top,upper=inspectionScreenPoint(svg,824,16).y-stage.top;if(Math.abs(top-closeTop)<22)top=closeTop+22<=lower?closeTop+22:closeTop-22;top=chartClamp(top,upper,lower);pointerBadge.textContent=cursorPriceLabel(target.pointerPrice);pointerBadge.style.top=top+'px';pointerBadge.title='滑鼠／手指所在價位，非K棒收盤價'}
  const market=el.closest('.market-dialog');
  if(market){
   date.textContent=bar.date.slice(5);date.title=bar.date;
