@@ -178,3 +178,10 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .stock-news-panel .news-fold>summary{display:flex!important;align-items:center!important;min-height:30px;padding:0!important;margin:0!important}
 .stock-news-panel .news-fold>summary h3{margin:0!important;padding:0!important;line-height:1.3!important}
 .stock-news-panel .news-fold-hint{line-height:1.3}
+/* 外資／投信、大戶比例卡：兩欄讀數對齊（名稱｜數值｜水位同一列，下方說明） */
+.paired-chip-readouts{grid-template-columns:repeat(2,minmax(0,1fr))!important;column-gap:14px!important;align-items:start}
+.paired-chip-readouts>div{display:grid!important;grid-template-columns:max-content max-content minmax(0,1fr);align-items:baseline;column-gap:6px!important;row-gap:1px!important}
+.paired-chip-readouts>div>label{grid-column:1;white-space:nowrap}
+.paired-chip-readouts>div>strong{grid-column:2;min-width:0!important;white-space:nowrap}
+.paired-chip-readouts>div>[data-pair-level]{grid-column:3;font-size:13px;font-weight:700;white-space:nowrap;justify-self:start}
+.paired-chip-readouts>div>small{grid-column:1/-1;line-height:1.35}
