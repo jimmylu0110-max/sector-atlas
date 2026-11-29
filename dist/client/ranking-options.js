@@ -9,7 +9,7 @@ setInterval(()=>{if(!document.hidden)loadOwnership()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadOwnership()});
 loadOwnership();
 const rankOptionKey='atlas-ranking-fields-v1';
-rankingColumns.push(['holder400','400張週變化'],['holder1000','1000張週變化'],['entryDays','進榜天數']);
+rankingColumns.push(['holder400','400張週變化'],['holder1000','1000張週變化'],['entryDays','趨勢狀態']);
 const rankDefaultOrder=['price','change','volume','breakout','branch','foreign','trust','holder400','holder1000','tech','chips','combined','continuity','entryDays','correlation','weightedTotal','currentVolume','currentTurnover'];
 let rankOptions={order:[...rankDefaultOrder],hidden:[]};
 try{const saved=JSON.parse(localStorage.getItem(rankOptionKey)||'null');if(saved){rankOptions.order=[...new Set([...(saved.order||[]).filter(k=>rankDefaultOrder.includes(k)),...rankDefaultOrder])];rankOptions.hidden=(saved.hidden||[]).filter(k=>rankDefaultOrder.includes(k))}}catch{}

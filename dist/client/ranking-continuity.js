@@ -50,3 +50,49 @@ function rankingEntryDaysCell(co){
  const total=Number.isInteger(r.hits)&&Number.isInteger(r.observed)?`近20日共 ${r.hits} 日${r.observed<20?`（已知${r.observed}日）`:''}`:'歷史資料不足';
  return `<td class="entry-days-cell"><details><summary title="${esc(title)}"><b style="color:${n>0?'color-mix(in srgb, var(--text) '+(n>=10?0:n>=5?15:n>=3?35:n===2?55:75)+'%, var(--rise))':'inherit'}">${label}</b></summary><small>${esc(title)}</small></details><small>${total}</small><small>${n===0?'未在收盤前20 · ':n===null?'連續日待確認 · ':''}${esc(rankingContinuity.entryAsOf||'')}</small></td>`;
 }
+
+/* ===== 趨勢狀態：一個分數（延續分）＋一句短評；點分數看完整拆解與近 20 日名次 ===== */
+const trendFocusText={double:'雙強起漲',tech:'動能起漲',chip:'籌碼轉強'};
+function trendFocusKind(co){return (dailyTiers?.focus||[]).find(f=>f.symbol===co.yahoo)?.kind||null}
+function trendComment(co){
+ const r=dailyTiers?.rows?.[co.yahoo];if(!r)return '未納入收盤排名';
+ const t=r.t||{},c=r.c||{},cont=r.cont,top=x=>entryTierTop[x],has=x=>Number.isInteger(x?.tier),kind=trendFocusKind(co);
+ const lvl=!Number.isFinite(cont?.score)?'延續待確認':cont.broken?'延續弱':cont.score>=75?'延續強':cont.score>=55?'延續中':'延續弱';
+ if(kind){const s=kind==='chip'?c:(has(t)?t:c);return `${trendFocusText[kind]}・剛擠進前${top(s.tier)}（第${s.days}天）`}
+ if(r.stage==='轉弱'){const why=[];if(t.move==='down')why.push(has(t)?`技術降至前${top(t.tier)}`:'技術掉出前200');if(c.move==='down')why.push(has(c)?`籌碼降至前${top(c.tier)}`:'籌碼掉出前200');if(cont?.broken)why.push('跌破60日線');if(!why.length)why.push('延續性下滑');else if(Number.isFinite(cont?.score)&&cont.score<55&&!cont.broken)why.push('延續性下滑');return '轉弱：'+why.join('，')}
+ const best=[t,c].filter(has).sort((a,b)=>a.tier-b.tier||b.days-a.days)[0];
+ if(!best)return '技術、籌碼都不在前200名';
+ if(r.stage==='新起'||best.move==='new')return `新進前${top(best.tier)}・第${best.days}天，${lvl}`;
+ return `站穩前${top(best.tier)}・連續${best.days}天，${lvl}`;
+}
+function trendTone(co){const r=dailyTiers?.rows?.[co.yahoo];if(!r)return 'none';if(trendFocusKind(co))return 'focus';if(r.stage==='轉弱')return 'weak';const s=r.cont?.score;return Number.isFinite(s)?(s>=75?'strong':s>=55?'medium':'low'):'none'}
+const trendCellBase=rankingEntryDaysCell;
+rankingEntryDaysCell=function(co){
+ if(!tiersReady()||co.market!=='TW')return trendCellBase(co);
+ const r=dailyTiers.rows[co.yahoo];if(!r)return '<td class="entry-days-cell trend-cell">—<small>未納入收盤排名</small></td>';
+ const s=r.cont?.score,tone=trendTone(co);
+ return `<td class="entry-days-cell trend-cell trend-${tone}"><button type="button" class="trend-score" data-trend-detail="${esc(co.yahoo)}" title="點擊看分數拆解與近20日名次">${Number.isFinite(s)?s:'—'}</button><span class="trend-comment">${esc(trendComment(co))}</span></td>`;
+};
+const trendValueBase=rankingEntryDaysValue;
+rankingEntryDaysValue=function(co){if(tiersReady()){const s=co.market==='TW'?dailyTiers.rows[co.yahoo]?.cont?.score:null;return Number.isFinite(s)?s:null}return trendValueBase(co)};
+/* 詳細視窗 */
+const trendDialog=document.createElement('dialog');trendDialog.className='trend-dialog';document.body.append(trendDialog);
+const trendHistoryCache=new Map();
+async function trendHistory(co){const hit=trendHistoryCache.get(co.yahoo);if(hit&&Date.now()-hit.at<600000)return hit.rows;try{const d=await fetch('/api/score-history?symbol='+encodeURIComponent(co.yahoo)).then(r=>r.json());trendHistoryCache.set(co.yahoo,{rows:d.rows||[],at:Date.now()});return d.rows||[]}catch{return []}}
+function trendRankStrip(rows){
+ const last=rows.slice(-20);if(!last.length)return '<p class="sd-empty">名次紀錄載入中或尚未累積。</p>';
+ const W=600,H=120,L=30,R=10,T=10,B=22,max=200,x=i=>L+(last.length===1?.5:i/(last.length-1))*(W-L-R),y=v=>T+(Math.min(v,max)-1)/(max-1)*(H-T-B);
+ const line=k=>{let d='';last.forEach((r,i)=>{if(Number.isInteger(r[k])){d+=(d?'L':'M')+x(i).toFixed(1)+','+y(r[k]).toFixed(1)}});return d};
+ const top50=last.filter(r=>Number.isInteger(r.techRank)&&r.techRank<=50).length;
+ return `<svg viewBox="0 0 ${W} ${H}" class="trend-rank-svg"><rect x="${L}" y="${y(1)}" width="${W-L-R}" height="${y(50)-y(1)}" fill="rgba(214,69,80,.08)"/>${[1,50,100,200].map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" class="chart-grid"/><text x="${L-4}" y="${y(v)+4}" text-anchor="end">${v}</text>`).join('')}<path d="${line('techRank')}" fill="none" stroke="#38bdf8" stroke-width="2"/><path d="${line('chipRank')}" fill="none" stroke="#e69a3e" stroke-width="2" stroke-dasharray="4 3"/>${last.map((r,i)=>Number.isInteger(r.techRank)&&r.techRank<=50?`<circle cx="${x(i)}" cy="${y(r.techRank)}" r="3.5" fill="#d64550"/>`:'').join('')}<text x="${L}" y="${H-5}">${esc(last[0].date)}</text><text x="${W-R}" y="${H-5}" text-anchor="end">${esc(last.at(-1).date)}</text></svg><p class="sd-note"><span style="color:#38bdf8">━ 技術名次</span>　<span style="color:#e69a3e">┅ 籌碼名次</span>　<span style="color:#d64550">● 技術進前50</span>（近 ${last.length} 日共 ${top50} 天）；越上面名次越前，淡紅區＝前50名。</p>`;
+}
+async function openTrendDialog(co){
+ const r=dailyTiers.rows[co.yahoo]||{},c=r.cont||{},p=c.parts||{},kind=trendFocusKind(co);
+ const side=(label,t)=>Number.isInteger(t?.tier)?`<tr><td>${label}</td><td class="num">第 ${t.rank} 名</td><td>前${entryTierTop[t.tier]}・連續 ${t.days} 天${t.base&&t.base!==t.days?`（在前200已 ${t.base} 天）`:''}${t.move?`・${tierMoveText[t.move]}`:''}</td></tr>`:`<tr><td>${label}</td><td class="num">—</td><td>${t?.move==='down'?'今天掉出前200':'不在前200'}</td></tr>`;
+ const parts=Number.isFinite(c.score)&&typeof scoreSubTable==='function'?scoreSubTable([{name:'進前 50 名頻率',value:p.frequency,max:40,evidence:'近 20 日技術名次在前 50 名的天數；越近的日子權重越高（每往前一天 ×0.9）'},{name:'趨勢',value:p.trend,max:35,evidence:'站上 20 日線 10、站上 60 日線 10、20 日線上升 8、60 日線上升 7'},{name:'回檔深度',value:p.pullback,max:25,evidence:`距 20 日高點 ${decimal(c.drawdownATR,1)} 倍 ATR；1 倍內滿分，4 倍以上 0 分`},{name:'過熱扣分',value:p.overheat,max:-15,evidence:'股價高於 20 日線 15% 以上開始扣，30% 扣滿'}]):`<p class="sd-empty">${esc(c.reason||'延續分尚未算出')}</p>`;
+ trendDialog.innerHTML=`<header><b>${esc(co.name)} ${esc(co.symbol)}・趨勢狀態</b><button type="button" data-trend-close>關閉</button></header><div class="trend-head"><strong class="trend-big trend-${trendTone(co)}">${Number.isFinite(c.score)?c.score:'—'}</strong><div><b>${esc(trendComment(co))}</b><small>${kind?`焦點：${trendFocusText[kind]}・`:''}階段：${esc(r.stage||'—')}${r.stage?'（'+esc(entryStageHelp[r.stage]||'')+'）':''}</small></div></div><h4>分數拆解（延續分，滿分 100）</h4>${parts}${c.broken?'<p class="sd-note">跌破 60 日線，分數上限 40。</p>':''}<h4>名次與層級</h4><table class="trend-side"><tbody>${side('技術',r.t)}${side('籌碼',r.c)}</tbody></table><h4>近 20 日名次</h4><div class="trend-history">載入中…</div><p class="sd-note">資料：${esc(dailyTiers.asOf||'')} 收盤。</p>`;
+ if(!trendDialog.open)trendDialog.showModal();
+ const rows=await trendHistory(co);const host=trendDialog.querySelector('.trend-history');if(host)host.innerHTML=trendRankStrip(rows);
+}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-trend-detail]');if(b){e.preventDefault();e.stopImmediatePropagation();const co=companyForSymbol(b.dataset.trendDetail);if(co)openTrendDialog(co);return}if(e.target.closest?.('[data-trend-close]'))trendDialog.close()},true);
+trendDialog.addEventListener('click',e=>{if(e.target===trendDialog)trendDialog.close()});
