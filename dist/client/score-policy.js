@@ -23,7 +23,9 @@ function financialSectorPoint(f){
  const ni=(f?.trailing?.NetIncome||[]).filter(r=>Number.isFinite(r.value)).sort((a,b)=>a.date.localeCompare(b.date)),last=ni.at(-1);if(!last||last.value<=0)return null;
  const eq=(f?.quarterly?.StockholdersEquity||[]).filter(r=>Number.isFinite(r.value)&&r.value>0&&r.date<=last.date).sort((a,b)=>a.date.localeCompare(b.date)).at(-1);
  if(!eq||(Date.parse(last.date)-Date.parse(eq.date))/86400000>200)return null;
- const roe=100*last.value/eq.value,prior=ni.find(r=>Math.abs((Date.parse(last.date)-Date.parse(r.date))/86400000-365)<=20),growth=prior&&prior.value>0?100*(last.value/prior.value-1):null;
+ const roe=100*last.value/eq.value,qn=f?.quarterly?.NetIncome||[],y0=+last.date.slice(0,4)-1,mo=+last.date.slice(5,7),ends=[0,1,2,3].map(i=>new Date(Date.UTC(y0,mo-3*i,0)).toISOString().slice(0,10)),qv=ends.map(d=>qn.find(r=>r.date===d)?.value);
+ let priorValue=ni.find(r=>Math.abs((Date.parse(last.date)-Date.parse(r.date))/86400000-365)<=20)?.value;if(!Number.isFinite(priorValue)&&qv.every(Number.isFinite))priorValue=qv.reduce((a,b)=>a+b,0);
+ const growth=Number.isFinite(priorValue)&&priorValue>0?100*(last.value/priorValue-1):null;
  const c=x=>Math.max(0,Math.min(1,x)),score=Math.round(growth===null?100*c(roe/12):60*c(roe/12)+40*c(growth/20));
  return {date:last.date,score,rates:[roe,growth],currency:last.currency||'TWD',method:'金融業'};
 }
