@@ -12,7 +12,9 @@ const scripts=[...src.matchAll(scriptRe)].map(m=>({tag:m[0],url:m[1],at:m.index}
 for(const x of [...links,...scripts])if(!fs.existsSync(file(x.url)))throw Error('missing '+x.url);
 const css=group=>group.map(l=>`/* ${l.url} */\n`+fs.readFileSync(file(l.url),'utf8')).join('\n');
 const headLinks=links.filter(l=>l.at<bodyAt),bodyLinks=links.filter(l=>l.at>bodyAt);
-const js=scripts.map(s=>`/* ${s.url} */\n`+fs.readFileSync(file(s.url),'utf8')).join('\n;\n');
+// 每個檔案仍以「獨立的 classic script」執行（和原本分檔相同的作用域與錯誤隔離），只是一次下載。
+const sources=scripts.map(s=>[s.url.split('?')[0],fs.readFileSync(file(s.url),'utf8')]);
+const js=`(()=>{const here=document.currentScript,files=${JSON.stringify(sources).replace(/<\/script/gi,'<\\/script')};for(const [name,code] of files){const s=document.createElement('script');s.text=code+'\\n//# sourceURL='+name;here.parentNode.insertBefore(s,here)}})();`;
 const tmp=path.join(process.env.RUNNER_TEMP||'/tmp','atlas-bundle-check.js');fs.writeFileSync(tmp,js);execFileSync(process.execPath,['--check',tmp]);
 for(const f of fs.readdirSync(dir))if(/^(app|head|body)\.[0-9a-f]{10}\.(js|css)$/.test(f))fs.rmSync(path.join(dir,f));
 const out=(name,ext,text)=>{const f=`${name}.${hash(text)}.${ext}`;fs.writeFileSync(path.join(dir,f),text);return '/'+f};
