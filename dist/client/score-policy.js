@@ -16,7 +16,16 @@ function basicFinancialPoint(f){
    if(series.every(m=>ids.every(k=>m.has(k))))add(date,series.map(m=>ids.reduce((a,k)=>a+m.get(k),0)),currency,type==='quarterly'?'連續四季':'TTM');
   }
  }
- return candidates.sort((a,b)=>b.date.localeCompare(a.date))[0]||null;
+ return candidates.sort((a,b)=>b.date.localeCompare(a.date))[0]||financialSectorPoint(f);
+}
+// 金融業（銀行、金控、保險、證券）沒有營收／營業利益可比：改用 ROE（近四季淨利÷股東權益，12% 滿分，60 分）＋獲利年增（20% 滿分，40 分）。
+function financialSectorPoint(f){
+ const ni=(f?.trailing?.NetIncome||[]).filter(r=>Number.isFinite(r.value)).sort((a,b)=>a.date.localeCompare(b.date)),last=ni.at(-1);if(!last||last.value<=0)return null;
+ const eq=(f?.quarterly?.StockholdersEquity||[]).filter(r=>Number.isFinite(r.value)&&r.value>0&&r.date<=last.date).sort((a,b)=>a.date.localeCompare(b.date)).at(-1);
+ if(!eq||(Date.parse(last.date)-Date.parse(eq.date))/86400000>200)return null;
+ const roe=100*last.value/eq.value,prior=ni.find(r=>Math.abs((Date.parse(last.date)-Date.parse(r.date))/86400000-365)<=20),growth=prior&&prior.value>0?100*(last.value/prior.value-1):null;
+ const c=x=>Math.max(0,Math.min(1,x)),score=Math.round(growth===null?100*c(roe/12):60*c(roe/12)+40*c(growth/20));
+ return {date:last.date,score,rates:[roe,growth],currency:last.currency||'TWD',method:'金融業'};
 }
 // 動能分：與排行榜相同＝技術40＋籌碼24＋延續16＋大戶持股位階20；缺延續分或大戶位階時，其權重按比例分給其餘項目。
 function momentumComposite(s){const ok=Number.isFinite,w={technical:40,chips:24,continuity:16,holders:20};if(!ok(s?.technical)||!ok(s?.chips))return null;const known=Object.keys(w).filter(k=>ok(s[k])),sum=known.reduce((a,k)=>a+w[k],0);return known.reduce((a,k)=>a+s[k]*w[k],0)/sum}
