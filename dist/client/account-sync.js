@@ -1,6 +1,15 @@
 /* Per-key writes preserve unrelated changes made on another device. */
 let accountSyncBusy=false,accountSyncReady=false,accountSyncApplying=false,accountSyncId=null;
 try{accountSyncId=localStorage.getItem('atlas-local-account-owner')}catch{}
+/* 同帳號同步：每個項目可在欄位設定中開關（存在此裝置）。關閉的項目不上傳、也不套用帳號上的值。 */
+const accountSyncGroups=[['tabs','榜單順序與顯示'],['columns','排行榜欄位'],['layout','單排／雙排與展開'],['weights','評分權重'],['filters','篩選條件'],['watch','自選股'],['theme','亮度']];
+let accountSyncOff=new Set();try{accountSyncOff=new Set(JSON.parse(localStorage.getItem('atlas-sync-off-v1')||'[]'))}catch{}
+function accountSyncGroup(k){return k.startsWith('watch:')?'watch':k.startsWith('rankWeight:')?'weights':k==='theme'?'theme':['twoRows','rankingExpanded'].includes(k)?'layout':['rankingOrder','rankingHidden'].includes(k)?'columns':['rankingTabOrder','rankingTabHidden'].includes(k)?'tabs':k==='rankFilters'?'filters':null}
+function accountSyncEnabled(k){const g=accountSyncGroup(k);return !g||!accountSyncOff.has(g)}
+function accountLocalSnapshot(g){const o={};if(g==='watch')for(const s of watchlistSymbols)o['watch:'+s]=true;if(g==='theme')o.theme=Number(document.documentElement.dataset.themeLevel)||2;if(g==='layout'){o.twoRows=rankingTwoRows;o.rankingExpanded=expandedRankings.has('momentum-rank')}if(g==='columns'){o.rankingOrder=[...rankOptions.order];o.rankingHidden=[...rankOptions.hidden]}if(g==='tabs'&&typeof personalTabOrder!=='undefined'){o.rankingTabOrder=[...personalTabOrder];o.rankingTabHidden=[...personalTabHidden]}if(g==='weights'&&typeof personalRules!=='undefined')for(const [gg,w]of Object.entries(personalRules))for(const [k,v]of Object.entries(w))o['rankWeight:'+gg+':'+k]=v;if(g==='filters'&&typeof rankFilters!=='undefined')o.rankFilters=rankFilters.map(f=>({...f}));return o}
+function accountMaskIncoming(p){for(const g of accountSyncOff){for(const k of Object.keys(p))if(accountSyncGroup(k)===g)delete p[k];Object.assign(p,accountLocalSnapshot(g))}return p}
+function setAccountSyncGroup(g,on){on?accountSyncOff.delete(g):accountSyncOff.add(g);try{localStorage.setItem('atlas-sync-off-v1',JSON.stringify([...accountSyncOff]))}catch{}if(on){const snap=accountLocalSnapshot(g);/* 重新開啟時以帳號上的值為準：只在帳號沒有資料時才上傳本機值 */accountSyncSeedGroup=g;syncAccountPreferences()}}
+let accountSyncSeedGroup=null;
 const accountPending=new Map();let accountWatchBaseline=new Set(watchlistSymbols);
 function saveAccountPending(){try{localStorage.setItem('atlas-pending-preferences-v1',JSON.stringify({owner:accountSyncId,entries:[...accountPending]}))}catch{}}
 try{const saved=JSON.parse(localStorage.getItem('atlas-pending-preferences-v1')||'null');if(saved?.owner===accountSyncId)for(const [k,v]of saved.entries||[])accountPending.set(k,v)}catch{}
@@ -19,10 +28,10 @@ function applyAccountRankPreferences(p){
 async function syncAccountPreferences(){
  if(accountSyncBusy||document.hidden)return;accountSyncBusy=true;
  try{
-  const batch=new Map(accountPending),post=accountSyncReady&&batch.size>0;
+  for(const k of [...accountPending.keys()])if(!accountSyncEnabled(k))accountPending.delete(k);const batch=new Map(accountPending),post=accountSyncReady&&batch.size>0;
   const r=await fetch('/api/preferences',{method:post?'POST':'GET',credentials:'same-origin',cache:'no-store',...(post?{headers:{'content-type':'application/json'},body:JSON.stringify({accountId:accountSyncId,changes:Object.fromEntries(batch)})}:{})});
   if(r.status===401||r.status===409){accountSyncReady=false;saveAccountPending();accountSyncLabel.textContent=r.status===401?'自選股僅存本機':'帳號切換中';return}if(!r.ok)throw Error('sync');
-  let {preferences:p,accountId}=await r.json();const switched=accountSyncId&&accountSyncId!==accountId;if(switched){backupAccountWatchlist();accountPending.clear()}accountSyncId=accountId;try{localStorage.setItem('atlas-local-account-owner',accountId)}catch{}
+  let {preferences:p,accountId}=await r.json();accountMaskIncoming(p);const switched=accountSyncId&&accountSyncId!==accountId;if(switched){backupAccountWatchlist();accountPending.clear()}accountSyncId=accountId;try{localStorage.setItem('atlas-local-account-owner',accountId)}catch{}
   if(!p.initialized){const changes={theme:Number(document.documentElement.dataset.themeLevel)||2,twoRows:rankingTwoRows,rankingExpanded:expandedRankings.has('momentum-rank')};if(!switched)for(const s of watchlistSymbols)changes['watch:'+s]=true;const init=await fetch('/api/preferences',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({accountId,initialize:true,changes})});if(!init.ok)throw Error('sync');p=(await init.json()).preferences}
   accountSyncReady=true;
   if(post)for(const [k,v]of batch)if(accountPending.get(k)===v)accountPending.delete(k);
@@ -31,12 +40,13 @@ async function syncAccountPreferences(){
   if(!switched)for(const symbol of watchlistSymbols){const key='watch:'+symbol;if(!Object.prototype.hasOwnProperty.call(p,key)&&!accountPending.has(key))accountPending.set(key,true)}
   if(!switched)for(const [key,value]of [['rankingOrder',rankOptions.order],['rankingHidden',rankOptions.hidden]])if(!Array.isArray(p[key])&&!accountPending.has(key))accountPending.set(key,[...value]);
   if(!switched&&typeof personalRules!=='undefined'){for(const [g,w]of Object.entries(personalRules))for(const [k,v]of Object.entries(w)){const key='rankWeight:'+g+':'+k;if(p[key]===undefined&&!accountPending.has(key))accountPending.set(key,v)}for(const [key,value]of [['rankingTabOrder',personalTabOrder],['rankingTabHidden',personalTabHidden]])if(!Array.isArray(p[key])&&!accountPending.has(key))accountPending.set(key,[...value]);}
+  if(!switched&&typeof rankFilters!=='undefined'&&!Array.isArray(p.rankFilters)&&!accountPending.has('rankFilters')&&accountSyncEnabled('rankFilters'))accountPending.set('rankFilters',rankFilters.map(f=>({...f})));
   for(const [k,v]of accountPending)p[k]=v;
   saveAccountPending();
   const next=Object.keys(p).filter(k=>k.startsWith('watch:')&&p[k]).map(k=>k.slice(6));const changed=next.length!==watchlistSymbols.size||next.some(s=>!watchlistSymbols.has(s));
   if(changed&&!switched)backupAccountWatchlist();
   accountSyncApplying=true;
-  try{applyAccountRankPreferences(p);watchlistSymbols.clear();next.forEach(s=>watchlistSymbols.add(s));accountWatchBaseline=new Set(next);localWatchSave();if([1,2,4,5].includes(p.theme))localThemeSet(p.theme);if(typeof p.twoRows==='boolean'&&rankingTwoRows!==p.twoRows){rankingTwoRows=p.twoRows;localStorage.setItem('atlas-ranking-two-rows',String(p.twoRows));applyRankingLayout()}if(typeof p.rankingExpanded==='boolean'&&p.rankingExpanded!==expandedRankings.has('momentum-rank')){setMainRankingExpansion(p.rankingExpanded);renderMomentumBoard({userAction:true})}if(changed){renderMomentumBoard({userAction:true});if(selectedCompany)renderPanel()}}
+  try{if(Array.isArray(p.rankFilters)&&typeof rankFilters!=='undefined'&&JSON.stringify(p.rankFilters)!==JSON.stringify(rankFilters)){rankFilters=cleanRankFilters(p.rankFilters);try{localStorage.setItem(rankFilterKey,JSON.stringify(rankFilters))}catch{}if(typeof refreshRankFilteredViews==='function')refreshRankFilteredViews()}applyAccountRankPreferences(p);watchlistSymbols.clear();next.forEach(s=>watchlistSymbols.add(s));accountWatchBaseline=new Set(next);localWatchSave();if([1,2,4,5].includes(p.theme))localThemeSet(p.theme);if(typeof p.twoRows==='boolean'&&rankingTwoRows!==p.twoRows){rankingTwoRows=p.twoRows;localStorage.setItem('atlas-ranking-two-rows',String(p.twoRows));applyRankingLayout()}if(typeof p.rankingExpanded==='boolean'&&p.rankingExpanded!==expandedRankings.has('momentum-rank')){setMainRankingExpansion(p.rankingExpanded);renderMomentumBoard({userAction:true})}if(changed){renderMomentumBoard({userAction:true});if(selectedCompany)renderPanel()}}
   finally{accountSyncApplying=false}
   accountSyncLabel.textContent=accountPending.size?'正在同步…':'自選股已同步';
  }catch{accountSyncLabel.textContent='同步暫停 · 保留本機'}finally{accountSyncBusy=false}

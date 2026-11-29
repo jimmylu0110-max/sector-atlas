@@ -140,3 +140,11 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .terminal-add-data .data-order-box.will-remove{opacity:.45;text-decoration:line-through;border-color:var(--fall,#1f8a5b)}
 .terminal-add-data .data-settings-box{cursor:grab}.terminal-add-data .data-settings-box.drag-source{opacity:.45}
 .data-drag-ghost{position:fixed;z-index:9999;pointer-events:none;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--accent,#166b69);border-radius:10px;background:var(--panel,#edf1f3);box-shadow:0 8px 20px rgba(0,0,0,.22);font-size:13px;font-weight:600}
+/* 同帳號同步 */
+.rank-sync-section{margin-top:10px;padding-top:6px;border-top:1px solid var(--line,rgba(120,140,150,.28))}
+.rank-sync-section h4{margin:8px 0 4px;font-size:15px}.rank-sync-section p{font-size:12px;opacity:.75;margin:0 0 6px}
+.ranking-options-dialog .sync-strip{grid-template-rows:auto!important}
+.ranking-options-dialog .sync-box{cursor:pointer;gap:6px!important}
+.ranking-options-dialog .sync-box[data-on=true]{border-color:rgba(22,107,105,.55)!important;background:rgba(22,107,105,.08)!important}
+.ranking-options-dialog .sync-box span{font-weight:600;font-size:13px}
+.rank-sync-section .sync-status{display:block;margin-top:4px;font-size:11px;opacity:.6}

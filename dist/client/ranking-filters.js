@@ -43,7 +43,7 @@ function rankFilterSectionHTML(){
 function paintRankFilterSection(message){const sec=rankOptionsDialog.querySelector('.rank-filter-section');if(!sec)return;const strip=sec.querySelector('.filter-strip'),left=strip?.scrollLeft||0;sec.innerHTML=rankFilterSectionHTML();const ns=sec.querySelector('.filter-strip');if(ns)ns.scrollLeft=left;if(message)sec.querySelector('[data-filter-message]').textContent=message;sec.querySelector('.filter-editor [data-filter-value]')?.focus()}
 renderRankOptions=function(){baseRenderRankOptions();rankOptionsDialog.querySelector('header').insertAdjacentHTML('afterend',`<section class="rank-filter-section">${rankFilterSectionHTML()}</section>`)};
 function refreshRankFilteredViews(){renderMomentumBoard();if(typeof active!=='undefined'&&active&&!selectedCompany)renderPanel();applyRankingLayout()}
-function persistRankFilters(){try{localStorage.setItem(rankFilterKey,JSON.stringify(rankFilters))}catch{}refreshRankFilteredViews()}
+function persistRankFilters(){try{localStorage.setItem(rankFilterKey,JSON.stringify(rankFilters))}catch{}if(typeof queueAccountPreference==='function')queueAccountPreference('rankFilters',rankFilters.map(f=>({...f})));refreshRankFilteredViews()}
 function saveRankFilterEditor(){
  const ed=rankOptionsDialog.querySelector('.filter-editor');if(!ed)return;const key=ed.dataset.filterKey,f=rankFilterFields.find(x=>x[0]===key),value=ed.querySelector('[data-filter-value]').value.trim(),op=ed.querySelector('[data-filter-op]')?.value||(f[2]==='text'?'contains':'eq');
  if(!value||(f[2]==='number'&&!Number.isFinite(Number(value)))){paintRankFilterSection('請輸入'+(f[2]==='number'?'數值':'文字')+'再套用。');return}
@@ -65,3 +65,7 @@ const baseFilterLayout=applyRankingLayout;
 applyRankingLayout=function(){baseFilterLayout();for(const b of document.querySelectorAll('[data-rank-options]')){b.textContent=rankFilters.length?`欄位設定 · 篩選${rankFilters.length}`:'欄位設定';b.title=rankFilters.length?'已套用股票篩選，點開可修改或清除':'設定顯示欄位及篩選股票'}};
 window.addEventListener('storage',e=>{if(e.key===rankFilterKey){try{rankFilters=cleanRankFilters(JSON.parse(e.newValue||'[]'));refreshRankFilteredViews()}catch{}}});
 refreshRankFilteredViews();
+/* 欄位設定最下方：「同帳號同步」開關 */
+const syncSectionBase=renderRankOptions;
+renderRankOptions=function(){syncSectionBase();if(typeof accountSyncGroups==='undefined')return;rankOptionsDialog.querySelector('.rank-sync-section')?.remove();const sec=document.createElement('section');sec.className='rank-sync-section';sec.innerHTML=`<h4>同帳號同步</h4><p>勾選的項目會在同一個 Google 帳號的所有裝置間同步；取消勾選＝這台裝置自己保留，不跟帳號互相覆蓋。此開關只存在這台裝置。</p><div class="frame-strip sync-strip" data-strip="sync">${accountSyncGroups.map(([g,l])=>`<label class="frame-box sync-box" data-on="${!accountSyncOff.has(g)}"><input type="checkbox" data-sync-group="${g}" ${accountSyncOff.has(g)?'':'checked'}><span>${l}</span></label>`).join('')}</div><small class="sync-status">${accountSyncReady?'已登入，同步中':'登入 Google 後生效'}</small>`;rankOptionsDialog.append(sec)};
+rankOptionsDialog.addEventListener('change',e=>{const t=e.target;if(!t.matches?.('[data-sync-group]'))return;setAccountSyncGroup(t.dataset.syncGroup,t.checked);t.closest('.sync-box').dataset.on=String(t.checked);t.blur()});
