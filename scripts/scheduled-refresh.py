@@ -5,7 +5,7 @@ import getpass,json,time,urllib.request,urllib.parse,concurrent.futures,datetime
 import os
 BASE=os.environ.get('SITE_BASE','https://sector-atlas.jimmylu0110.workers.dev').rstrip('/')
 p=argparse.ArgumentParser();p.add_argument('--verify',action='store_true');p.add_argument('--service-auth-stdin',action='store_true');args=p.parse_args()
-headers={}
+headers={'User-Agent':'Mozilla/5.0 (compatible; SectorAtlasRefresh/1.0)','Accept':'application/json'}
 if args.service_auth_stdin:headers['OAI-Sites-Authorization']='Bearer '+getpass.getpass('Site service token (hidden): ')
 def get(path):
     try:

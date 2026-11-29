@@ -188,3 +188,10 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 /* K線游標價位標籤：只留在右側價格軸，不蓋到K棒 */
 .stock-terminal .inspection-labels .inspection-price,.stock-terminal .inspection-labels .inspection-pointer-price{right:0!important;left:auto!important;font:600 9.5px/15px system-ui!important;padding:0 2px!important;letter-spacing:-.2px;border-radius:3px;font-variant-numeric:tabular-nums}
 .stock-terminal .inspection-labels .inspection-pointer-price{background:var(--panel,#edf0f2)!important;border:1px solid #8a99a3!important}
+/* 所屬產業 chips */
+.stock-sector-chips{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:6px 0 4px}
+.stock-sector-k{font-size:11px;opacity:.6;margin-right:2px}
+.stock-sector-chip{display:inline-flex;align-items:baseline;gap:4px;min-height:0!important;padding:2px 9px!important;border-radius:999px!important;font-size:12px!important;line-height:1.5;border:1px solid var(--line,rgba(120,140,150,.4))!important;background:var(--panel,transparent)!important;cursor:pointer}
+.stock-sector-chip small{font-size:10.5px;opacity:.65}
+.stock-sector-chip.current{border-color:var(--accent,#166b69)!important;background:rgba(22,107,105,.1)!important;font-weight:700}
+.stock-sector-chip:hover{border-color:rgba(22,107,105,.6)!important}
