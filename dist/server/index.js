@@ -1531,6 +1531,10 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/market-intraday')return marketIntradayResponse(request,env);
   if(url.pathname==='/api/intraday')return intradayResponse(request);
   if(url.pathname==='/api/product-image')return imageResponse(request);
-  if(env.ASSETS){const asset=await env.ASSETS.fetch(request);if(url.pathname==='/'||/\.(html|js|css)$/.test(url.pathname)){const response=new Response(asset.body,asset);response.headers.set('cache-control','no-cache, must-revalidate');return response}return asset}
+  if(env.ASSETS){
+   // 打包後的頁面：首頁改送 index.bundled.html（一個 JS＋兩個 CSS）；?nobundle=1 可看原始分檔版本。
+   if((url.pathname==='/'||url.pathname==='/index.html')&&!url.searchParams.has('nobundle')){let b=await env.ASSETS.fetch(new Request(new URL('/index.bundled',url),request));if(!b.ok)b=await env.ASSETS.fetch(new Request(new URL('/index.bundled.html',url),request));if(b.ok){const response=new Response(b.body,b);response.headers.set('cache-control','no-cache, must-revalidate');return response}}
+   if(/^\/(app|head|body)\.[0-9a-f]{10}\.(js|css)$/.test(url.pathname)){const a=await env.ASSETS.fetch(request);if(a.ok){const response=new Response(a.body,a);response.headers.set('cache-control','public, max-age=31536000, immutable');return response}return a}
+   const asset=await env.ASSETS.fetch(request);if(url.pathname==='/'||/\.(html|js|css)$/.test(url.pathname)){const response=new Response(asset.body,asset);response.headers.set('cache-control','no-cache, must-revalidate');return response}return asset}
   return new Response('Site assets unavailable',{status:503});
 }};

@@ -1,0 +1,31 @@
+name: bundle
+# Rebuild the production bundle whenever client source files change (one JS + two CSS instead of ~120 files).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dist/client/*.js'
+      - 'dist/client/*.css'
+      - 'dist/client/index.html'
+      - 'scripts/bundle-client.mjs'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: {group: bundle, cancel-in-progress: true}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node scripts/bundle-client.mjs
+      - name: Commit if changed
+        run: |
+          git config user.name "bundle bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -A dist/client/index.bundled.html dist/client/app.*.js dist/client/head.*.css dist/client/body.*.css
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "更新網頁打包檔"
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push && break; sleep 6; done
