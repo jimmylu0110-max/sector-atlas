@@ -34,8 +34,8 @@ const finerIndustryGroups=[
 for(const g of finerIndustryGroups){const parent=chain.find(x=>x.id===g.parent);if(!parent)continue;const companies=g.symbols.map(s=>officialStockIdentity.get(s)).filter(Boolean).map(c=>`${c.symbol} ${c.name}`).join('|');if(!companies)continue;chain.push({...parent,...g,companies,external:false,taxonomyDetail:true,products:g.name,demand:'',risk:'',col:0,row:0});for(const family of industryFamilies)if((family[2].includes(g.parent)||g.families?.includes(family[0]))&&!family[2].includes(g.id))family[2].push(g.id);edges.push([g.parent,g.id,'分類細分']);}
 
 // Topic cards stay compact; the product segments are available on double-click.
-const referenceFamilyLinks={'analog-power':['semi','special'],asic:['ai','semi'], 'hpc-ic':['semi'], 'silicon-wafer':['semi'],substrate:['semi','packaging'],testing:['semi'],interconnect:['ai','network'], 'optical-transceivers':['ai','network'],'silicon-photonics':['network'],'network-equipment':['ai','network'],ecommerce:['consumer','finance']};
-const referenceParentLinks={'analog-power':'design',asic:'design','hpc-ic':'design','silicon-wafer':'materials',substrate:'pcb',testing:'equipment',interconnect:'network','optical-transceivers':'optics','silicon-photonics':'optics','network-equipment':'network'};
+const referenceFamilyLinks={'analog-power':['semi','special'],asic:['ai','semi'], 'hpc-ic':['semi'], 'silicon-wafer':['semi'],substrate:['semi','packaging'],testing:['semi'],interconnect:['ai','network'], 'optical-transceivers':['ai','network'],'silicon-photonics':['network'],'network-equipment':['ai','network'],ecommerce:['consumer','finance'],satellite:['network','industrial']};
+const referenceParentLinks={'analog-power':'design',asic:'design','hpc-ic':'design','silicon-wafer':'materials',substrate:'pcb',testing:'equipment',interconnect:'network','optical-transceivers':'optics','silicon-photonics':'optics','network-equipment':'network',satellite:'network'};
 const referenceInitialHomes=new Map(uniqCompanies().map(c=>[c.symbol,c.groupId]));
 const referenceSkippedSymbols=new Set();
 for(const [key,name,family,source,segments] of referenceIndustryTopics){
@@ -49,7 +49,7 @@ for(const [key,name,family,source,segments] of referenceIndustryTopics){
  for(const symbol of symbols)if(referenceInitialHomes.get(symbol)?.startsWith('official-')&&!primaryIndustryForSymbol.has(symbol))primaryIndustryForSymbol.set(symbol,id);
 }
 // Explicit verified home sectors take precedence over broad legacy categories.
-for(const [symbol,key] of Object.entries({'6944':'water','6894':'water','6624':'water','8473':'water','3443':'asic','3661':'asic','3035':'asic','6462':'asic','6533':'asic','6643':'asic','3037':'substrate','8046':'substrate','3189':'substrate','6223':'testing','6217':'testing','6515':'testing'})){
+for(const [symbol,key] of Object.entries({'3491':'satellite','6944':'water','6894':'water','6624':'water','8473':'water','3443':'asic','3661':'asic','3035':'asic','6462':'asic','6533':'asic','6643':'asic','3037':'substrate','8046':'substrate','3189':'substrate','6223':'testing','6217':'testing','6515':'testing'})){
  const g=chain.find(g=>g.id===`ref-${key}`);if(g&&parseCompanies(g).some(c=>c.symbol===symbol))primaryIndustryForSymbol.set(symbol,g.id);
 }
 
