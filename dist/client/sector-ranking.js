@@ -88,8 +88,10 @@ momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-fi
 .sr-more{margin:8px auto;display:block;padding:5px 14px;border-radius:8px}
 .sr-note{font-size:11px;opacity:.6;margin:6px 2px}
 @media (max-width:760px){
- .sector-rank .sr-head{grid-template-columns:2em 1fr auto;}
- .sector-rank .sr-head button:not(.on){display:none}.sector-rank .sr-head>span:last-child{display:none}
+ .sector-rank .sr-head{display:flex;flex-wrap:wrap;gap:4px 6px;padding:6px 2px}
+ .sector-rank .sr-head>span{display:none}
+ .sector-rank .sr-head button{padding:3px 8px;border:1px solid rgba(22,107,105,.35);border-radius:8px;text-align:center}
+ .sector-rank .sr-head button.on{background:rgba(22,107,105,.12)}
  .sector-rank .sr-row{grid-template-columns:2em 1fr minmax(7.5em,auto);grid-template-areas:"rk nm sc" "rk nums nums" "rk ld ld";row-gap:3px;padding:8px 4px}
  .sector-rank .sr-rank{grid-area:rk;align-self:start;padding-top:2px}
  .sector-rank .sr-name{grid-area:nm}.sector-rank .sr-score{grid-area:sc}
