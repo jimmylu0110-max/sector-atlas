@@ -1,0 +1,32 @@
+name: data-watchdog
+# GitHub 排程偶爾會延遲或漏跑：每 30 分鐘檢查當天收盤資料是否已進來，沒有就補觸發對應工作。
+on:
+  schedule:
+    - cron: '5,35 8-15 * * 1-5'   # 16:05–23:35 Taipei, weekdays
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dispatch missing data jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          today=$(TZ=Asia/Taipei date +%F)
+          last_day=$(node -e 'console.log(require("./dist/client/data/days/index.json").days.at(-1)||"")')
+          echo "today=$today market-days last=$last_day"
+          running() { gh run list --workflow "$1.yml" --limit 5 --json status -q '[.[]|select(.status!="completed")]|length'; }
+          recent() { gh run list --workflow "$1.yml" --limit 1 --json createdAt -q '.[0].createdAt // ""'; }
+          maybe() {
+            wf=$1
+            if [ "$(running $wf)" != "0" ]; then echo "$wf already running"; return; fi
+            last=$(recent $wf); if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 2400 ]; then echo "$wf ran recently"; return; fi
+            gh workflow run "$wf.yml" --ref main && echo "dispatched $wf"
+          }
+          if [ "$last_day" != "$today" ]; then maybe market-days; fi
+          pe_last=$(ls dist/client/data/pe | grep -E '^[0-9]{4}-' | sort | tail -1 | sed 's/\.json$//'); echo "pe last=$pe_last"
+          if [ "$pe_last" != "$today" ]; then maybe pe-days; fi
