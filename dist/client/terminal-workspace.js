@@ -155,7 +155,7 @@ let terminalOrderDrag=null;
 const orderRefreshBase=refreshAnalysisWorkspace;
 refreshAnalysisWorkspace=function(...a){if(terminalOrderDrag?.started)return;return orderRefreshBase.apply(this,a)};
 function orderCardMembers(id){const g=typeof pairedChipGroups!=='undefined'?Object.values(pairedChipGroups).find(x=>x.keys.includes(id.replace(/^chips:/,''))):null;return g?g.keys.map(k=>'chips:'+k):[id]}
-document.addEventListener('pointerdown',e=>{if(e.button!==0)return;const box=e.target.closest?.('.data-order-box,.data-settings-box');if(!box)return;if(box.matches('.data-settings-box')&&e.target.closest('input'))return;const settings=box.closest('.terminal-add-data');if(!settings)return;
+document.addEventListener('pointerdown',e=>{if(e.button!==0)return;const box=e.target.closest?.('.data-order-box,.data-settings-box');if(!box)return;if(box.matches('.data-settings-box')&&(e.target.closest('input')||e.pointerType!=='mouse'))return;const settings=box.closest('.terminal-add-data');if(!settings)return;
  terminalOrderDrag={box,kind:box.matches('.data-order-box')?'order':'add',id:box.dataset.orderId||box.querySelector('[data-module-toggle]')?.dataset.moduleToggle,settings,list:settings.querySelector('.data-order-boxes'),x:e.clientX,y:e.clientY,pid:e.pointerId,started:false};e.preventDefault();e.stopImmediatePropagation()},true);
 document.addEventListener('dragstart',e=>{if(e.target.closest?.('.terminal-add-data'))e.preventDefault()},true);
 document.addEventListener('pointermove',e=>{const d=terminalOrderDrag;if(!d||e.pointerId!==d.pid)return;
