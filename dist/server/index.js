@@ -1208,7 +1208,7 @@ async function globalBenchmarkResponse(request){
 // Computed once per trading day on the server, stored in D1, identical for every device.
 // Inputs: official closing bars, institutional flows, margin balances and TDCC holders.
 // Missing inputs are never treated as zero.
-const tierRule='tiers-v4',tierStart='2026-10-01',tierMinTurnover=5e6;
+const tierRule='tiers-v5',tierStart='2026-10-01',tierMinTurnover=5e6;
 const tierBounds=[[5,8],[20,25],[50,60],[100,120],[200,230]],tierNames=['領先','前段','預備','觀察','潛伏'];
 let tierLastKick=0;
 async function tierTables(db){
@@ -1274,7 +1274,7 @@ async function tierOwnerSeries(db,seeds){
 function tierAdjustedBars(map,date){
  const list=[...(map?.values()||[])].filter(b=>b.date<=date).sort((a,b)=>a.date.localeCompare(b.date)).slice(-90);
  const out=list.map(b=>({...b}));let factor=1;
- for(let i=out.length-1;i>0;i--){const b=out[i],prev=list[i-1];if(valid(b.ref)&&b.ref>0&&valid(prev.c)&&prev.c>0&&Math.abs(b.ref/prev.c-1)>.005)factor*=b.ref/prev.c;if(factor!==1){const p=out[i-1];p.o*=factor;p.h*=factor;p.l*=factor;p.c*=factor}}
+ for(let i=out.length-1;i>0;i--){const b=out[i],prev=list[i-1],gapDays=(Date.parse(b.date)-Date.parse(prev.date))/864e5;/* 只在相鄰交易日之間做除權息還原；中間缺資料（相隔超過5天）時參考價對不上前一根，不能當成除權息 */if(gapDays<=5&&valid(b.ref)&&b.ref>0&&valid(prev.c)&&prev.c>0&&Math.abs(b.ref/prev.c-1)>.005)factor*=b.ref/prev.c;if(factor!==1){const p=out[i-1];p.o*=factor;p.h*=factor;p.l*=factor;p.c*=factor}}
  return out;
 }
 function tierFlowAssess(days,code,key,avgVolume){const r=chipFlowPart(days.map(d=>d?(d[code]?.[key]??0):undefined),avgVolume);return r?r.score/100:null}
@@ -1382,11 +1382,13 @@ async function historyBackupResponse(request,env){
 }
 async function scoreHistoryResponse(request,env){
  const symbol=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4}\.(TW|TWO)$/.test(symbol))return json({status:'not_supported',rows:[]},400);
- const cache=caches.default,key=new Request(new URL('/api/score-history-v1?symbol='+symbol,request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ const cache=caches.default,key=new Request(new URL('/api/score-history-v2?symbol='+symbol,request.url).toString()),hit=await cache.match(key);if(hit)return hit;
  try{await tierTables(env.DB);const res=await env.DB.prepare('SELECT date,json_extract(payload,?) AS r FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 400').bind('$.rows."'+symbol+'"',tierRule).all();
   const w={tech:40,chips:24,continuity:16,holders:20},rows=[];
   for(const x of (res.results||[]).reverse()){if(!x.r)continue;let r;try{r=JSON.parse(x.r)}catch{continue}const v={tech:valid(r.ts)?r.ts:null,chips:valid(r.cs)?r.cs:null,continuity:valid(r.cont?.score)?r.cont.score:null,holders:valid(r.hp)?r.hp:null},known=Object.keys(w).filter(k=>v[k]!==null);if(!known.includes('tech')||!known.includes('chips'))continue;const sum=known.reduce((n,k)=>n+w[k],0),value=known.reduce((n,k)=>n+v[k]*w[k],0)/sum;rows.push({date:x.date,value:Math.round(value*10)/10,...v,techRank:r.tr??null,chipRank:r.cr??null})}
-  const out=json({status:'ok',symbol,rows,weights:w,source:'每日收盤後技術、籌碼、延續性、大戶位階（同動能排行權重）'});out.headers.set('cache-control','public,max-age=900');await cache.put(key,out.clone());return out;
+  // 每日收盤紀錄開始之前的日子：用同一套評分函式回補的歷史（scripts/backfill-score-history.mjs）。
+  try{const first=rows[0]?.date||'9999';const a=await env.ASSETS.fetch(new Request(new URL('/data/score-history/'+symbol.split('.')[0]+'.json',request.url)));if(a.ok){const h=await a.json(),old=[];for(let i=0;i<(h.d||[]).length;i++)if(h.d[i]<first&&h.d[i]<tierStart)old.push({date:h.d[i],value:h.v[i],tech:h.t[i],chips:h.c[i],continuity:h.k[i],holders:h.h[i],techRank:h.tr[i],chipRank:h.cr[i],backfill:true});rows.unshift(...old)}}catch{}
+  const out=json({status:'ok',symbol,rows,weights:w,source:'每日收盤後技術、籌碼、延續性、大戶位階（同動能排行權重）；2026-10 以前為同規則歷史回補'});out.headers.set('cache-control','public,max-age=900');await cache.put(key,out.clone());return out;
  }catch(e){return json({status:'unavailable',rows:[],error:String(e?.message||e)},503)}
 }
 async function dailyTiersResponse(request,env,ctx){
