@@ -1,5 +1,9 @@
 /* Compact, source-backed financial charts and single-session price sparklines. */
 const financeWindows=new Map();
+/* 記住使用者習慣的財務圖時間長度（依指標＋月／季分別記），換股或重開頁面都沿用 */
+let financeSpanPrefs={};try{financeSpanPrefs=JSON.parse(localStorage.getItem('atlas-finance-span-v1')||'{}')||{}}catch{}
+function financeSpanKey(metric,basis){return String(metric).replace(/^[^|]*\|/,'')+'|'+(String(basis).startsWith('月')?'m':'q')}
+function saveFinanceSpan(metric,basis,count,total){financeSpanPrefs[financeSpanKey(metric,basis)]=count>=total?'all':count;try{localStorage.setItem('atlas-finance-span-v1',JSON.stringify(financeSpanPrefs))}catch{}}
 const financeSeriesPreferenceKey='atlas-finance-series-v1';
 const financeSeriesDefaults={value:true,qoq:true,yoy:true,price:true,labels:true,revenuePeriod:'monthly'};
 function normalizeFinanceSeriesPreferences(saved){return {...financeSeriesDefaults,...Object.fromEntries(Object.keys(financeSeriesDefaults).filter(k=>k!=='revenuePeriod'&&typeof saved?.[k]==='boolean').map(k=>[k,saved[k]])),revenuePeriod:saved?.revenuePeriod==='quarterly'?'quarterly':'monthly'}}
@@ -11,7 +15,8 @@ function financePlotKey(co,key){return financeRevenueSwitch(co,key)&&financeSeri
 function financeWindow(co,key){
  const metric=financePlotKey(co,key),data=financeCardData(co,metric),n=data.rows.length,id=co.yahoo+'|'+metric;
  const periods=data.basis.startsWith('月')?24:8;
- const saved=financeWindows.get(id)||{start:Math.max(0,n-periods),count:Math.min(n,periods)};
+ const pref=financeSpanPrefs[financeSpanKey(metric,data.basis)],want=pref==='all'?n:(Number(pref)>0?Number(pref):periods);
+ const saved=financeWindows.get(id)||{start:Math.max(0,n-want),count:Math.min(n,want)};
  const count=Math.max(Math.min(2,n),Math.min(n,saved.count)),start=Math.max(0,Math.min(n-count,saved.start));
  return {...data,id,metric,start,count,total:n,visible:data.rows.slice(start,start+count)};
 }
@@ -95,7 +100,7 @@ function adjustFinanceWindow(plot,factor,anchor=.5,shift=0){
  const v=financeWindow(co,plot.dataset.financeKey);if(!v.total)return;
  const count=factor===0?v.total:Math.max(Math.min(2,v.total),Math.min(v.total,Math.round(v.count*factor)));
  const start=factor===0?0:Math.max(0,Math.min(v.total-count,Math.round(v.start+v.count*anchor-count*anchor+shift)));
- financeWindows.set(v.id,{count,start});repaintFinancePlot(plot);
+ financeWindows.set(v.id,{count,start});saveFinanceSpan(v.metric,v.basis,count,v.total);repaintFinancePlot(plot);
 }
 function showCompactPoint(point){
  const plot=point?.closest('.compact-finance-plot');if(!plot)return;
