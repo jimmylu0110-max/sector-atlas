@@ -2,7 +2,7 @@
    - 每一列可直接點開，細項就展開在那一列下方。
    - 下方「調整權重」可直接改占比，排行榜立即重算並記住（登入後跨裝置同步）。 */
 const scoreDialogState={kind:null,symbol:null,open:new Set(),editing:false};
-const scoreLabels={tech:'技術分',chips:'籌碼分',continuity:'延續分',holders:'大戶持股位階',momentum:'動能分',basic:'基本面',industry:'產業景氣'};
+const scoreLabels={tech:'技術評分',chips:'籌碼評分',continuity:'延續性',holders:'大戶持股位階',momentum:'綜合評分',basic:'基本面',industry:'產業景氣'};
 const scoreNotes={tech:'均線、斜率、漲幅、箱頂、量能 11 項',chips:'外資、投信近 5 日買超天數、淨買力度、連買',continuity:'近 20 日進前 50 名頻率、趨勢、回檔深度、過熱扣分',holders:'400 張以上大戶持股比例在自己過去一年的位置',momentum:'技術＋籌碼＋延續＋大戶位階',basic:'近四季營益率、淨利率、營業現金流／營收',industry:'需求、展望、供需、競爭力、營收比重、訂單 6 項'};
 function scoreSubTable(rows){
  const list=(rows||[]).filter(r=>r&&r.name);if(!list.length)return '<p class="sd-empty">細項資料尚未取得。</p>';
@@ -36,9 +36,9 @@ function weightEditorMarkup(kind){
 }
 function paintScoreDialog(){
  const co=companyForSymbol(scoreDialogState.symbol);if(!co)return;const kind=scoreDialogState.kind,ctx=scoreContext(co,kind);
- const title=kind==='momentum'?'動能（綜合）分':'加權總分';
+ const title=kind==='momentum'?'綜合評分':'加權總分';
  scoreDetailDialog.innerHTML=`<header><b>${esc(co.name)} ${esc(co.symbol)} · ${title}明細</b><button type="button" data-score-detail-close aria-label="關閉">×</button></header>
- <div class="report-total sd-head"><div><small>${title}</small><strong>${decimal(ctx.total,1)}<span>／100</span></strong></div><p>點任一列可展開細項${kind==='weighted'?'；動能分為收盤後計算，盤中排行榜的動能分會隨即時報價小幅變動':''}。</p></div>
+ <div class="report-total sd-head"><div><small>${title}</small><strong>${decimal(ctx.total,1)}<span>／100</span></strong></div><p>點任一列可展開細項；數字與排行榜同名欄位相同，盤中隨即時報價一起更新。</p></div>
  ${scoreTableMarkup(co,kind)}${weightEditorMarkup(kind)}<p class="sd-foot">分數為研究用規則，不是買進訊號。</p>`;
 }
 function openScoreDialog(co,kind,openKey){
