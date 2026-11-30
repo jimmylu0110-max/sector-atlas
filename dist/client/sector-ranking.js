@@ -3,12 +3,12 @@
 if(!personalTabs.includes('sector')){personalTabs.push('sector');personalTabNames.sector='產業排行'}
 if(!personalTabOrder.includes('sector')){const i=personalTabOrder.indexOf('rank');personalTabOrder.splice(i<0?0:i+1,0,'sector')}
 const sectorRankCols=[['score','產業分'],['r1','今日'],['r5','5日'],['r20','20日'],['rvol','量比'],['breadth','上漲比例']];
-let sectorRankSort={key:'score',dir:'desc'},sectorRankShowAll=false,sectorRankOnlyFine=false;
-try{const s=JSON.parse(localStorage.getItem('atlas-sector-rank-v1')||'null');if(s){if(sectorRankCols.some(c=>c[0]===s.key))sectorRankSort={key:s.key,dir:s.dir==='asc'?'asc':'desc'};sectorRankOnlyFine=!!s.fine}}catch{}
-function saveSectorRankPrefs(){try{localStorage.setItem('atlas-sector-rank-v1',JSON.stringify({...sectorRankSort,fine:sectorRankOnlyFine}))}catch{}}
+let sectorRankSort={key:'score',dir:'desc'},sectorRankShowAll=false,sectorRankOnlyFine=false,sectorRankMin3=true;
+try{const s=JSON.parse(localStorage.getItem('atlas-sector-rank-v1')||'null');if(s){if(sectorRankCols.some(c=>c[0]===s.key))sectorRankSort={key:s.key,dir:s.dir==='asc'?'asc':'desc'};sectorRankOnlyFine=!!s.fine;sectorRankMin3=s.min3!==false}}catch{}
+function saveSectorRankPrefs(){try{localStorage.setItem('atlas-sector-rank-v1',JSON.stringify({...sectorRankSort,fine:sectorRankOnlyFine,min3:sectorRankMin3}))}catch{}}
 function sectorMedian(a){const v=a.filter(finite).sort((x,y)=>x-y);if(!v.length)return null;const m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2}
 function sectorRankRows(){
- return chain.filter(g=>!g.external&&!g.referenceSegment&&parseCompanies(g).length&&(!sectorRankOnlyFine||!/^official-/.test(g.id))).map(g=>{
+ return chain.filter(g=>!g.external&&!g.referenceSegment&&parseCompanies(g).length>=(sectorRankMin3?3:1)&&(!sectorRankOnlyFine||!/^official-/.test(g.id))).map(g=>{
   const members=parseCompanies(g),qs=members.map(co=>({co,q:quoteFor(co)})).filter(x=>x.q),s=atlasScore(g);
   const r1=qs.map(x=>x.q.r1).filter(finite),up=r1.filter(v=>v>0).length;
   const lead=qs.filter(x=>finite(x.q.r1)).sort((a,b)=>b.q.r1-a.q.r1).slice(0,2);
@@ -33,7 +33,7 @@ function sectorRankMarkup(){
 <span class="sr-mob">今日 ${sectorPct(r.r1,2)} · 5日 ${sectorPct(r.r5)} · 20日 ${sectorPct(r.r20)} · 量比 ${finite(r.rvol)?decimal(r.rvol,2)+'×':'—'} · 漲 ${r.priced?`${r.up}/${r.priced}`:'—'}</span>
 <span class="sr-lead">${r.lead.map(x=>`<button type="button" class="momentum-stock-link" data-company="${esc(x.co.yahoo)}">${esc(x.co.name)} ${sectorPct(x.q.r1)}</button>`).join('')||'—'}</span>
 </div>`).join('');
- const tools=`<div class="sr-tools"><label><input type="checkbox" data-sector-fine ${sectorRankOnlyFine?'checked':''}> 只看細分產業（隱藏官方大分類）</label><span>共 ${rows.length} 個產業</span></div>`;
+ const tools=`<div class="sr-tools"><label><input type="checkbox" data-sector-fine ${sectorRankOnlyFine?'checked':''}> 只看細分產業（隱藏官方大分類）</label><label><input type="checkbox" data-sector-min3 ${sectorRankMin3?'checked':''}> 排除不到 3 檔的產業（樣本太少容易失真）</label><span>共 ${rows.length} 個產業</span></div>`;
  const more=rows.length>30?`<button type="button" class="sr-more" data-sector-more>${sectorRankShowAll?'只看前 30 名':`顯示全部 ${rows.length} 個`}</button>`:'';
  return `${tools}<div class="sector-rank" role="table">${head}${body}</div>${more}<p class="sr-note">產業分與產業地圖相同（隨上方「綜合／技術／籌碼」切換）。今日／5日／20日漲跌與量比取成員中位數；上漲比例＝今日上漲家數／有報價家數。點產業名稱可打開該產業。</p>`;
 }
@@ -62,7 +62,7 @@ momentumBoard.addEventListener('click',e=>{
  if(e.target.closest('[data-sector-more]')){sectorRankShowAll=!sectorRankShowAll;paintSectorRanking();return}
  const o=e.target.closest('[data-sector-open]');if(o){const id=o.dataset.sectorOpen;chooseChain(id);drawMap();renderPanel({userAction:true});if(typeof setMobileDestination==='function'&&matchMedia('(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse)').matches)setMobileDestination('industry');else document.querySelector('#panel')?.scrollIntoView({behavior:'smooth',block:'start'})}
 });
-momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-fine]')){sectorRankOnlyFine=e.target.checked;saveSectorRankPrefs();paintSectorRanking()}});
+momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-fine]')){sectorRankOnlyFine=e.target.checked;saveSectorRankPrefs();paintSectorRanking()}if(e.target.matches('[data-sector-min3]')){sectorRankMin3=e.target.checked;saveSectorRankPrefs();paintSectorRanking()}});
 (()=>{const st=document.createElement('style');st.textContent=`
 .sector-rank{display:grid;font-variant-numeric:tabular-nums;font-size:13px}
 .sector-rank .sr-head,.sector-rank .sr-row{display:grid;grid-template-columns:2.2em minmax(9em,1.6fr) minmax(7em,1.1fr) repeat(5,minmax(4.4em,.7fr)) minmax(9em,1.4fr);align-items:center;gap:6px;padding:6px 6px;border-bottom:1px solid var(--edge,rgba(120,140,150,.25))}
@@ -84,7 +84,7 @@ momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-fi
 .sector-rank .sr-lead button{padding:0;background:none;border:0;font:inherit;cursor:pointer;color:inherit}
 .sector-rank .sr-row:hover{background:rgba(22,107,105,.05)}
 .sr-tools{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;margin:4px 2px 6px;flex-wrap:wrap}
-.sr-tools span{opacity:.6}
+.sr-tools span{opacity:.6;margin-left:auto}.sr-tools label{display:inline-flex;align-items:center;gap:4px}
 .sr-more{margin:8px auto;display:block;padding:5px 14px;border-radius:8px}
 .sr-note{font-size:11px;opacity:.6;margin:6px 2px}
 @media (max-width:760px){
