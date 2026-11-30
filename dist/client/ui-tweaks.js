@@ -18,7 +18,11 @@ loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},
 /* 圖五：細的自訂捲動指示條（取代原生帶箭頭的捲軸） */
 (()=>{function sync(bar){let t=bar.nextElementSibling;if(!t||!t.classList.contains('tabs-track')){t=document.createElement('div');t.className='tabs-track';t.innerHTML='<i></i>';bar.after(t)}
  const over=bar.scrollWidth>bar.clientWidth+2;t.hidden=!over;if(!over)return;const w=bar.clientWidth/bar.scrollWidth,max=bar.scrollWidth-bar.clientWidth;const i=t.firstElementChild;i.style.width=(w*100)+'%';i.style.left=((max?bar.scrollLeft/max:0)*(1-w)*100)+'%'}
- document.addEventListener('scroll',e=>{if(e.target?.classList?.contains('momentum-controls'))sync(e.target)},true);
+ let savedLeft=0;
+ document.addEventListener('scroll',e=>{if(e.target?.classList?.contains('momentum-controls')){savedLeft=e.target.scrollLeft;sync(e.target)}},true);
+ /* 排行榜每次更新會重畫整列分頁：在畫面繪出前立刻補回指示條並還原捲動位置，避免指示條一直閃 */
+ const fix=()=>document.querySelectorAll('.momentum-controls').forEach(bar=>{if(bar.nextElementSibling?.classList.contains('tabs-track')&&bar.dataset.trackReady)return;bar.dataset.trackReady='1';if(savedLeft&&!bar.scrollLeft)bar.scrollLeft=savedLeft;sync(bar)});
+ new MutationObserver(fix).observe(document.documentElement,{childList:true,subtree:true});
  setInterval(()=>document.querySelectorAll('.momentum-controls').forEach(sync),800);addEventListener('resize',()=>document.querySelectorAll('.momentum-controls').forEach(sync));})();
 /* 排行榜防跳動：
    1) 分數相差不到 0.6 分的兩檔，維持上一次的先後順序（避免盤中小波動造成來回對調）。
