@@ -1348,6 +1348,31 @@ async function runTierPipeline(env,origin,limit=4){
  finally{await db.prepare("UPDATE tier_state SET lease_until=0 WHERE id='pipeline' AND info=?").bind(token).run()}
 }
 /* 個股過往綜合評分：每天收盤層級資料（tier_days）裡的技術、籌碼、延續性、大戶位階，依動能權重合成。 */
+
+// Weekly backup of non-personal history tables (no account, member or payment data).
+const BACKUP_TABLES={tier_days:'date',tier_calendar:'date',momentum_sessions:'session_date',main_force_history:'symbol,date'};
+let ghJwksCache=null;
+function b64urlBytes(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const b=atob(s),o=new Uint8Array(b.length);for(let i=0;i<b.length;i++)o[i]=b.charCodeAt(i);return o}
+async function verifyGithubOidc(token){
+ const parts=String(token||'').split('.');if(parts.length!==3)return false;
+ const dec=x=>JSON.parse(new TextDecoder().decode(b64urlBytes(x))),head=dec(parts[0]),body=dec(parts[1]);
+ if(head.alg!=='RS256')return false;
+ if(!ghJwksCache||ghJwksCache.at<Date.now()-3600e3){const r=await fetch('https://token.actions.githubusercontent.com/.well-known/jwks');ghJwksCache={at:Date.now(),keys:(await r.json()).keys||[]}}
+ const jwk=ghJwksCache.keys.find(k=>k.kid===head.kid);if(!jwk)return false;
+ const key=await crypto.subtle.importKey('jwk',{kty:jwk.kty,n:jwk.n,e:jwk.e,alg:'RS256',ext:true},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+ const ok=await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,b64urlBytes(parts[2]),new TextEncoder().encode(parts[0]+'.'+parts[1]));
+ return ok&&body.iss==='https://token.actions.githubusercontent.com'&&body.aud==='sector-atlas-backup'&&body.repository==='jimmylu0110-max/sector-atlas'&&body.ref==='refs/heads/main'&&body.exp>Date.now()/1000;
+}
+async function historyBackupResponse(request,env){
+ let ok=false;try{ok=await verifyGithubOidc((request.headers.get('authorization')||'').replace(/^Bearer\s+/i,''))}catch{}
+ if(!ok)return new Response('forbidden',{status:403});
+ const url=new URL(request.url),table=url.searchParams.get('table');
+ if(!table)return Response.json({tables:Object.keys(BACKUP_TABLES)});
+ if(!Object.hasOwn(BACKUP_TABLES,table))return new Response('unknown table',{status:400});
+ const offset=Math.max(0,Number(url.searchParams.get('offset'))||0),limit=200;
+ try{const r=await env.DB.prepare(`SELECT * FROM ${table} ORDER BY ${BACKUP_TABLES[table]} LIMIT ? OFFSET ?`).bind(limit,offset).all();const rows=r.results||[];return Response.json({table,rows,next:rows.length===limit?offset+limit:null},{headers:{'cache-control':'no-store'}})}
+ catch{return Response.json({table,rows:[],next:null,missing:true})}
+}
 async function scoreHistoryResponse(request,env){
  const symbol=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4}\.(TW|TWO)$/.test(symbol))return json({status:'not_supported',rows:[]},400);
  const cache=caches.default,key=new Request(new URL('/api/score-history-v1?symbol='+symbol,request.url).toString()),hit=await cache.match(key);if(hit)return hit;
@@ -1488,6 +1513,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/holding-share')return holdingShare(request,env);
   if(url.pathname==='/api/valuation-history')return valuationHistoryResponse(request,env);
   if(url.pathname==='/api/score-history')return scoreHistoryResponse(request,env);
+  if(url.pathname==='/api/admin/history-backup')return historyBackupResponse(request,env);
   if(sharedPublicReaders[url.pathname])return publicSnapshotResponse(request,env);
   if(url.pathname==='/api/weighted-ranking')return sharedWeightedRankingResponse(request,env,ctx);
   if(url.pathname==='/api/ranking-continuity')return rankingContinuityResponse(request,env);
