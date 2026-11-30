@@ -212,3 +212,4 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .terminal-add-data .data-order-box.dragging{pointer-events:none;position:relative;z-index:5;transition:none!important;opacity:.95}
 
 .report-rank-note{display:block;font-size:11px;opacity:.6;margin-top:2px}
+.report-sub-paren{font-size:12px;opacity:.75;margin-left:2px;font-weight:500}
