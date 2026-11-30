@@ -209,3 +209,4 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 /* 手機：顯示順序方塊用手指直接拖曳排序（不讓瀏覽器把手勢當成捲動） */
 .terminal-add-data .data-order-box{touch-action:none;-webkit-touch-callout:none}
 @media (pointer:coarse){.terminal-add-data .data-order-box{padding:8px 12px;font-size:14px}.terminal-add-data .data-order-boxes{gap:8px}}
+.terminal-add-data .data-order-box.dragging{pointer-events:none;position:relative;z-index:5;transition:none!important;opacity:.95}
