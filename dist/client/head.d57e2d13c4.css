@@ -1038,7 +1038,7 @@ html[data-theme="dark"] .peer-mid,html[data-theme="level-1"] .peer-mid,html[data
 
 .river-position{margin:.45rem 0 .75rem;padding:.55rem .8rem;border:1px solid var(--border,currentColor);border-radius:.55rem}.river-position strong{font-size:1.25em}.river-scale{position:relative;height:7px;margin:.85rem 4px .25rem;border-radius:6px;background:linear-gradient(to right,#16846d 0% 10%,#73bca2 10% 30%,#a2a9ad 30% 70%,#de9546 70% 90%,#cc5060 90% 100%)}.river-scale i{position:absolute;top:-8px;transform:translateX(-50%);border:5px solid transparent;border-top:7px solid currentColor}.river-ends{display:flex;justify-content:space-between;font-size:.8em}.river-position small{font-size:.82em}
 
-/* ui-tweaks.css?v=27 */
+/* ui-tweaks.css?v=28 */
 /* 2026-11-28 user requests */
 /* 圖四：拿掉右上的更新按鈕（資料已自動更新） */
 header .live-status{display:none!important}
@@ -1253,3 +1253,4 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .terminal-add-data .data-order-box.dragging{pointer-events:none;position:relative;z-index:5;transition:none!important;opacity:.95}
 
 .report-rank-note{display:block;font-size:11px;opacity:.6;margin-top:2px}
+.report-sub-paren{font-size:12px;opacity:.75;margin-left:2px;font-weight:500}
