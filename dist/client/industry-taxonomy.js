@@ -16,6 +16,7 @@ const industryFamilies=[
  ['packaging','封裝、電路板與通路',['boardmat','pcb','packaging','official-29']]
 ];
 const finerIndustryGroups=[
+ {id:'server-csp-racks',name:'雲端業者客製機櫃',parent:'server',families:['ai'],symbols:['6669'],role:'緯穎為大型雲端服務商設計伺服器與整櫃系統，將運算、網路、供電及散熱整合後交付。它在這裡是設備供應商，雲端服務商是下游客戶。',source:'https://www.wiwynn.com/solutions'},
  {id:'asic-ip',name:'客製ASIC／矽智財',parent:'design',symbols:['3443','3661','3035'],role:'以客製晶片設計服務、矽智財授權及量產服務取得收入；授權、設計服務與量產收入應分開比較。'},
  {id:'soc',name:'SoC／通訊晶片',parent:'design',symbols:['2454'],role:'系統單晶片整合運算與連線功能；出貨量、產品組合及研發費用決定獲利。'},
  {id:'dram',name:'DRAM／利基記憶體',parent:'memory',symbols:['2408','2344'],role:'產品包括DRAM或利基型記憶體；不得把一般DRAM廠直接當作HBM供應商。'},
