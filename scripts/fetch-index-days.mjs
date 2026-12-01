@@ -23,6 +23,15 @@ for (let k = months - 1; k >= 0; k--) {
   if (t?.data) merge('TPEX', t.data.map(r => ({ date: String(r[0]).replace(/\//g, '-'), o: num(r[1]), h: num(r[2]), l: num(r[3]), c: num(r[4]) })).filter(ok));
   else console.log('TPEx month failed', y, mo);
   await sleep(3500);
+  // 成交量（股）：證交所 FMTQIK 成交股數；櫃買 日成交量值指數（千股）
+  const vol = (market, map) => { for (const r of store[market]) if (map.has(r.date)) r.v = map.get(r.date); };
+  const fq = await get(`https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=${y}${mo}01&response=json`);
+  if (fq?.stat === 'OK') vol('TWSE', new Map((fq.data || []).map(r => { const [ry, rm, rd] = String(r[0]).split('/'); return [`${Number(ry) + 1911}-${rm}-${rd}`, num(r[1])]; }).filter(([, v]) => v)));
+  await sleep(3500);
+  const ti = await get(`https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingIndex?date=${y}/${mo}/01&response=json`);
+  const tt = ti?.tables?.[0];
+  if (tt?.data) vol('TPEX', new Map(tt.data.map(r => { const [ry, rm, rd] = String(r[0]).split('/'); const v = num(r[1]); return [`${Number(ry) + 1911}-${rm}-${rd}`, v ? v * 1000 : null]; }).filter(([, v]) => v)));
+  await sleep(3500);
 }
 store.fetchedAt = new Date().toISOString();
 fs.mkdirSync('dist/client/data', { recursive: true });
