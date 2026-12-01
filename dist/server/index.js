@@ -1184,12 +1184,12 @@ function marketMarginTotals(d,market,date){
 async function marketDayResponse(request,env){
  const u=new URL(request.url),market=u.searchParams.get('market'),date=u.searchParams.get('date');
  if(!['TWSE','TPEX'].includes(market)||!/^20\d{2}-\d{2}-\d{2}$/.test(date||''))return json({error:'invalid market/date'},400);
- const key=new Request(u.origin+'/api/market-day-v4?market='+market+'&date='+date),cache=caches.default,saved=await cacheRead(cache,key);if(saved)return saved;
+ const key=new Request(u.origin+'/api/market-day-v5?market='+market+'&date='+date),cache=caches.default,saved=await cacheRead(cache,key);if(saved)return saved;
  const compact=date.replace(/-/g,''),slash=date.replace(/-/g,'/'),urls=market==='TWSE'?[`https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json&dayDate=${compact}`,`https://www.twse.com.tw/exchangeReport/MI_MARGN?response=json&date=${compact}&selectType=ALL`]:[`https://www.tpex.org.tw/www/zh-tw/insti/summary?type=Daily&date=${slash}&response=json`,`https://www.tpex.org.tw/www/zh-tw/margin/balance?date=${slash}&response=json`];
  const results=await Promise.allSettled(urls.map(url=>external(url,12000)));
- // 櫃買中心擋這個機房時，改讀 GitHub 每天收盤後抓好的原始資料（scripts/fetch-index-days.mjs）。
- if(market==='TPEX'&&(results[0].status!=='fulfilled'||results[1].status!=='fulfilled'))try{const a=await env.ASSETS.fetch(new Request(u.origin+'/data/market-day/TPEX-'+date+'.json'));if(a.ok){const saved=await a.json();if(results[0].status!=='fulfilled'&&saved.flows)results[0]={status:'fulfilled',value:saved.flows};if(results[1].status!=='fulfilled'&&saved.margin)results[1]={status:'fulfilled',value:saved.margin}}}catch{}
- const row={date,...marketFlowTotals(results[0].value,market,date),...marketMarginTotals(results[1].value,market,date)};
+ let row={date,...marketFlowTotals(results[0].value,market,date),...marketMarginTotals(results[1].value,market,date)};
+ // 櫃買中心擋這個機房（或回傳空資料）時，改讀 GitHub 每天收盤後抓好的原始資料（scripts/fetch-index-days.mjs）。
+ if(market==='TPEX'&&!(valid(row.foreign)&&valid(row.margin)))try{const a=await env.ASSETS.fetch(new Request(u.origin+'/data/market-day/TPEX-'+date+'.json'));if(a.ok){const saved=await a.json(),f=saved.flows?marketFlowTotals(saved.flows,market,date):{},m=saved.margin?marketMarginTotals(saved.margin,market,date):{};row={date,...f,...m,...Object.fromEntries(Object.entries(row).filter(([k,v])=>k!=='date'&&valid(v)))}}}catch{}
  const complete=['foreign','trust','margin','marginChange'].every(k=>valid(row[k])),any=['foreign','trust','margin'].some(k=>valid(row[k])),response=json({market,row,status:complete?'ok':any?'partial':'unavailable',unit:'TWD',sources:urls,fetchedAt:new Date().toISOString()});
  const recent=date>=new Date(Date.now()+8*3600000-7*86400000).toISOString().slice(0,10);
  response.headers.set('cache-control',complete?`public,max-age=${recent?60:21600}`:'public,max-age=60');return cacheWrite(cache,key,response);
