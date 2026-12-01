@@ -1192,11 +1192,13 @@ async function marketDayResponse(request){
  response.headers.set('cache-control',complete?`public,max-age=${recent?60:21600}`:'public,max-age=60');return cacheWrite(cache,key,response);
 }
 function normalizeMarketIndex(data,market){return(data||[]).filter(r=>r.stock_id===(market==='TWSE'?'TAIEX':'TPEx')&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&[r.open,r.max,r.min,r.close].every(v=>valid(v)&&v>0)&&r.max>=Math.max(r.open,r.close)&&r.min<=Math.min(r.open,r.close)).map(r=>({date:r.date,o:r.open,h:r.max,l:r.min,c:r.close,v:r.Trading_Volume})).sort((a,b)=>a.date.localeCompare(b.date))}
-async function marketIndexResponse(request){
+async function marketIndexResponse(request,env){
  const u=new URL(request.url),market=u.searchParams.get('market');if(!['TWSE','TPEX'].includes(market))return json({error:'invalid market'},400);
- const cache=caches.default,key=new Request(u.origin+'/api/market-index-v2?market='+market),saved=await cacheRead(cache,key);if(saved)return saved;
+ const cache=caches.default,key=new Request(u.origin+'/api/market-index-v3?market='+market),saved=await cacheRead(cache,key);if(saved)return saved;
  const cutoff=new Date();cutoff.setUTCFullYear(cutoff.getUTCFullYear()-3);const start=cutoff.toISOString().slice(0,10);let bars=[];try{const d=await external('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id='+(market==='TWSE'?'TAIEX':'TPEx')+'&start_date='+start,20000);bars=normalizeMarketIndex(d.data,market)}catch{}
- const response=json({market,bars,status:bars.length?'ok':'unavailable',source:'FinMind · 交易所指數歷史',fetchedAt:new Date().toISOString()});response.headers.set('cache-control',bars.length?'public,max-age=1800':'public,max-age=60');return cacheWrite(cache,key,response);
+ // FinMind 停更或缺日時，用交易所官方月查詢的每日開高低收補齊（scripts/fetch-index-days.mjs，每天收盤後更新）。
+ try{const a=await env.ASSETS.fetch(new Request(u.origin+'/data/index-days.json'));if(a.ok){const extra=(await a.json())[market]||[],m=new Map(bars.map(b=>[b.date,b]));for(const r of extra)if(!m.has(r.date))m.set(r.date,{date:r.date,o:r.o,h:r.h,l:r.l,c:r.c,v:null});bars=[...m.values()].sort((a,b)=>a.date.localeCompare(b.date))}}catch{}
+ const response=json({market,bars,status:bars.length?'ok':'unavailable',source:'FinMind · 交易所指數歷史（缺日以證交所／櫃買中心月查詢補齊）',fetchedAt:new Date().toISOString()});response.headers.set('cache-control',bars.length?'public,max-age=1800':'public,max-age=60');return cacheWrite(cache,key,response);
 }
 function normalizeLiveIndices(d){const rows={};for(const r of d?.msgArray||[]){const market=r.ex==='tse'&&r.c==='t00'?'TWSE':r.ex==='otc'&&r.c==='o00'?'TPEX':null;if(!market||!/^\d{8}$/.test(r.d||''))continue;const date=r.d.slice(0,4)+'-'+r.d.slice(4,6)+'-'+r.d.slice(6),bar={date,o:marketNumber(r.o),h:marketNumber(r.h),l:marketNumber(r.l),c:marketNumber(r.z),reference:marketNumber(r.y),time:r.t};if([bar.o,bar.h,bar.l,bar.c].every(v=>valid(v)&&v>0)&&bar.h>=Math.max(bar.o,bar.c)&&bar.l<=Math.min(bar.o,bar.c))rows[market]=bar}return rows}
 async function marketLiveResponse(request){if(new URL(request.url).searchParams.get('raw')==='1'){try{const d=await external('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw%7Cotc_o00.tw&json=1&delay=0&_='+Date.now(),8000);return json({raw:(d?.msgArray||[]).map(r=>({ex:r.ex,c:r.c,d:r.d,t:r.t,o:r.o,h:r.h,l:r.l,z:r.z,y:r.y})),rtcode:d?.rtcode,keys:Object.keys(d||{})})}catch(e){return json({error:String(e?.message||e)})}}const cache=caches.default,key=new Request(new URL(request.url).origin+'/api/market-live-v1'),saved=await cacheRead(cache,key);if(saved)return saved;let rows={};const misUrl='https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw%7Cotc_o00.tw&json=1&delay=0&_='+Date.now();try{rows=normalizeLiveIndices(await external(misUrl,6000))}catch{}
@@ -1575,7 +1577,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/forecast')return forecastResponse(request);
   if(url.pathname==='/api/fundamentals')return fundamentalsResponse(request);
   if(url.pathname==='/api/flows')return flowResponse(request);
-  if(url.pathname==='/api/market-index')return marketIndexResponse(request);
+  if(url.pathname==='/api/market-index')return marketIndexResponse(request,env);
   if(url.pathname==='/api/market-day')return marketDayResponse(request);
   if(url.pathname==='/api/market-live')return marketLiveResponse(request);
   if(url.pathname==='/api/global-benchmark')return globalBenchmarkResponse(request);

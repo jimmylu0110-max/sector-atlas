@@ -1,0 +1,30 @@
+// 加權指數與櫃買指數的每日開高低收（官方月查詢），補在 FinMind 歷史之後。
+// Writes dist/client/data/index-days.json {TWSE:[{date,o,h,l,c}], TPEX:[...], fetchedAt}
+// Usage: node scripts/fetch-index-days.mjs [months=2]
+import fs from 'node:fs';
+const months = Number(process.argv[2]) || 2, file = 'dist/client/data/index-days.json';
+const UA = { 'user-agent': 'Mozilla/5.0 SectorAtlas/1.0', accept: 'application/json' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const num = s => { const v = Number(String(s).replace(/,/g, '')); return Number.isFinite(v) && v > 0 ? v : null; };
+const get = async url => { for (let i = 0; i < 3; i++) { try { const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(30000) }); if (r.ok) return await r.json(); } catch {} await sleep(4000 * (i + 1)); } return null; };
+let store = { TWSE: [], TPEX: [] };
+try { store = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+const merge = (market, rows) => { const m = new Map((store[market] || []).map(r => [r.date, r])); for (const r of rows) m.set(r.date, r); store[market] = [...m.values()].sort((a, b) => a.date.localeCompare(b.date)); };
+const ok = r => r && [r.o, r.h, r.l, r.c].every(v => v) && r.h >= Math.max(r.o, r.c) && r.l <= Math.min(r.o, r.c);
+const now = new Date(Date.now() + 8 * 3600e3);
+for (let k = months - 1; k >= 0; k--) {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - k, 1)), y = d.getUTCFullYear(), mo = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const tw = await get(`https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=${y}${mo}01&response=json`);
+  if (tw?.stat === 'OK') merge('TWSE', (tw.data || []).map(r => { const [ry, rm, rd] = String(r[0]).split('/'); return { date: `${Number(ry) + 1911}-${rm}-${rd}`, o: num(r[1]), h: num(r[2]), l: num(r[3]), c: num(r[4]) }; }).filter(ok));
+  else console.log('TWSE month failed', y, mo);
+  await sleep(3500);
+  const tp = await get(`https://www.tpex.org.tw/www/zh-tw/indexInfo/inx?date=${y}/${mo}/01&response=json`);
+  const t = tp?.tables?.[0];
+  if (t?.data) merge('TPEX', t.data.map(r => ({ date: String(r[0]).replace(/\//g, '-'), o: num(r[1]), h: num(r[2]), l: num(r[3]), c: num(r[4]) })).filter(ok));
+  else console.log('TPEx month failed', y, mo);
+  await sleep(3500);
+}
+store.fetchedAt = new Date().toISOString();
+fs.mkdirSync('dist/client/data', { recursive: true });
+fs.writeFileSync(file, JSON.stringify(store));
+console.log('TWSE', store.TWSE.length, store.TWSE.at(-1)?.date, 'TPEX', store.TPEX.length, store.TPEX.at(-1)?.date);
