@@ -36,7 +36,7 @@ for (let k = months - 1; k >= 0; k--) {
 // 櫃買的大盤法人買賣超與融資餘額：伺服器（Cloudflare）連不到櫃買中心，改在這裡抓原始資料存檔，伺服器讀檔換算。
 {
   const dir = 'dist/client/data/market-day'; fs.mkdirSync(dir, { recursive: true });
-  const days = [...new Set((store.TPEX || []).map(r => r.date))].slice(-8);
+  const days = [...new Set((store.TPEX || []).map(r => r.date))].slice(-30);
   for (const date of days) {
     const file = `${dir}/TPEX-${date}.json`;
     let prev = null; try { prev = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
