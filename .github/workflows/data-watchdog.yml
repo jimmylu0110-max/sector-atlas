@@ -1,8 +1,8 @@
 name: data-watchdog
-# GitHub 排程偶爾會延遲或漏跑：每 30 分鐘檢查當天收盤資料是否已進來，沒有就補觸發對應工作。
+# GitHub 排程偶爾會延遲或漏跑：每小時檢查當天收盤資料是否已進來，沒有就補觸發對應工作。
 on:
   schedule:
-    - cron: '5,35 8-15 * * 1-5'   # 16:05–23:35 Taipei, weekdays
+    - cron: '5 8-15 * * 1-5'   # 16:05–23:05 Taipei hourly, weekdays
   workflow_dispatch:
 permissions:
   contents: read

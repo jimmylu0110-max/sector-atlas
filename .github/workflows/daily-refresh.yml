@@ -9,7 +9,7 @@ on:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 75
     env:
       SITE_BASE: https://sector-atlas.jimmylu0110.workers.dev
     steps:
@@ -21,6 +21,7 @@ jobs:
       - name: Refresh financial statements and TDCC holders (oldest first)
         run: python3 scripts/refresh-financial-ownership.py --output financial-report.json
         continue-on-error: true
+        timeout-minutes: 30   # 由最久沒更新的公司開始，每天做 30 分鐘、隔天接續；最新季報另由 mops-financials 每天更新
       - name: Refresh all public data through the site
         run: python3 scripts/scheduled-refresh.py ${{ inputs.verify_only && '--verify' || '' }}
       - name: Health check
