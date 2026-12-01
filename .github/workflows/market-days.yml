@@ -21,7 +21,7 @@ jobs:
         with: {node-version: 22}
       - run: node scripts/fetch-market-days.mjs ${{ inputs.days || '5' }}
       - name: Index daily OHLC (TAIEX / TPEx)
-        run: node scripts/fetch-index-days.mjs 2
+        run: node scripts/fetch-index-days.mjs 3
         continue-on-error: true
       - name: Commit if changed
         run: |
