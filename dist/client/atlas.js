@@ -49,7 +49,12 @@ const atlasHeading=document.querySelector('h1');
 if(atlasHeading)atlasHeading.textContent='產業鏈強度，一眼看全局。';
 const researchRoot=$('#research');const researchDetails=document.createElement('div');researchDetails.className='all-research';document.querySelector('.mapnote').after(researchDetails);researchDetails.append(researchRoot);document.querySelector('.group-strip').hidden=true;
 function updateScoreNote(){const n=$('#scoreNote');n.textContent=scoreMode==='technical'?'目前顯示技術強度；籌碼缺漏不補零。切換「法人買盤」查看獨立交易資料。':scoreMode==='chips'?'法人買盤只涵蓋外資與投信近5日買超頻率、淨買力度與連買天數；依已取得成分計分並列覆蓋數，缺資料不補零。':'固定權重：技術50%＋法人買盤30%＋延續性20%；僅計三項齊備的成分股，覆蓋不足標示部分資料，完整覆蓋才列板塊排名。';const dates=[...new Set(Object.values(quotes).map(q=>q.date).filter(Boolean))].sort();const flowDate=Object.keys(flowDays).filter(k=>flowDays[k].status==='ok').sort().at(-1);n.textContent+=' 行情日期 '+(dates.length?dates[0]+'～'+dates.at(-1):'載入中')+'；法人截止 '+(flowDate||'未取得')+'。';}
-function connectionsBlock(c){return `<section class="connections"><h3>上下游關係</h3>${[['上游',0,1],['下游',1,0]].map(([label,target,match])=>`<h4>${label}</h4><div>${edges.filter(e=>e[match]===c.id).map(e=>`<button data-jump="${e[target]}">${chain.find(x=>x.id===e[target]).name}<small>${e[2]}</small></button>`).join('')||'本圖範圍之外'}</div>`).join('')}</section>`;}
+function connectionsBlock(c){
+ const related=edges.filter(e=>e[0]===c.id||e[1]===c.id);
+ const hierarchy=e=>e[2]==='分類細分';
+ const buttons=list=>list.map(([id,label])=>{const g=chain.find(x=>x.id===id);return g?`<button data-jump="${g.id}">${esc(g.name)}<small>${esc(label||'')}</small></button>`:''}).join('');
+ return `<section class="connections"><h3>產業網絡</h3><p>點選環節可切換查看；箭頭由上游指向下游。產業用途關係不代表個別公司已有供貨合約。</p>${[['上游｜需要哪些投入',0,1],['下游｜產品用在哪裡',1,0]].map(([label,target,match])=>`<h4>${label}</h4><div>${buttons(related.filter(e=>!hierarchy(e)&&e[match]===c.id).map(e=>[e[target],e[2]]))||'目前尚未建立關係'}</div>`).join('')}${related.some(hierarchy)?`<h4>分類總覽與細分環節</h4><div>${buttons(related.filter(hierarchy).map(e=>[e[0]===c.id?e[1]:e[0],'分類關係']))}</div>`:''}</section>`;
+}
 
 
 function cashFlowMargin(co){return ratio(fval(co,'OperatingCashFlow'),fval(co,'TotalRevenue'))}
