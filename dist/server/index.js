@@ -1181,12 +1181,15 @@ function marketMarginTotals(d,market,date){
  if(!row)return{};const previous=marketNumber(row[market==='TWSE'?4:2]),balance=marketNumber(row[market==='TWSE'?5:6]);
  return valid(previous)&&valid(balance)?{margin:balance*1000,marginChange:(balance-previous)*1000}:{};
 }
-async function marketDayResponse(request){
+async function marketDayResponse(request,env){
  const u=new URL(request.url),market=u.searchParams.get('market'),date=u.searchParams.get('date');
  if(!['TWSE','TPEX'].includes(market)||!/^20\d{2}-\d{2}-\d{2}$/.test(date||''))return json({error:'invalid market/date'},400);
- const key=new Request(u.origin+'/api/market-day-v3?market='+market+'&date='+date),cache=caches.default,saved=await cacheRead(cache,key);if(saved)return saved;
+ const key=new Request(u.origin+'/api/market-day-v4?market='+market+'&date='+date),cache=caches.default,saved=await cacheRead(cache,key);if(saved)return saved;
  const compact=date.replace(/-/g,''),slash=date.replace(/-/g,'/'),urls=market==='TWSE'?[`https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json&dayDate=${compact}`,`https://www.twse.com.tw/exchangeReport/MI_MARGN?response=json&date=${compact}&selectType=ALL`]:[`https://www.tpex.org.tw/www/zh-tw/insti/summary?type=Daily&date=${slash}&response=json`,`https://www.tpex.org.tw/www/zh-tw/margin/balance?date=${slash}&response=json`];
- const results=await Promise.allSettled(urls.map(url=>external(url,12000))),row={date,...marketFlowTotals(results[0].value,market,date),...marketMarginTotals(results[1].value,market,date)};
+ const results=await Promise.allSettled(urls.map(url=>external(url,12000)));
+ // 櫃買中心擋這個機房時，改讀 GitHub 每天收盤後抓好的原始資料（scripts/fetch-index-days.mjs）。
+ if(market==='TPEX'&&(results[0].status!=='fulfilled'||results[1].status!=='fulfilled'))try{const a=await env.ASSETS.fetch(new Request(u.origin+'/data/market-day/TPEX-'+date+'.json'));if(a.ok){const saved=await a.json();if(results[0].status!=='fulfilled'&&saved.flows)results[0]={status:'fulfilled',value:saved.flows};if(results[1].status!=='fulfilled'&&saved.margin)results[1]={status:'fulfilled',value:saved.margin}}}catch{}
+ const row={date,...marketFlowTotals(results[0].value,market,date),...marketMarginTotals(results[1].value,market,date)};
  const complete=['foreign','trust','margin','marginChange'].every(k=>valid(row[k])),any=['foreign','trust','margin'].some(k=>valid(row[k])),response=json({market,row,status:complete?'ok':any?'partial':'unavailable',unit:'TWD',sources:urls,fetchedAt:new Date().toISOString()});
  const recent=date>=new Date(Date.now()+8*3600000-7*86400000).toISOString().slice(0,10);
  response.headers.set('cache-control',complete?`public,max-age=${recent?60:21600}`:'public,max-age=60');return cacheWrite(cache,key,response);
@@ -1578,7 +1581,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/fundamentals')return fundamentalsResponse(request);
   if(url.pathname==='/api/flows')return flowResponse(request);
   if(url.pathname==='/api/market-index')return marketIndexResponse(request,env);
-  if(url.pathname==='/api/market-day')return marketDayResponse(request);
+  if(url.pathname==='/api/market-day')return marketDayResponse(request,env);
   if(url.pathname==='/api/market-live')return marketLiveResponse(request);
   if(url.pathname==='/api/global-benchmark')return globalBenchmarkResponse(request);
   if(url.pathname==='/api/quotes')return quoteResponse(request);

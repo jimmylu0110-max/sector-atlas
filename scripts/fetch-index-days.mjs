@@ -33,6 +33,22 @@ for (let k = months - 1; k >= 0; k--) {
   if (tt?.data) vol('TPEX', new Map(tt.data.map(r => { const [ry, rm, rd] = String(r[0]).split('/'); const v = num(r[1]); return [`${Number(ry) + 1911}-${rm}-${rd}`, v ? v * 1000 : null]; }).filter(([, v]) => v)));
   await sleep(3500);
 }
+// 櫃買的大盤法人買賣超與融資餘額：伺服器（Cloudflare）連不到櫃買中心，改在這裡抓原始資料存檔，伺服器讀檔換算。
+{
+  const dir = 'dist/client/data/market-day'; fs.mkdirSync(dir, { recursive: true });
+  const days = [...new Set((store.TPEX || []).map(r => r.date))].slice(-8);
+  for (const date of days) {
+    const file = `${dir}/TPEX-${date}.json`;
+    let prev = null; try { prev = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+    if (prev?.flows && prev?.margin) continue;
+    const slash = date.replace(/-/g, '/');
+    const flows = await get(`https://www.tpex.org.tw/www/zh-tw/insti/summary?type=Daily&date=${slash}&response=json`); await sleep(3000);
+    const margin = await get(`https://www.tpex.org.tw/www/zh-tw/margin/balance?date=${slash}&response=json`); await sleep(3000);
+    const ok = j => j && (j.tables?.[0]?.data?.length || j.aaData?.length || j.data?.length);
+    if (ok(flows) || ok(margin)) fs.writeFileSync(file, JSON.stringify({ date, flows: ok(flows) ? flows : prev?.flows || null, margin: ok(margin) ? margin : prev?.margin || null, fetchedAt: new Date().toISOString() }));
+    else console.log('TPEx market-day missing', date);
+  }
+}
 store.fetchedAt = new Date().toISOString();
 fs.mkdirSync('dist/client/data', { recursive: true });
 fs.writeFileSync(file, JSON.stringify(store));
