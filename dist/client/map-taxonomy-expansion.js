@@ -112,3 +112,70 @@ if(nanyaIdentity){
   sectorDialog.querySelector('.sector-detail-header')?.after(section);
  };
 }
+
+const tpexPcbSource='https://ic.tpex.org.tw/introduce.php?ic=L000';
+const tpexPcbStages=[
+ {id:'tpex-pcb-glass',name:'PCB用玻纖紗／玻纖布',products:'用於基板補強與絕緣的玻纖材料',symbols:['1303','1802','1815','3388','5340','5475']},
+ {id:'tpex-pcb-epoxy',name:'PCB用環氧樹脂',products:'用於基板含浸與黏合的環氧樹脂',symbols:['1303','1717','4764']},
+ {id:'tpex-pcb-copper',name:'PCB用銅箔',products:'用於基板導電層的銅箔',symbols:['1303','4989','3388','8358']},
+ {id:'ccl',symbols:['1303','1717','2383','6213','6274','8039']},
+ {id:'pcb-board',symbols:['2313','2368','3037','3044','4958']}
+];
+const tpexPcbCompanies=new Map();
+for(const stage of tpexPcbStages){
+ let group=chain.find(item=>item.id===stage.id);
+ if(!group&&!stage.name)continue;
+ if(!group){
+  group={...chain.find(item=>item.id==='boardmat'),id:stage.id,name:stage.name,
+   products:stage.products,role:stage.products,companies:'',source:tpexPcbSource,
+   row:0,col:0,dcStage:0,taxonomyDetail:true,detailCategory:'PCB上游材料'};
+  chain.push(group);
+ }
+ const members=stage.symbols.map(symbol=>officialStockIdentity.get(symbol)).filter(Boolean);
+ for(const company of members){
+  if(!primaryIndustryForSymbol.has(company.symbol)){
+   const home=companyForSymbol(company.yahoo||company.symbol+'.TW')?.groupId;
+   if(home)primaryIndustryForSymbol.set(company.symbol,home);
+  }
+ }
+ const existing=new Set(parseCompanies(group).map(company=>company.symbol));
+ group.companies=[group.companies,...members.filter(company=>!existing.has(company.symbol))
+  .map(company=>company.symbol+' '+company.name)].filter(Boolean).join('|');
+ tpexPcbCompanies.set(group.id,new Set(members.map(company=>company.symbol)));
+}
+const tpexPcbFamily='pcb-value-chain';
+const tpexPcbIds=tpexPcbStages.map(stage=>stage.id).filter(id=>tpexPcbCompanies.has(id));
+industryFamilies.push([tpexPcbFamily,'PCB 產業鏈（櫃買中心）',tpexPcbIds]);
+const tpexPcbSelect=document.querySelector('[data-industry-family]');
+tpexPcbSelect.add(new Option('PCB 產業鏈（櫃買中心）',tpexPcbFamily));
+try{
+ if(localStorage.getItem('atlas-industry-family-v1')===tpexPcbFamily){
+  industryFamily=tpexPcbFamily;
+  tpexPcbSelect.value=tpexPcbFamily;
+ }
+}catch{}
+const tpexPcbFlows=[
+ ['tpex-pcb-glass','ccl','玻纖補強層'],
+ ['tpex-pcb-epoxy','ccl','樹脂含浸與黏合'],
+ ['tpex-pcb-copper','ccl','導電層'],
+ ['ccl','pcb-board','基板壓合後加工成電路板']
+];
+for(const [from,to,label] of tpexPcbFlows){
+ if(tpexPcbCompanies.has(from)&&tpexPcbCompanies.has(to)&&
+  !edges.some(([a,b])=>a===from&&b===to))edges.push([from,to,label]);
+}
+const tpexPcbEvidenceBase=productFlowEvidence;
+productFlowEvidence=function(from,to){
+ return tpexPcbFlows.some(([a,b])=>a===from&&b===to)?tpexPcbSource:tpexPcbEvidenceBase(from,to);
+};
+const tpexPcbDetailBase=openSectorDetail;
+openSectorDetail=function(id){
+ tpexPcbDetailBase(id);
+ if(!tpexPcbCompanies.has(id))return;
+ const link=document.createElement('a');
+ link.href=tpexPcbSource;
+ link.target='_blank';
+ link.rel='noopener';
+ link.textContent='櫃買中心 PCB 產業鏈資料 ↗';
+ sectorDialog.querySelector('.sector-detail-header')?.after(link);
+};
