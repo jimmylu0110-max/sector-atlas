@@ -32,7 +32,7 @@ function peForwardMarkup(co,data){
  const f=forecastValuations.get(co.yahoo);if(!(f?.eps>0))return '';
  const price=typeof liveMetric==='function'?liveMetric(co,quoteFor(co)).price:quoteFor(co)?.price;if(!finite(price))return '';
  const fpe=price/f.eps,vals=data.rows.map(r=>r.value),p=100*(vals.filter(v=>v<fpe).length+.5*vals.filter(v=>v===fpe).length)/vals.length;
- return `<div class="pe-sum-row"><span class="pe-sum-k">分析師預估</span><b>${decimal(fpe,2)} 倍</b><span>第 ${decimal(p,0)} 百分位</span><strong class="pe-tier pe-tier-${peTierClass(p)}">${riverTier(p)}</strong></div><small class="pe-sum-note">${esc(String(f.year||'').slice(0,4))} 年預估 EPS ${decimal(f.eps,2)} 元・${f.analysts?f.analysts+' 位分析師平均・':''}Yahoo Finance</small>`;
+ return `<div class="pe-sum-row"><span class="pe-sum-k">分析師預估</span><b>${decimal(fpe,2)} 倍</b><span>第 ${decimal(p,0)} 百分位</span><strong class="pe-tier pe-tier-${peTierClass(p)}">${riverTier(p)}</strong></div><small class="pe-sum-note">${esc(String(f.year||'').slice(0,4))} 年預估 EPS ${decimal(f.eps,2)} ${co.market==='TW'?'元':esc(quoteFor(co)?.currency||'')}・${f.analysts?f.analysts+' 位分析師平均・':''}Yahoo Finance</small>`;
 }
 function peTierClass(p){return p<10?'vcheap':p<30?'cheap':p<=70?'mid':p<=90?'rich':'vrich'}
 function peSummaryMarkup(co,data){
