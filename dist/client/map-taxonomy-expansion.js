@@ -42,3 +42,73 @@ const expandedProductFlows=[
 for(const e of expandedProductFlows)edges.push(e.slice(0,3));
 const expandedEvidenceBase=productFlowEvidence;productFlowEvidence=function(a,b){return expandedProductFlows.find(e=>e[0]===a&&e[1]===b)?.[3]||expandedEvidenceBase(a,b)};
 const expandedDetailBase=openSectorDetail;openSectorDetail=function(id){expandedDetailBase(id);const g=chain.find(g=>g.id===id);if(g?.detailCategory){const label=sectorDialog.querySelector('.sector-detail-header small');if(label)label.textContent=g.detailCategory+' · 產品環節'}};
+
+const nanyaProductSource='https://www.npc.com.tw/j2npc/zhtw/prodcate/all';
+const nanyaElectronicsSource='https://cclqc.npc.com.tw/ccl/zh_TW/Index.do';
+const nanyaMapRoles=[
+ {id:'nanya-chemicals',name:'化工原料',stage:0,products:'乙二醇等化工產品',source:nanyaProductSource},
+ {id:'nanya-electronic-materials',name:'銅箔／玻纖布／環氧樹脂',stage:0,products:'銅箔、玻纖布與環氧樹脂',source:nanyaElectronicsSource},
+ {id:'nanya-plastics',name:'塑膠加工',stage:1,products:'PVC膠布、工程塑膠與塑膠加工品',source:nanyaProductSource},
+ {id:'nanya-polyester',name:'聚酯纖維與加工',stage:1,products:'聚酯纖維、絲與布',source:nanyaProductSource},
+ {id:'ccl',name:'銅箔基板／CCL',products:'銅箔基板與半固化片',source:nanyaElectronicsSource}
+];
+const nanyaIdentity=officialStockIdentity.get('1303');
+if(nanyaIdentity){
+ const previousGroup=companyForSymbol(nanyaIdentity.yahoo||'1303.TW')?.groupId;
+ if(previousGroup&&!primaryIndustryForSymbol.has('1303'))primaryIndustryForSymbol.set('1303',previousGroup);
+ for(const role of nanyaMapRoles){
+  let group=chain.find(g=>g.id===role.id);
+  if(!group){
+   group={id:role.id,name:role.name,dcStage:role.stage,dcSector:true,taxonomyDetail:true,
+    row:0,col:0,products:role.products,role:role.products,source:role.source,
+    demand:'',risk:'',metrics:'',moat:'',companies:''};
+   chain.push(group);
+  }
+  if(!parseCompanies(group).some(co=>co.symbol==='1303')){
+   group.companies=[group.companies,'1303 '+nanyaIdentity.name].filter(Boolean).join('|');
+  }
+ }
+ const nanyaFamily='plastics-chemicals-materials';
+ industryFamilies.push([nanyaFamily,'塑化、聚酯與電子材料',[...nanyaMapRoles.map(role=>role.id),'pcb']]);
+ for(const family of ['electronics','packaging']){
+  industryFamilies.find(f=>f[0]===family)[2].push('nanya-electronic-materials');
+ }
+ const familySelect=document.querySelector('[data-industry-family]');
+ const option=new Option('塑化、聚酯與電子材料',nanyaFamily);
+ familySelect.add(option);
+ try{
+  if(localStorage.getItem('atlas-industry-family-v1')===nanyaFamily){
+   industryFamily=nanyaFamily;
+   familySelect.value=nanyaFamily;
+  }
+ }catch{}
+ const nanyaFlows=[
+  ['nanya-chemicals','nanya-polyester','乙二醇用於聚酯生產','https://www.npc.com.tw/npcfile/public/download/csr/2018_CSR_1.pdf#page=40'],
+  ['nanya-electronic-materials','ccl','銅箔、玻纖布與環氧樹脂用於銅箔基板',nanyaElectronicsSource],
+  ['ccl','pcb','銅箔基板用於PCB製造',nanyaElectronicsSource]
+ ];
+ for(const flow of nanyaFlows){
+  if(!edges.some(edge=>edge[0]===flow[0]&&edge[1]===flow[1]))edges.push(flow.slice(0,3));
+ }
+ const baseFlowEvidence=productFlowEvidence;
+ productFlowEvidence=function(from,to){
+  return baseFlowEvidence(from,to)||nanyaFlows.find(flow=>flow[0]===from&&flow[1]===to)?.[3];
+ };
+ const baseCompanyRole=sectorCompanyRole;
+ sectorCompanyRole=function(group,company){
+  const role=company.symbol==='1303'&&nanyaMapRoles.find(item=>item.id===group.id);
+  return role?role.products:baseCompanyRole(group,company);
+ };
+ const baseSectorDetail=openSectorDetail;
+ openSectorDetail=function(id){
+  baseSectorDetail(id);
+  const current=nanyaMapRoles.find(role=>role.id===id);
+  if(!current)return;
+  const section=document.createElement('section');
+  section.className='verified-enterprise-relations';
+  const links=nanyaMapRoles.filter(role=>role.id!==id).map(role=>
+   `<button class="sector-detail-link" data-sector-detail="${esc(role.id)}">${esc(role.name)} ↗</button>`).join('');
+  section.innerHTML=`<h3>${esc(nanyaIdentity.name)} 1303 的其他產業環節</h3><div>${links}</div><a href="${esc(current.source)}" target="_blank" rel="noopener">公司產品資料 ↗</a>`;
+  sectorDialog.querySelector('.sector-detail-header')?.after(section);
+ };
+}
