@@ -10,9 +10,10 @@ function peRiverData(co){
  return {rows,multiples:[.1,.3,.5,.7,.9].map(q)};
 }
 function peRiverWindow(co,n){let v=peRiverView.get(co.yahoo);if(!v&&peRiverPref?.count){const c=Math.min(n,peRiverPref.count);v={start:n-c,count:c}}if(!v)return {start:0,count:n};const count=Math.max(20,Math.min(n,v.count)),start=Math.max(0,Math.min(n-count,v.start));return {start,count}}
+let peRiverForceH=null,peRiverModuleH=null;
 function peRiverSvg(co,data,cursor){
  const {rows,multiples}=data,{start,count}=peRiverWindow(co,rows.length),vis=rows.slice(start,start+count);
- const W=480,H=420,L=44,R=8,T=12,B=26,pw=W-L-R,x=i=>L+(vis.length===1?pw/2:i*pw/(vis.length-1));
+ const W=480,H=peRiverForceH||420,L=44,R=8,T=12,B=26,pw=W-L-R,x=i=>L+(vis.length===1?pw/2:i*pw/(vis.length-1));
  const hi=Math.max(...vis.flatMap(r=>[r.price||0,r.eps*multiples[4]]))*1.08,lo=Math.max(0,Math.min(...vis.flatMap(r=>[r.price||Infinity,r.eps*multiples[0]]))*.9),y=v=>T+(1-(v-lo)/(hi-lo||1))*(H-T-B),yp=v=>T+(1-v/100)*(H-T-B);
  const line=fn=>{let d='',on=false;vis.forEach((r,i)=>{const v=fn(r);if(!finite(v)||v<=0){on=false;return}d+=(on?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1);on=true});return d};
  const bands=multiples.slice(0,-1).map((m,j)=>{const top=vis.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(r.eps*multiples[j+1]).toFixed(1)).join(''),bot=vis.map((r,i)=>[x(i),y(r.eps*m)]).reverse().map(([a,b])=>'L'+a.toFixed(1)+','+b.toFixed(1)).join('');return `<path d="${top}${bot}Z" fill="${peRiverColors[j]}" opacity=".14"/>`}).join('');
@@ -56,7 +57,7 @@ peHistoryChart=function(co){
  let drag=null;
  const ctxOf=svg=>{const co=companyForSymbol(svg.dataset.riverSymbol);const data=co&&peRiverData(co);return co&&data?{co,data}:null};
  const idxAt=(svg,clientX)=>{const m=svg.getScreenCTM();if(!m)return null;const pt=svg.createSVGPoint();pt.x=clientX;pt.y=0;const lx=pt.matrixTransform(m.inverse()).x,n=+svg.dataset.count,L=+svg.dataset.l,pw=+svg.dataset.pw;return Math.max(0,Math.min(n-1,Math.round((lx-L)/pw*(n-1))))};
- const repaint=(svg,cursor)=>{const c=ctxOf(svg);if(!c)return;const wrap=svg.closest('.pe-river-wrap');wrap.innerHTML=peRiverSvg(c.co,c.data,cursor);const ns=wrap.querySelector('.pe-river-svg'),s=+ns.dataset.start,r=c.data.rows[s+(cursor??(+ns.dataset.count-1))];const out=wrap.parentElement.querySelector('.pe-river-readout');if(out)out.innerHTML=peRiverReadout(r,c.data.multiples)};
+ const repaint=(svg,cursor)=>{const c=ctxOf(svg);if(!c)return;const wrap=svg.closest('.pe-river-wrap');peRiverForceH=wrap.closest('.pe-river-card')?peRiverModuleH:null;try{wrap.innerHTML=peRiverSvg(c.co,c.data,cursor)}finally{peRiverForceH=null}const ns=wrap.querySelector('.pe-river-svg'),s=+ns.dataset.start,r=c.data.rows[s+(cursor??(+ns.dataset.count-1))];const out=wrap.parentElement.querySelector('.pe-river-readout');if(out)out.innerHTML=peRiverReadout(r,c.data.multiples)};
  document.addEventListener('pointermove',e=>{const svg=e.target.closest?.('.pe-river-svg');
   if(drag){if(e.pointerId!==drag.id)return;const c=ctxOf(drag.svg);if(!c)return;const n=c.data.rows.length,{count}=peRiverWindow(c.co,n),dx=e.clientX-drag.x,per=drag.width/count,shift=Math.round(-dx/per);if(shift!==drag.applied){peRiverView.set(c.co.yahoo,{start:drag.start+shift,count});drag.applied=shift;repaint(drag.svg=document.querySelector(`.pe-river-svg[data-river-symbol="${CSS.escape(c.co.yahoo)}"]`)||drag.svg)}return}
   if(!svg)return;const i=idxAt(svg,e.clientX);if(i==null||svg.dataset.cursor===String(i))return;repaint(svg,i);const ns=document.querySelector(`.pe-river-svg[data-river-symbol="${CSS.escape(svg.dataset.riverSymbol)}"]`);if(ns)ns.dataset.cursor=String(i)});
@@ -69,11 +70,24 @@ peHistoryChart=function(co){
 })();
 /* 數據卡：「本益比河流圖」可在數據顯示設定勾選、拖曳排序 */
 chipModuleDefs.periver={label:'本益比河流圖',unit:'倍',color:'#e69a3e',carry:true};
+
+/* 附圖區的河流圖：依附圖框可視高度自動調整圖高，整張卡片不用再捲動就能完整看到 */
+function peRiverFitModules(){
+ for(const card of document.querySelectorAll('.pe-river-card')){
+  const box=card.closest('.broker-charts-scroll'),wrap=card.querySelector('.pe-river-wrap'),svg=wrap?.querySelector('.pe-river-svg');if(!box||!svg||card.querySelector('.terminal-module-body')?.hidden)continue;
+  const w=svg.getBoundingClientRect().width;if(!w)continue;
+  const others=card.getBoundingClientRect().height-wrap.getBoundingClientRect().height,avail=box.clientHeight-others-10,maxPx=w*420/480,target=Math.max(150,Math.min(maxPx,avail)),H=Math.round(target*480/w);
+  if(Math.abs((peRiverModuleH||420)-H)<6)continue;peRiverModuleH=H;
+  const c=svg.dataset.riverSymbol&&companyForSymbol(svg.dataset.riverSymbol);if(c){const data=peRiverData(c);if(data){peRiverForceH=H;try{wrap.innerHTML=peRiverSvg(c,data)}finally{peRiverForceH=null}}}
+ }
+}
+addEventListener('resize',()=>{clearTimeout(peRiverFitModules.t);peRiverFitModules.t=setTimeout(peRiverFitModules,200)});
 const peRiverCardBase=terminalModuleCard;
 terminalModuleCard=function(co,id,place){
  if(id!=='chips:periver')return peRiverCardBase(co,id,place);
  if(typeof loadDailyPeHistory==='function')loadDailyPeHistory(co);if(typeof ensureCompanyFinancialData==='function')ensureCompanyFinancialData(co);
- return `<section class="terminal-data-module pe-river-card" data-analysis-module="${id}" data-analysis-drag="${id}"><div class="terminal-module-heading">${terminalModuleTitle(id,'本益比河流圖')}</div><div class="terminal-module-body" ${terminalCollapsedModules.has(id)?'hidden':''}>${peRiverBlock(co).replace(/<h4 class="pe-river-title">[\s\S]*?<\/h4>/,'')}</div></section>`;
+ peRiverForceH=peRiverModuleH;let block;try{block=peRiverBlock(co)}finally{peRiverForceH=null}setTimeout(peRiverFitModules,0);
+ return `<section class="terminal-data-module pe-river-card" data-analysis-module="${id}" data-analysis-drag="${id}"><div class="terminal-module-heading">${terminalModuleTitle(id,'本益比河流圖')}</div><div class="terminal-module-body" ${terminalCollapsedModules.has(id)?'hidden':''}>${block.replace(/<h4 class="pe-river-title">[\s\S]*?<\/h4>/,'')}</div></section>`;
 };
 const peRiverSupportedBase=terminalModuleSupported;
 terminalModuleSupported=function(co,id){return id==='chips:periver'?co.market==='TW':peRiverSupportedBase(co,id)};
@@ -90,7 +104,7 @@ analysisSeries=function(co,id){return id==='chips:periver'?[]:peRiverSeriesBase(
 .pe-band-tag{position:absolute;left:2px;transform:translateY(-50%);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pe-river-svg{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair}
 .pe-river-svg text{font-size:14px;fill:currentColor}.pe-river-svg .pe-band-label{font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
-.pe-river-help{display:block;font-size:11px;opacity:.6;margin-top:2px}
+.pe-river-help{display:block;font-size:11px;opacity:.6;margin-top:2px}.pe-river-card .pe-river-help{display:none}.pe-river-card .pe-summary{padding:6px 8px;margin:2px 0 4px}.pe-river-card .pe-sum-row b,.pe-river-card .pe-tier{white-space:nowrap}.pe-river-card .pe-river-readout{font-size:12px}
 .pe-summary{display:grid;gap:2px;margin:4px 0 8px;padding:8px 10px;border-radius:10px;background:rgba(120,140,150,.1)}
 .pe-sum-row{display:grid;grid-template-columns:6.2em 5.6em 6.2em auto;align-items:baseline;gap:6px;font-variant-numeric:tabular-nums;font-size:13px}
 .pe-sum-k{opacity:.7;font-size:12px}.pe-sum-row b{font-size:15px}
