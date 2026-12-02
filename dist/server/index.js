@@ -415,10 +415,12 @@ function parsePublicOwnership(html,symbol){
  return dates.flatMap((d,i)=>{if(d<String(new Date().getUTCFullYear()-1)+'0101'||!Number.isFinite(a[i])||!Number.isFinite(b[i]))return[];if(b[i]<0||a[i]<b[i]||a[i]>100.02)throw Error('invalid_ratio');return[{date:d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6),over400:a[i],over1000:b[i]}]});
 }
 
-async function ownershipSeriesResponse(request){
- const u=new URL(request.url),symbol=String(u.searchParams.get('symbol')||'').trim(),cache=caches.default,key=new Request(u.origin+'/api/ownership-series-cache-v5-'+symbol);
+async function ownershipSeriesResponse(request,env){
+ const u=new URL(request.url),symbol=String(u.searchParams.get('symbol')||'').trim(),cache=caches.default,key=new Request(u.origin+'/api/ownership-series-cache-v6-'+symbol);
  if(!/^\d{4,6}$/.test(symbol))return json({series:[],status:'invalid_symbol'},400);
  const cached=await cacheRead(cache,key);if(cached)return cached;
+ // 先讀每週預先整理好的檔案（GitHub 每週更新），幾毫秒就能回應；檔案太舊或沒有這檔才去外部網站查。
+ if(env?.ASSETS)try{const a=await env.ASSETS.fetch(new Request(u.origin+'/data/ownership-series/'+symbol+'.json'));if(a.ok){const d=await a.json();if(d.series?.length&&Date.now()-Date.parse(d.last)<16*864e5){const response=json({symbol,series:d.series,status:'ok',source:'TDCC 集保戶股權分散表（每週整理）',first:d.first,last:d.last,fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public,max-age=3600');return cacheWrite(cache,key,response)}}}catch{}
  try{const source='https://norway.twsthr.info/StockHolders.aspx?stock='+symbol,r=await routedFetch(source,{signal:AbortSignal.timeout(14000)});if(r.ok){const series=parsePublicOwnership(await r.text(),symbol);if(series.length){const response=json({symbol,series,status:'ok',source:'TDCC／神秘金字塔公開歷史',sourceUrl:source,first:series[0].date,last:series.at(-1).date,fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public,max-age=900');return cacheWrite(cache,key,response)}}}catch{}
  try{
   const first=await tdccFormSession(),dates=first.dates.slice(0,24);
@@ -1033,7 +1035,7 @@ async function saveOwnershipWeek(db,rows){
 async function persistedOwnershipSeriesResponse(request,env){
  const symbol=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4,6}$/.test(symbol))return json({status:'invalid_symbol',series:[]},400);
  let saved=[];try{const r=await env.DB.prepare('SELECT json_extract(payload,?) AS row FROM public_ownership_weeks ORDER BY date DESC LIMIT 156').bind('$.'+'"'+symbol+'"').all();saved=(r.results||[]).filter(x=>x.row).map(x=>JSON.parse(x.row));}catch{}
- let data;try{data=await(await ownershipSeriesResponse(request)).json()}catch{data={status:'unavailable',series:[]}}
+ let data;try{data=await(await ownershipSeriesResponse(request,env)).json()}catch{data={status:'unavailable',series:[]}}
  const rows=new Map((data.series||[]).map(r=>[r.date,r]));for(const r of saved)rows.set(r.date,r);
  const series=[...rows.values()].sort((a,b)=>a.date.localeCompare(b.date));return json({...data,series,status:series.length?'ok':data.status,complete:data.complete??false,persistedWeeks:saved.length,refreshStatus:data.status==='ok'?'ok':'upstream_unavailable',first:series[0]?.date,last:series.at(-1)?.date});
 }

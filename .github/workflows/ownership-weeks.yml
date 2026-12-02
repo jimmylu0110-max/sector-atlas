@@ -24,11 +24,13 @@ jobs:
           git config user.name "ownership bot"
           git config user.email "bot@users.noreply.github.com"
           node scripts/backfill-ownership-weeks.mjs ${{ inputs.weeks || '6' }}
+      - name: Build per-stock series files
+        run: node scripts/build-ownership-series.mjs
       - name: Commit if changed
         run: |
           git config user.name "ownership bot"
           git config user.email "bot@users.noreply.github.com"
-          git add dist/client/data/ownership
+          git add dist/client/data/ownership dist/client/data/ownership-series
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "集保大戶週資料補齊 $(date -u +%F)"
           for i in 1 2 3 4 5; do git pull --rebase -q && git push && break; sleep 8; done
