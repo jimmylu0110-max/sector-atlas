@@ -5,8 +5,8 @@ function mobileInteractionBusy(){return !!document.querySelector('.stock-termina
 function queueMobileView(key,fn){mobilePendingViews.set(key,fn);if(!mobileRefreshTimer)mobileRefreshTimer=setTimeout(flushMobileViews,350)}
 function flushMobileViews(){mobileRefreshTimer=0;if(mobileInteractionBusy()){mobileRefreshTimer=setTimeout(flushMobileViews,350);return}const work=[...mobilePendingViews.values()];mobilePendingViews.clear();for(const fn of work)fn()}
 document.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.button===0)mobileTouches.add(e.pointerId)},true);
-for(const type of ['pointerup','pointercancel'])document.addEventListener(type,e=>{if(mobileTouches.delete(e.pointerId))mobileQuietUntil=Date.now()+400},true);
-document.addEventListener('scroll',()=>{mobileQuietUntil=Date.now()+400},true);
+for(const type of ['pointerup','pointercancel'])document.addEventListener(type,e=>{if(mobileTouches.delete(e.pointerId))mobileQuietUntil=Date.now()+1000},true);
+document.addEventListener('scroll',()=>{mobileQuietUntil=Date.now()+1000},{capture:true,passive:true});for(const t of ['touchmove','wheel'])document.addEventListener(t,()=>{mobileQuietUntil=Date.now()+1000},{capture:true,passive:true});
 window.addEventListener('blur',()=>{mobileTouches.clear();mobileQuietUntil=Date.now()+400});
 function currentStockViewKey(){return [active,selectedCompany,stockInterval,chartPeriod].join('|')}
 let stableStockViewKey=$('.stock-terminal')?currentStockViewKey():null;

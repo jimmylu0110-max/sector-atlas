@@ -13,7 +13,7 @@ function applyRankingLayout(){
  for(const table of document.querySelectorAll('#momentumBoard .momentum-table,.industry-ranking .momentum-table')){
   // Explicit tracks prevent quote digits from changing auto-table column widths.
   const columnCount=table.querySelectorAll('thead th').length||table.querySelector('tbody tr')?.children.length||0;
-  table.style.setProperty('--rank-columns',String(Math.max(0,columnCount-2)));
+  {const v=String(Math.max(0,columnCount-2));if(table.style.getPropertyValue('--rank-columns')!==v)table.style.setProperty('--rank-columns',v)}
   let tracks=table.querySelector('colgroup');
   if(!tracks){tracks=document.createElement('colgroup');table.prepend(tracks)}
   if(tracks.children.length!==columnCount){tracks.replaceChildren(...Array.from({length:columnCount},()=>document.createElement('col')))}
@@ -22,11 +22,11 @@ function applyRankingLayout(){
   const headers=Array.from(table.querySelectorAll('thead th'));
   for(const row of table.querySelectorAll('tbody tr[data-momentum-stock]')){
    // Rows may retain their marker while a quote refresh replaces their cells.
-   row.dataset.twoRowsReady='true';
+   if(row.dataset.twoRowsReady!=='true')row.dataset.twoRowsReady='true';
    const cells=Array.from(row.children),order=[1,2,3,4,6,7,5,...Array.from({length:Math.max(0,cells.length-8)},(_,i)=>i+8)];
    let position=0;
    for(const index of order){const cell=cells[index],header=headers[index];if(!cell)continue;
-    cell.style.gridColumn=String(2+Math.floor(position/2));cell.style.gridRow=String(1+position%2);position++;
+    const gc=String(2+Math.floor(position/2)),gr=String(1+position%2);if(cell.style.gridColumn!==gc)cell.style.gridColumn=gc;if(cell.style.gridRow!==gr)cell.style.gridRow=gr;position++;
     const source=header?.querySelector('button'),existing=cell.querySelector('.rank-metric-label');
     if(source&&(!existing||existing.dataset.sortKey!==source.dataset.sortKey||existing.dataset.rankSort!==source.dataset.rankSort||existing.textContent!==source.textContent)){existing?.remove();const label=source.cloneNode(true);label.classList.add('rank-metric-label');cell.prepend(label)}
    }

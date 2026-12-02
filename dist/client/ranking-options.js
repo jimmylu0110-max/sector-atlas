@@ -39,7 +39,7 @@ applyRankingLayout=function(){
   const two=table.classList.contains('ranking-two-rows');table.classList.add('ranking-configured');table.style.setProperty('--configured-columns',String(Math.max(1,two?Math.ceil(visible.length/2):visible.length)));
   for(const row of table.querySelectorAll('thead tr,tbody tr')){
    if(row.children.length!==headers.length)continue;
-   [...row.children].forEach((cell,index)=>{const key=keys[index],position=visible.indexOf(key);cell.dataset.rankField=key;cell.classList.toggle('rank-field-hidden',index>0&&position<0);if(index===0){cell.style.gridColumn='1';cell.style.gridRow=two?'1 / span 2':'1';return}cell.style.gridColumn=String(2+(two?Math.floor(position/2):position));cell.style.gridRow=String(two?1+position%2:1)});
+   [...row.children].forEach((cell,index)=>{const key=keys[index],position=visible.indexOf(key),set=(p,v)=>{if(cell.style[p]!==v)cell.style[p]=v};if(cell.dataset.rankField!==key)cell.dataset.rankField=key;const hide=index>0&&position<0;if(cell.classList.contains('rank-field-hidden')!==hide)cell.classList.toggle('rank-field-hidden',hide);if(index===0){set('gridColumn','1');set('gridRow',two?'1 / span 2':'1');return}set('gridColumn',String(2+(two?Math.floor(position/2):position)));set('gridRow',String(two?1+position%2:1))});
   }
  }
 };
