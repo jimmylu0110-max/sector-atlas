@@ -1038,7 +1038,7 @@ html[data-theme="dark"] .peer-mid,html[data-theme="level-1"] .peer-mid,html[data
 
 .river-position{margin:.45rem 0 .75rem;padding:.55rem .8rem;border:1px solid var(--border,currentColor);border-radius:.55rem}.river-position strong{font-size:1.25em}.river-scale{position:relative;height:7px;margin:.85rem 4px .25rem;border-radius:6px;background:linear-gradient(to right,#16846d 0% 10%,#73bca2 10% 30%,#a2a9ad 30% 70%,#de9546 70% 90%,#cc5060 90% 100%)}.river-scale i{position:absolute;top:-8px;transform:translateX(-50%);border:5px solid transparent;border-top:7px solid currentColor}.river-ends{display:flex;justify-content:space-between;font-size:.8em}.river-position small{font-size:.82em}
 
-/* ui-tweaks.css?v=29 */
+/* ui-tweaks.css?v=30 */
 /* 2026-11-28 user requests */
 /* 圖四：拿掉右上的更新按鈕（資料已自動更新） */
 header .live-status{display:none!important}
@@ -1265,3 +1265,5 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .institution-target-mark{height:16px!important;padding:0 1px!important;font:600 8.5px/1 system-ui!important;border-radius:3px!important;flex-direction:row!important;gap:2px;justify-content:center!important}
 .institution-target-mark span{font-size:8px;opacity:.8}
 .institution-target-mark b{font-weight:700}
+.institution-target-mark.target-out{border-style:dashed!important}
+.institution-target-mark{letter-spacing:-.2px!important}
