@@ -269,10 +269,37 @@ async function mergeMopsQuarterly(symbol,quarterly,trailing,values){
    trailing[f]=[...tr,{date:end,value,currency:'TWD',source:'公開資訊觀測站：今年累計＋去年全年－去年同期累計'}];values[f]={asOfDate:end,reportedValue:{raw:value},currencyCode:'TWD'}}}
  for(const f of Object.values(fields)){const qs=(quarterly[f]||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)),last4=qs.slice(-4);if(last4.length<4)continue;const end=last4[3].date,span=(Date.parse(end)-Date.parse(last4[0].date))/864e5;if(span<250||span>300)continue;const tr=trailing[f]||[];if(tr.length&&tr.at(-1).date>=end)continue;const value=last4.reduce((a,b)=>a+b.value,0);trailing[f]=[...tr,{date:end,value,currency:'TWD',source:'近四季合計（含公開資訊觀測站）'}];values[f]={asOfDate:end,reportedValue:{raw:value},currencyCode:'TWD'}}
 }
-async function mergeUsSecQuarterly(symbol,quarterly,env,origin){
- if(!env?.ASSETS||!/^[A-Z]{1,6}$/.test(symbol))return;
- try{const a=await env.ASSETS.fetch(new Request(origin+'/data/us-financials/'+symbol+'.json'));if(!a.ok)return;const d=await a.json();
-  for(const [f,rows] of Object.entries(d.quarterly||{})){const have=quarterly[f]||[];const add=rows.filter(r=>!have.some(h=>Math.abs(Date.parse(h.date)-Date.parse(r.date))<20*864e5));if(add.length)quarterly[f]=[...have,...add].sort((a,b)=>a.date.localeCompare(b.date))}}catch{}
+// 美股長期季度財報：美國證管會 SEC EDGAR companyfacts（免費、免金鑰）。只補 Yahoo 沒有的舊季度。
+// 10-Q 現金流是年初至今累計、第四季只在年報：用「同起點較長期間 − 較短期間」推回單季。結果快取 3 天。
+const SEC_CIK={AMAT:6951,LRCX:707549,KLAC:319201,AXTI:1051627,NVDA:1045810,AMD:2488,GFS:1709048,LITE:1633978,COHR:820318,MU:723125,SNDK:2023554,AMKR:1047127,VICR:751978,AAOI:1158114,CRDO:1807794,ALAB:1736297,ANET:1596532,DELL:1571996,HPE:1645590,VRT:1674101,ETN:1551182,BE:1664703,MSFT:789019,AMZN:1018724,GOOGL:1652044,PLTR:1321655,CRM:1108524,AAPL:320193,SNPS:883241,CDNS:813672,MOD:67347,EME:105634,SMCI:1375365,CRWV:1769628,NBIS:1513845,MARA:1507605,RIOT:1167419,CRCL:1876042,COIN:1679788,MSTR:1050446,AVGO:1730168};
+const SEC_FIELDS={TotalRevenue:{flow:1,tags:['RevenueFromContractWithCustomerExcludingAssessedTax','Revenues','SalesRevenueNet','RevenueFromContractWithCustomerIncludingAssessedTax']},GrossProfit:{flow:1,tags:['GrossProfit']},OperatingIncome:{flow:1,tags:['OperatingIncomeLoss']},NetIncome:{flow:1,tags:['NetIncomeLoss','ProfitLoss']},DilutedEPS:{flow:1,unit:'USD/shares',tags:['EarningsPerShareDiluted','EarningsPerShareBasicAndDiluted']},OperatingCashFlow:{flow:1,tags:['NetCashProvidedByUsedInOperatingActivities','NetCashProvidedByUsedInOperatingActivitiesContinuingOperations']},CapitalExpenditure:{flow:1,sign:-1,tags:['PaymentsToAcquirePropertyPlantAndEquipment','PaymentsToAcquireProductiveAssets']},CashAndCashEquivalents:{tags:['CashAndCashEquivalentsAtCarryingValue','CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents']},Inventory:{tags:['InventoryNet']},StockholdersEquity:{tags:['StockholdersEquity','StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest']}};
+function secQuarterlyFromFacts(json){
+ const gaap=json?.facts?.['us-gaap'];if(!gaap)return {};const dd=(a,b)=>(Date.parse(b)-Date.parse(a))/864e5,since=new Date(Date.now()-11*365*864e5).toISOString().slice(0,10),out={};
+ const latest=(rows,key)=>{const m=new Map();for(const r of rows){const k=key(r),o=m.get(k);if(!o||r.filed>o.filed)m.set(k,r)}return [...m.values()]};
+ for(const [field,cfg] of Object.entries(SEC_FIELDS)){let best=[];
+  for(const tag of cfg.tags){const rows=(gaap[tag]?.units?.[cfg.unit||'USD']||[]).filter(r=>/^10-[QK]/.test(r.form)&&Number.isFinite(r.val));let got=[];
+   if(cfg.flow){const durs=latest(rows.filter(r=>r.start),r=>r.start+'|'+r.end).map(r=>({start:r.start,end:r.end,val:r.val,d:dd(r.start,r.end)})),q=new Map();
+    for(const r of durs)if(r.d>=80&&r.d<=100)q.set(r.end,{value:r.val,derived:false});
+    for(let pass=0;pass<3;pass++)for(const long of durs){if(long.d<170||long.d>380||q.has(long.end))continue;const short=durs.filter(x=>x.start===long.start&&x.end<long.end&&dd(x.end,long.end)>=80&&dd(x.end,long.end)<=100).sort((a,b)=>b.end.localeCompare(a.end))[0];if(short){q.set(long.end,{value:long.val-short.val,derived:true});continue}if(long.d>=350){const inside=[...q.entries()].filter(([e])=>e>long.start&&e<long.end&&dd(e,long.end)>=60);if(inside.length===3)q.set(long.end,{value:long.val-inside.reduce((a,[,v])=>a+v.value,0),derived:true})}}
+    got=[...q.entries()].map(([date,v])=>({date,...v}))}
+   else got=latest(rows.filter(r=>!r.start),r=>r.end).map(r=>({date:r.end,value:r.val}));
+   for(const r of got)if(!best.some(b=>Math.abs(dd(b.date,r.date))<20))best.push(r)}
+  best=best.filter(r=>r.date>=since).sort((a,b)=>a.date.localeCompare(b.date));
+  if(best.length)out[field]=best.map(r=>({date:r.date,value:(cfg.sign||1)*r.value,currency:'USD',source:'SEC EDGAR'+(r.derived?'（由累計數推算單季）':'')}))}
+ return out;
+}
+async function secQuarterly(symbol){
+ const cik=SEC_CIK[symbol];if(!cik)return null;const cache=caches.default,key=new Request('https://sec-cache.local/v1/'+symbol);
+ try{const hit=await cache.match(key);if(hit)return await hit.json()}catch{}
+ const r=await fetch(`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10,'0')}.json`,{headers:{'user-agent':'SectorAtlas jimmylu0110-max@users.noreply.github.com','accept':'application/json'},signal:AbortSignal.timeout(15000)});
+ if(!r.ok)return {error:r.status};const json=await r.json(),quarterly=secQuarterlyFromFacts(json),data={entity:json.entityName,quarterly,fetchedAt:new Date().toISOString()};
+ try{await cache.put(key,new Response(JSON.stringify(data),{headers:{'content-type':'application/json','cache-control':'public,max-age=259200'}}))}catch{}
+ return data;
+}
+async function mergeUsSecQuarterly(symbol,quarterly){
+ if(!/^[A-Z]{1,6}$/.test(symbol))return null;
+ try{const d=await secQuarterly(symbol);if(!d?.quarterly)return d;
+  for(const [f,rows] of Object.entries(d.quarterly)){const have=quarterly[f]||[];const add=rows.filter(r=>!have.some(h=>Math.abs(Date.parse(h.date)-Date.parse(r.date))<20*864e5));if(add.length)quarterly[f]=[...have,...add].sort((a,b)=>a.date.localeCompare(b.date))}return d}catch(e){return {error:String(e.message||e)}}
 }
 async function fundamentalsResponse(request,env){
  const url=new URL(request.url),symbol=(url.searchParams.get('symbol')||'').toUpperCase();if(!/^[A-Z0-9.=-]{1,16}$/.test(symbol))return json({error:'invalid symbol'},400);
@@ -298,13 +325,13 @@ async function fundamentalsResponse(request,env){
   }catch{/* Keep verified existing data if the history service is unavailable. */}
  }
  if(/^\d{4}\.(TW|TWO)$/.test(symbol))try{await mergeMopsQuarterly(symbol,quarterly,trailing,values)}catch{}
- if(!/\.(TW|TWO)$/.test(symbol))await mergeUsSecQuarterly(symbol,quarterly,env,url.origin);
+ let secInfo=null;if(!/\.(TW|TWO)$/.test(symbol))secInfo=await mergeUsSecQuarterly(symbol,quarterly);
  if(/^\d{4}\.(TW|TWO)$/.test(symbol))try{fillQuarterlyEps(quarterly)}catch{}
  const publishedReport=applyPublishedFinancialReport(symbol,values,quarterly,trailing);
  for(const f of new Set([...quarterlyFields,...Object.keys(quarterly)])){const byDate=new Map((quarterly[f]||[]).map(x=>[x.date,x]));quarterly[f]=[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(/\.(TW|TWO)$/.test(symbol)?-12:-44)}
  period=values.TotalRevenue?.asOfDate||null;currency=values.TotalRevenue?.currencyCode||null;
  const latestReportDate=[...Object.values(quarterly).flat(),...Object.values(trailing).flat()].map(r=>r.date).sort().at(-1)||period;
- const missingFields=quarterlyFields.filter(k=>!['CurrentDebtAndCapitalLeaseObligation','LongTermDebtAndCapitalLeaseObligation'].includes(k)&&!quarterly[k]?.length);const response=json({status:missingFields.length?'partial':'ok',missingFields,symbol,values,quarterly,trailing,period,currency,latestReportDate,publishedReport:publishedReport?{date:publishedReport.date,publishedAt:publishedReport.publishedAt,source:publishedReport.source,url:publishedReport.url}:null,refreshAfterSeconds:60,audit:auditFinancialPeriods(quarterly),historyCoverage:Object.fromEntries(quarterlyFields.map(f=>[f,{quarters:quarterly[f]?.length||0,completeTwoYears:(quarterly[f]?.length||0)>=8}])),source:'Yahoo Finance fundamentals timeseries / FinMind quarterly income statements',fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public,max-age=60');return cacheWrite(cache,key,response);
+ const missingFields=quarterlyFields.filter(k=>!['CurrentDebtAndCapitalLeaseObligation','LongTermDebtAndCapitalLeaseObligation'].includes(k)&&!quarterly[k]?.length);const response=json({status:missingFields.length?'partial':'ok',missingFields,symbol,values,quarterly,trailing,period,currency,latestReportDate,publishedReport:publishedReport?{date:publishedReport.date,publishedAt:publishedReport.publishedAt,source:publishedReport.source,url:publishedReport.url}:null,refreshAfterSeconds:60,audit:auditFinancialPeriods(quarterly),historyCoverage:Object.fromEntries(quarterlyFields.map(f=>[f,{quarters:quarterly[f]?.length||0,completeTwoYears:(quarterly[f]?.length||0)>=8}])),source:'Yahoo Finance fundamentals timeseries / FinMind quarterly income statements'+(secInfo?.quarterly?' / SEC EDGAR':''),secStatus:secInfo?(secInfo.error?'error '+secInfo.error:'ok'):undefined,fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public,max-age=60');return cacheWrite(cache,key,response);
  }catch{return json({symbol,values:{},error:'財務資料來源暫時不可用'},502)}
 }
 function flowNumber(v){if(v==null||String(v).trim()===''||String(v).trim()==='--')return null;const n=Number(String(v).replace(/,/g,''));return valid(n)?n:null}
