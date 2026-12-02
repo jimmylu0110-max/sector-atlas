@@ -1,0 +1,26 @@
+name: us-financials
+# 美股長期季度財報（SEC EDGAR，免費）。財報一季才一次，每週抓一次即可。
+on:
+  schedule:
+    - cron: '37 22 * * 2'   # 每週三 06:37 台北（美股財報多在週二盤後公布）
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: {group: us-financials, cancel-in-progress: false}
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node scripts/fetch-us-financials.mjs
+      - name: Commit if changed
+        run: |
+          git config user.name "us financials bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add dist/client/data/us-financials
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "美股季度財報更新（SEC） $(date -u +%F)"
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push && break; sleep 8; done
