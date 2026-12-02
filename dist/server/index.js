@@ -1542,8 +1542,21 @@ async function liveSnapshotResponse(request,env){
  if(!env.MARKET_LIVE)return json({status:'unavailable',reason:'live market not configured'},503);
  try{return await liveObject(env).fetch(request)}catch(e){return json({status:'unavailable'},503)}
 }
+// GitHub 的定時排程常延誤數小時：改由 Cloudflare 排程（準時）在收盤後「叫醒」GitHub 工作。
+// 需要 Cloudflare 秘密變數 GH_DISPATCH_TOKEN（GitHub 細部權限金鑰，只允許本專案 Actions 讀寫）；沒設就不做事。
+const GH_DISPATCH_SLOTS=[['15:45','data-watchdog'],['16:05','data-watchdog'],['17:05','data-watchdog'],['18:05','data-watchdog'],['19:05','data-watchdog'],['20:05','data-watchdog'],['21:40','market-days'],['21:45','pe-days'],['22:30','data-watchdog']];
+async function dispatchGithubJobs(event,env){
+ if(!env.GH_DISPATCH_TOKEN)return;
+ const t=new Date((event.scheduledTime||Date.now())+8*3600e3),dow=t.getUTCDay();if(dow===0||dow===6)return;
+ const hm=String(t.getUTCHours()).padStart(2,'0')+':'+String(Math.floor(t.getUTCMinutes()/5)*5).padStart(2,'0');
+ for(const [slot,wf] of GH_DISPATCH_SLOTS){if(slot!==hm)continue;
+  const r=await fetch(`https://api.github.com/repos/jimmylu0110-max/sector-atlas/actions/workflows/${wf}.yml/dispatches`,{method:'POST',headers:{authorization:'Bearer '+env.GH_DISPATCH_TOKEN,accept:'application/vnd.github+json','user-agent':'sector-atlas-worker','x-github-api-version':'2022-11-28'},body:JSON.stringify({ref:'main'})});
+  try{await env.DB.prepare('CREATE TABLE IF NOT EXISTS gh_dispatch_log (at TEXT,workflow TEXT,status INTEGER)').run();await env.DB.prepare('INSERT INTO gh_dispatch_log VALUES(?,?,?)').bind(new Date().toISOString(),wf,r.status).run()}catch{}}
+}
+async function ghDispatchStatus(env){let rows=[];try{rows=(await env.DB.prepare('SELECT * FROM gh_dispatch_log ORDER BY at DESC LIMIT 20').all()).results||[]}catch{}return json({tokenSet:!!env.GH_DISPATCH_TOKEN,slots:GH_DISPATCH_SLOTS,recent:rows})}
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
+ if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(dispatchGithubJobs(event,env).catch(e=>console.error('gh dispatch',e?.message)));
  if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}));return}
  // Official daily P/E files → D1 (backfill drains a batch every run).
  ctx.waitUntil(ingestPeDays(env,origin).catch(e=>console.error('pe ingest',e?.message)));
@@ -1602,6 +1615,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/ownership-series')return persistedOwnershipSeriesResponse(request,env);
   if(url.pathname==='/api/main-force')return mainForceResponse(request,env);
   if(url.pathname==='/api/forecast')return forecastResponse(request);
+  if(url.pathname==='/api/gh-dispatch-status')return ghDispatchStatus(env);
   if(url.pathname==='/api/fundamentals')return fundamentalsResponse(request);
   if(url.pathname==='/api/flows')return flowResponse(request);
   if(url.pathname==='/api/market-index')return marketIndexResponse(request,env);
