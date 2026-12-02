@@ -26,7 +26,7 @@ function applyRankingLayout(){
    const cells=Array.from(row.children),order=[1,2,3,4,6,7,5,...Array.from({length:Math.max(0,cells.length-8)},(_,i)=>i+8)];
    let position=0;
    for(const index of order){const cell=cells[index],header=headers[index];if(!cell)continue;
-    const gc=String(2+Math.floor(position/2)),gr=String(1+position%2);if(cell.style.gridColumn!==gc)cell.style.gridColumn=gc;if(cell.style.gridRow!==gr)cell.style.gridRow=gr;position++;
+    if(!table.classList.contains('ranking-configured')){const gc=String(2+Math.floor(position/2)),gr=String(1+position%2);if(cell.style.gridColumn!==gc)cell.style.gridColumn=gc;if(cell.style.gridRow!==gr)cell.style.gridRow=gr}position++;/* 已由欄位設定排版時不再覆寫，避免兩邊來回改造成畫面跳動 */
     const source=header?.querySelector('button'),existing=cell.querySelector('.rank-metric-label');
     if(source&&(!existing||existing.dataset.sortKey!==source.dataset.sortKey||existing.dataset.rankSort!==source.dataset.rankSort||existing.textContent!==source.textContent)){existing?.remove();const label=source.cloneNode(true);label.classList.add('rank-metric-label');cell.prepend(label)}
    }
