@@ -20,6 +20,7 @@ async function liveSnapshotTick(){
   if(d.full&&d.count<1000)throw Error('live incomplete');
   const companies=uniqCompanies().filter(co=>co.market==='TW'),bySymbol=new Map(companies.map(co=>[co.yahoo,co])),rows={};
   for(const [s,arr]of Object.entries(d.rows||{}))rows[s]=liveRowObject(s,arr,d.fields,d.statuses);
+  if(typeof applyServerTech==='function')applyServerTech(d,rows);
   liveVersion=d.version;liveFailures=0;liveOk=true;
   if(Object.keys(rows).length){
    const received=applyMarketQuotePage({rows,fetchedAt:d.fetchedAt},bySymbol);

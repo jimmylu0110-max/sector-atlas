@@ -1440,10 +1440,27 @@ const liveTickMs=5000,liveChunk=120,liveRotatingCalls=2;
 function liveTaipeiMinute(now=Date.now()){const t=new Date(now+8*3600000);return {day:t.getUTCDay(),minute:t.getUTCHours()*60+t.getUTCMinutes(),date:t.toISOString().slice(0,10)}}
 function liveInSession(now=Date.now()){const {day,minute}=liveTaipeiMinute(now);return day>0&&day<6&&minute>=510&&minute<816}
 function liveCompact(q){return liveFields.map(k=>k==='status'?Math.max(0,liveStatuses.indexOf(q.status)):valid(q[k])?Math.round(q[k]*10000)/10000:null)}
+
+// 盤中技術評分（與網頁排行榜 technicalQuoteDetail 同一套 11 項規則），由即時報價服務替所有裝置算好。
+// base＝data/tech-base.json 的每檔近 70 根還原收盤、近 21 根最高與成交量（GitHub 每天收盤後更新）。
+function liveTechScore(base,baseDate,arr){
+ if(!base||!arr)return null;const price=arr[0],vol=arr[3],status=liveStatuses[arr[10]],sd=arr[11];
+ if(!valid(price)||!sd||sd<baseDate||!['open','closed','stale'].includes(status)||vol===0)return null;
+ const [cl,hi,vo]=base,newSession=sd>baseDate,a=cl.slice();if(newSession)a.push(price);else a[a.length-1]=price;
+ const prior=newSession?vo.slice(-20):vo.slice(-21,-1),avg=prior.length===20&&prior.every(valid)?prior.reduce((x,y)=>x+y,0)/20:null,rv=avg>0&&valid(vol)?vol/avg:null;
+ if(!valid(rv)||a.length<65)return null;
+ const avgLast=(x,n)=>x.length>=n&&x.slice(-n).every(valid)?x.slice(-n).reduce((p,q)=>p+q,0)/n:null,ma=n=>avgLast(a,n),m5=ma(5),m20=ma(20),m60=ma(60),p20=avgLast(a.slice(0,-5),20),p60=avgLast(a.slice(0,-5),60),clamp=v=>Math.max(0,Math.min(1,v)),r5=price/a[a.length-6]-1,r20=price/a[a.length-21]-1,previous=a[a.length-2],hs=(newSession?hi.slice(-20):hi.slice(-21,-1)).filter(valid),high=hs.length?Math.max(...hs):null;
+ if(![m5,m20,m60,p20,p60,high,r5,r20,previous].every(valid)||[m5,m20,m60,p20,p60,high,previous].some(v=>v<=0))return null;
+ const raw=10*clamp((price/m5-1+.01)/.02)+10*clamp((m5/m20-1+.015)/.03)+10*clamp((m20/m60-1+.02)/.04)+10*clamp((m20/p20-1)/.03)+10*clamp((m60/p60-1)/.015)+10*clamp(r5/.06)+10*clamp(r20/.15)+10*clamp((price/high-.9)/.1)+(price>high?5:0)+10*clamp((rv-.5)/1.5)+(price>previous?5*clamp((rv-.8)/1.2):0),weak=price<m60;
+ return [Math.round(Math.min(weak?25:100,raw)*10)/10,weak?1:0];
+}
 class MarketLive{
  constructor(state,env){globalThis.__liveDirect=true;liveEnvRef=env;this.state=state;this.env=env;this.rows=new Map();this.changed=new Map();this.version=0;this.loaded=false;this.slice=0;this.symbols=null;this.fetchedAt=null;this.sessionDate=null;this.ticks=0;this.lastErrors=0}
  async load(){if(this.loaded)return;this.loaded=true;const saved=await this.state.storage.get('snap');if(saved?.rows){this.rows=new Map(saved.rows);this.version=saved.version||0;this.fetchedAt=saved.fetchedAt||null;this.sessionDate=saved.sessionDate||null;for(const [s] of this.rows)this.changed.set(s,this.version)}}
  async directory(){if(this.symbols)return this.symbols;const r=await this.env.ASSETS.fetch(new Request('https://assets.local/stock-directory.json'));const d=r.ok?await r.json():{};this.symbols=[...new Set((d.rows||[]).map(x=>x.yahoo).filter(s=>/^\d{4}\.(TW|TWO)$/.test(s)))];return this.symbols}
+ async techBaseLoad(){if(this.techBaseAt&&Date.now()-this.techBaseAt<1800000)return false;this.techBaseAt=Date.now();try{const r=await this.env.ASSETS.fetch(new Request('https://assets.local/data/tech-base.json'));if(!r.ok)return false;const d=await r.json();if(!d?.date||d.date===this.techBase?.date)return false;this.techBase=d;return true}catch{return false}}
+ techFor(symbol){const v=this.tech?.get(symbol);return v||null}
+ techUpdate(symbols){if(!this.techBase)return;this.tech??=new Map();for(const s of symbols){const t=liveTechScore(this.techBase.rows[s],this.techBase.date,this.rows.get(s));if(t)this.tech.set(s,t);else this.tech.delete(s)}}
  async ensureAlarm(){const at=await this.state.storage.getAlarm();if(!at||at<Date.now()-15000)await this.state.storage.setAlarm(Date.now()+200)}
  async persist(){await this.state.storage.put('snap',{rows:[...this.rows],version:this.version,fetchedAt:this.fetchedAt,sessionDate:this.sessionDate})}
  async tick(all=false){
@@ -1462,6 +1479,7 @@ class MarketLive{
      arr.push(q.sessionDate);if(!old||JSON.stringify(old)!==JSON.stringify(arr)){this.rows.set(symbol,arr);this.changed.set(symbol,next);changed++}
      if(q.sessionDate&&(!this.sessionDate||q.sessionDate>this.sessionDate))this.sessionDate=q.sessionDate}
    }catch{errors++}}
+  try{const reloaded=await this.techBaseLoad();if(reloaded||!this.tech){this.techUpdate([...this.rows.keys()]);for(const k of this.rows.keys())this.changed.set(k,next);changed=changed||1}else this.techUpdate([...this.changed].filter(([,v])=>v===next).map(([k])=>k))}catch{}
   if(changed)this.version=next;this.fetchedAt=new Date().toISOString();this.lastErrors=errors;this.lastChunks=chunks.length;this.ticks++;this.lastTickMs=Date.now()-started;
   if(changed&&(this.ticks%6===0||all))await this.persist();
  }
@@ -1483,7 +1501,9 @@ class MarketLive{
   if(!this.rows.size&&!this.ticking){this.ticking=true;try{await this.tick(true)}catch{}finally{this.ticking=false}}
   const since=Math.floor(Number(url.searchParams.get('since'))||0),full=!since||since>this.version,rows={};
   for(const [s,arr]of this.rows)if(full||(this.changed.get(s)||0)>since)rows[s]=arr;
-  const res=json({status:this.rows.size?'ok':'unavailable',version:this.version,full,fetchedAt:this.fetchedAt,sessionDate:this.sessionDate,live:liveInSession(),tickSeconds:liveTickMs/1000,errors:this.lastErrors,chunks:this.lastChunks,ticks:this.ticks,alarmRuns:this.alarmRuns||0,lastTickMs:this.lastTickMs,lastError:this.lastError||null,alarmAt:await this.state.storage.getAlarm(),fields:[...liveFields,'sessionDate'],statuses:liveStatuses,count:this.rows.size,rows});
+  if(!this.tech&&this.rows.size)try{await this.techBaseLoad();this.techUpdate([...this.rows.keys()])}catch{}
+  const tech={};for(const s of Object.keys(rows)){const t=this.techFor(s);if(t)tech[s]=t}
+  const res=json({status:this.rows.size?'ok':'unavailable',version:this.version,full,fetchedAt:this.fetchedAt,sessionDate:this.sessionDate,live:liveInSession(),tickSeconds:liveTickMs/1000,errors:this.lastErrors,chunks:this.lastChunks,ticks:this.ticks,alarmRuns:this.alarmRuns||0,lastTickMs:this.lastTickMs,lastError:this.lastError||null,alarmAt:await this.state.storage.getAlarm(),fields:[...liveFields,'sessionDate'],statuses:liveStatuses,count:this.rows.size,rows,techFields:['score','weak'],techBaseDate:this.techBase?.date||null,tech});
   res.headers.set('cache-control','no-store');return res;
  }
 }
