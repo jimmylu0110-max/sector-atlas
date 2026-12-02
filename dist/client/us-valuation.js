@@ -16,3 +16,5 @@
   memo.set(key,{sig,rows});return rows;
  };
 })();
+/* 每月營收只有台股有（美股只公布季營收），海外個股不顯示這張空卡 */
+(()=>{if(typeof terminalModuleSupported!=='function')return;const base=terminalModuleSupported;terminalModuleSupported=function(co,id){if(co&&co.market!=='TW'&&/^finance:monthlyRevenue/.test(id))return false;return base(co,id)}})();
