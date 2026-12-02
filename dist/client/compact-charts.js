@@ -12,13 +12,20 @@ try{financeSeriesPrefs=normalizeFinanceSeriesPreferences(JSON.parse(localStorage
 function financeRevenueSwitch(co,key){return co.market==='TW'&&key==='monthlyRevenue'}
 function financePlotKey(co,key){return financeRevenueSwitch(co,key)&&financeSeriesPrefs.revenuePeriod==='quarterly'?'quarterlyRevenue':key}
 
+/* 財務圖「跟隨K線」：時間範圍跟著上方股價圖目前顯示的區間一起變 */
+let financeFollowPrice=false;try{financeFollowPrice=localStorage.getItem('atlas-finance-follow-v1')==='1'}catch{}
+function financePriceSpan(co){const chart=document.querySelector('.stock-terminal .trade-chart'),st=chart&&typeof tradeChartStore!=='undefined'?tradeChartStore.get(chart.dataset.tradeChart):null;if(!st?.all?.length||(typeof selectedCompany!=='undefined'&&selectedCompany&&co.yahoo!==selectedCompany))return null;const a=st.all[st.start],b=st.all[Math.min(st.all.length-1,st.start+st.count-1)];return a&&b?{from:a.date,to:b.date}:null}
+function setFinanceFollow(on){financeFollowPrice=!!on;try{localStorage.setItem('atlas-finance-follow-v1',on?'1':'0')}catch{}document.querySelectorAll('.compact-finance-plot').forEach(p=>repaintFinancePlot(p))}
+let financeFollowSig='';setInterval(()=>{if(!financeFollowPrice||document.hidden)return;const chart=document.querySelector('.stock-terminal .trade-chart'),st=chart&&typeof tradeChartStore!=='undefined'?tradeChartStore.get(chart.dataset.tradeChart):null;const sig=st?[chart.dataset.tradeChart,st.start,st.count,st.all?.length].join('|'):'';if(sig===financeFollowSig)return;financeFollowSig=sig;if(typeof mobileInteractionBusy==='function'&&mobileInteractionBusy()&&!document.querySelector('.stock-terminal.inspection-active')){financeFollowSig='';return}document.querySelectorAll('.compact-finance-plot').forEach(p=>repaintFinancePlot(p))},500);
 function financeWindow(co,key){
  const metric=financePlotKey(co,key),data=financeCardData(co,metric),n=data.rows.length,id=co.yahoo+'|'+metric;
  const periods=data.basis.startsWith('月')?24:8;
  const pref=financeSpanPrefs[financeSpanKey(metric,data.basis)],want=pref==='all'?n:(Number(pref)>0?Number(pref):periods);
  const saved=financeWindows.get(id)||{start:Math.max(0,n-want),count:Math.min(n,want)};
- const count=Math.max(Math.min(2,n),Math.min(n,saved.count)),start=Math.max(0,Math.min(n-count,saved.start));
- return {...data,id,metric,start,count,total:n,visible:data.rows.slice(start,start+count)};
+ let count=Math.max(Math.min(2,n),Math.min(n,saved.count)),start=Math.max(0,Math.min(n-count,saved.start));
+ const span=financeFollowPrice?financePriceSpan(co):null,follow=!!span;
+ if(span&&n){const monthly=data.basis.startsWith('月'),endLimit=new Date(Date.parse(span.to)+(monthly?31:92)*864e5).toISOString().slice(0,10);let a=data.rows.findIndex(r=>r.date>=span.from);if(a<0)a=n-1;let b=n-1;while(b>a&&data.rows[b].date>endLimit)b--;if(b-a+1<2)a=Math.max(0,b-1);start=a;count=b-a+1}
+ return {...data,id,metric,start,count,total:n,follow,visible:data.rows.slice(start,start+count)};
 }
 function compactPointReadout(_co,_key,row,basis){
  if(!row)return '';
@@ -86,7 +93,7 @@ function compactFinancePlot(co,key){
  const ticks=(rows.length===1?rows:[rows[0],rows.at(-1)]).map((row,i)=>`<text x="${x(row.date)}" y="${H-7}" text-anchor="${rows.length===1?'middle':i?'end':'start'}">${row.date.slice(0,7)}</text>`).join('');
  const graph=topPane||growthPane?`<svg class="compact-finance-svg" style="--finance-plot-aspect:${W}/${H}" viewBox="0 0 ${W} ${H}" aria-label="${esc(def.label)} ${v.basis}財務與股價圖">${bars}${priceCurve}${compare}${ticks}${hits}</svg><div class="compact-plot-readout">${financeMonthlyReadout(co,key,rows.at(-1).date.slice(0,7),v)}</div>`:'';
  const note=growthKeys.length&&!growthPane?'目前沒有可比較的同幣別期間。':!graph?'請勾選要顯示的系列。':'';
- return wrap(`<div class="compact-plot-tools"><span>${v.basis} · ${esc(rows[0].currency||'')} · ${v.count}/${v.total}期</span><div><button data-finance-zoom="out" aria-label="縮小財務時間軸" ${v.count>=v.total?'disabled':''}>−</button><button data-finance-zoom="reset">全期</button><button data-finance-zoom="in" aria-label="放大財務時間軸" ${v.count<=2?'disabled':''}>＋</button></div></div>${switcher}${choices}${graph}${note?`<p class="data-note">${note}</p>`:''}`);
+ return wrap(`<div class="compact-plot-tools"><span>${v.basis} · ${esc(rows[0].currency||'')} · ${v.count}/${v.total}期</span><div><button data-finance-follow class="finance-follow${v.follow?' on':''}" aria-pressed="${v.follow?'true':'false'}" title="時間範圍跟著上方股價圖一起變">跟隨K線</button><button data-finance-zoom="out" aria-label="縮小財務時間軸" ${v.count>=v.total?'disabled':''}>−</button><button data-finance-zoom="reset">全期</button><button data-finance-zoom="in" aria-label="放大財務時間軸" ${v.count<=2?'disabled':''}>＋</button></div></div>${switcher}${choices}${graph}${note?`<p class="data-note">${note}</p>`:''}`);
 }
 financialCardChart=function(co,key){return `<div class="finance-chart-title"><b>${financeRevenueSwitch(co,key)?'營收':financeMetricDefs[key].label.replace('季度','')}</b><div><button data-open-finance-overlay="${key}" data-overlay-symbol="${esc(co.yahoo)}" ${financeCardData(co,financePlotKey(co,key)).rows.length?'':'disabled'}>疊加K線</button><button data-close-financial>收合</button></div></div>${compactFinancePlot(co,key)}`};
 financeMiniChart=compactFinancePlot;
@@ -97,7 +104,8 @@ function repaintFinancePlot(plot){
 }
 function adjustFinanceWindow(plot,factor,anchor=.5,shift=0){
  const co=uniqCompanies().find(c=>c.yahoo===plot.dataset.financeSymbol);if(!co)return;
- const v=financeWindow(co,plot.dataset.financeKey);if(!v.total)return;
+ let v=financeWindow(co,plot.dataset.financeKey);
+ if(v.follow){financeWindows.set(v.id,{start:v.start,count:v.count});financeFollowPrice=false;try{localStorage.setItem('atlas-finance-follow-v1','0')}catch{}document.querySelectorAll('.compact-finance-plot').forEach(p=>p!==plot&&repaintFinancePlot(p));v=financeWindow(co,plot.dataset.financeKey)}if(!v.total)return;
  const count=factor===0?v.total:Math.max(Math.min(2,v.total),Math.min(v.total,Math.round(v.count*factor)));
  const start=factor===0?0:Math.max(0,Math.min(v.total-count,Math.round(v.start+v.count*anchor-count*anchor+shift)));
  financeWindows.set(v.id,{count,start});saveFinanceSpan(v.metric,v.basis,count,v.total);repaintFinancePlot(plot);
@@ -114,6 +122,7 @@ function showCompactPoint(point){
 document.addEventListener('click',e=>{
  const period=e.target.closest('[data-finance-period]');if(period){changeFinanceSeriesPreference('revenuePeriod',period.dataset.financePeriod,period);return}
  const zoom=e.target.closest('[data-finance-zoom]'),overlay=e.target.closest('[data-open-finance-overlay]');
+ const follow=e.target.closest('[data-finance-follow]');if(follow){setFinanceFollow(!financeFollowPrice);return}
  if(zoom){adjustFinanceWindow(zoom.closest('.compact-finance-plot'),zoom.dataset.financeZoom==='reset'?0:zoom.dataset.financeZoom==='in'?.65:1.6);return}
  if(overlay){
   const co=uniqCompanies().find(c=>c.yahoo===overlay.dataset.overlaySymbol);if(!co)return;

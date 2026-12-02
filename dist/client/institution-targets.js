@@ -24,9 +24,9 @@ function layoutInstitutionTargets(rows,geometry){
 }
 function paintInstitutionTargets(){
  const chart=document.querySelector('.stock-terminal .trade-chart'),co=analysisCompany();if(!chart||!co)return;const state=tradeChartStore.get(chart.dataset.tradeChart),svg=chart.querySelector('.market-chart');
- let controls=chart.querySelector('.target-controls');if(!controls){controls=document.createElement('div');controls.className='target-controls';controls.innerHTML='<label><input type="checkbox" data-target-visible> 法人目標價</label><button type="button" data-target-edit aria-label="設定法人目標價投行與來源" title="設定投行與來源">設定</button><small></small>';chart.querySelector('.trade-chart-head')?.append(controls)}
- const allRows=validInstitutionTargets(co.yahoo),rows=selectedInstitutionTargets(co.yahoo),status=!institutionTargetsEnabled?'已隱藏':allRows.length?rows.length+'/'+allRows.length+'筆 · 來源／日期見設定':'此股尚無具名來源';
- controls.querySelector('[data-target-visible]').checked=institutionTargetsEnabled;const statusEl=controls.querySelector('small');if(statusEl.textContent!==status)statusEl.textContent=status;
+ let controls=chart.querySelector('.target-controls');if(!controls){controls=document.createElement('div');controls.className='target-controls';controls.innerHTML='<label title="在股價圖右側顯示法人目標價"><input type="checkbox" data-target-visible> 法人目標價</label><small></small><button type="button" data-target-edit aria-label="設定法人目標價投行與來源" title="設定投行與來源">⚙</button>';chart.querySelector('.trade-chart-head')?.append(controls)}
+ const allRows=validInstitutionTargets(co.yahoo),rows=selectedInstitutionTargets(co.yahoo),status=!institutionTargetsEnabled?'隱藏':allRows.length?rows.length+'/'+allRows.length:'無';
+ controls.querySelector('[data-target-visible]').checked=institutionTargetsEnabled;const statusEl=controls.querySelector('small');if(statusEl.textContent!==status){statusEl.textContent=status;statusEl.title=allRows.length?`顯示 ${rows.length} 筆／共 ${allRows.length} 筆具名來源；來源與日期在設定裡`:'此股尚無具名來源的法人目標價'}
  const clear=()=>{chart.querySelectorAll('.institution-target-mark,.institution-target-guide,.institution-target-labels').forEach(n=>n.remove());if(svg)delete svg.targetPaintKey};
  if(!institutionTargetsEnabled||!rows.length||!state?.plotGeometry||!svg||state.isComposite){clear();return}
  const stage=chart.querySelector('.trade-chart-stage'),stageBox=stage.getBoundingClientRect(),box=svg.getBoundingClientRect(),matrix=svg.getScreenCTM?.(),sx=matrix?.a||box.width/900||1,sy=matrix?.d||box.height/300||1,offsetX=(matrix?.e??box.left)-stageBox.left-stage.clientLeft+stage.scrollLeft,offsetY=(matrix?.f??box.top)-stageBox.top-stage.clientTop+stage.scrollTop;
@@ -37,9 +37,9 @@ function paintInstitutionTargets(){
   const r=mark.row,label=document.createElement('button'),short=targetInstitutionAbbreviations[r.institution]||r.institution;
   label.type='button';label.className='institution-target-mark';label.dataset.targetEdit='';label.dataset.targetPrice=String(r.price);label.dataset.targetInstitution=r.institution;
   label.dataset.targetAnchorY=String(mark.anchor);label.dataset.targetOutside=mark.outside;
-  label.style.left=(offsetX+826*sx)+'px';label.style.top=(mark.center-11)+'px';label.style.width=(72*sx)+'px';
+  const lw=Math.max(34,Math.min(50,64*sx));label.style.left=(offsetX+826*sx)+'px';label.style.top=(mark.center-8)+'px';label.style.width=lw+'px';
   label.title=`${r.institution} · 目標價 ${r.price} TWD · ${r.date}（${r.dateType||'報告日期'}） · ${r.sourceType||'手動登錄'}${mark.outside?' · 超出目前價格範圍':''} · ${r.source}`;
-  label.setAttribute('aria-label',label.title);label.innerHTML=`<span>${esc(short)}</span><b>${mark.outside}${decimal(r.price,r.price%1?1:0)}</b>`;layer.append(label);
+  label.setAttribute('aria-label',label.title);label.innerHTML=`<span>${esc(lw<44?short.slice(0,1):short)}</span><b>${mark.outside}${decimal(r.price,r.price%1?1:0)}</b>`;layer.append(label);
   const guide=document.createElementNS('http://www.w3.org/2000/svg','path');guide.classList.add('institution-target-guide');const anchor=(mark.anchor-offsetY)/sy,center=(mark.center-offsetY)/sy;
   guide.setAttribute('d',`M 824 ${anchor} H 825 L 826 ${center}`);guide.setAttribute('data-target-price',String(r.price));guide.setAttribute('aria-hidden','true');svg.append(guide);
  }
@@ -47,6 +47,8 @@ function paintInstitutionTargets(){
 let targetResizeFrame=0,targetObservedSvg=null,targetSizeObserver=null;
 function scheduleTargetResize(){if(targetResizeFrame)return;targetResizeFrame=requestAnimationFrame(()=>{targetResizeFrame=0;paintInstitutionTargets()})}
 window.addEventListener('resize',scheduleTargetResize);
+/* 保險：股價圖被其他更新（盤中報價、縮放、拖曳）重畫時，標籤位置每 0.7 秒校正一次（位置沒變就不動） */
+setInterval(()=>{if(!document.hidden&&document.querySelector('.stock-terminal .trade-chart'))try{paintInstitutionTargets();observeTargetChart()}catch{}},700);
 function observeTargetChart(){const svg=document.querySelector('.stock-terminal .market-chart');if(svg===targetObservedSvg)return;targetSizeObserver?.disconnect();targetObservedSvg=svg;if(svg&&typeof ResizeObserver==='function'){targetSizeObserver=new ResizeObserver(scheduleTargetResize);targetSizeObserver.observe(svg)}}
 const targetsPanelRender=renderPanel;renderPanel=function(...args){targetsPanelRender(...args);paintInstitutionTargets();observeTargetChart()};
 const targetsChartRender=renderTradeChart;renderTradeChart=function(...args){targetsChartRender(...args);paintInstitutionTargets();observeTargetChart()};
