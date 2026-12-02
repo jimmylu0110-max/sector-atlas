@@ -24,13 +24,14 @@
  // 2) 等待期間，資料陸續進來時不重畫半成品
  const base=renderMomentumBoard;
  renderMomentumBoard=function(...args){
-  if(holding&&!args[0]?.userAction){rankingBatchPending=true;return}
-  if(args[0]?.userAction)release();
+  const user=Date.now()-(typeof rankingLastInteraction==='number'?rankingLastInteraction:0)<1500;
+  if(holding&&!user){rankingBatchPending=true;return}
+  if(user)release();
   return base.apply(this,args);
  };
  // 3) 完整算完一輪（排行榜正式更新）時換上最新，並存起來給下次開啟用
  const publish=paintPublishedBoard;
- paintPublishedBoard=function(...args){release();const r=publish.apply(this,args);save();return r};
+ paintPublishedBoard=function(...args){const user=Date.now()-(typeof rankingLastInteraction==='number'?rankingLastInteraction:0)<1500;if(holding&&!user&&!(typeof rankingBatchPublished!=='undefined'&&rankingBatchPublished.size))return;release();const r=publish.apply(this,args);save();return r};
  // 保險：最多等 60 秒
  setTimeout(()=>{if(holding){release();renderMomentumBoard({userAction:true})}},60000);
  addEventListener('pagehide',()=>{lastSave=0;if(!holding)try{const all=readAll();all[momentumMode]={t:Date.now(),html:momentumBoard.innerHTML};localStorage.setItem(KEY,JSON.stringify(all))}catch{}});
