@@ -39,7 +39,7 @@ function paintInstitutionTargets(){
   label.dataset.targetAnchorY=String(mark.anchor);label.dataset.targetOutside=mark.outside;
   const lw=Math.max(34,Math.min(50,64*sx));label.style.left=(offsetX+826*sx)+'px';label.style.top=(mark.center-8)+'px';label.style.width=lw+'px';
   label.title=`${r.institution} · 目標價 ${r.price} TWD · ${r.date}（${r.dateType||'報告日期'}） · ${r.sourceType||'手動登錄'}${mark.outside?' · 超出目前價格範圍':''} · ${r.source}`;
-  label.setAttribute('aria-label',label.title);label.innerHTML=`<span>${esc(lw<44?short.slice(0,1):short)}</span><b>${mark.outside}${decimal(r.price,r.price%1?1:0)}</b>`;layer.append(label);
+  label.setAttribute('aria-label',label.title);const narrow=lw<44,priceText=narrow?String(Math.round(r.price)):decimal(r.price,r.price%1?1:0);if(mark.outside)label.classList.add('target-out');label.innerHTML=`<span>${esc(narrow?short.slice(0,1):short)}</span><b>${narrow?'':mark.outside}${priceText}</b>`;layer.append(label);
   const guide=document.createElementNS('http://www.w3.org/2000/svg','path');guide.classList.add('institution-target-guide');const anchor=(mark.anchor-offsetY)/sy,center=(mark.center-offsetY)/sy;
   guide.setAttribute('d',`M 824 ${anchor} H 825 L 826 ${center}`);guide.setAttribute('data-target-price',String(r.price));guide.setAttribute('aria-hidden','true');svg.append(guide);
  }

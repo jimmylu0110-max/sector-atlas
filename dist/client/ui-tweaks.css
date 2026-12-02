@@ -224,3 +224,5 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .institution-target-mark{height:16px!important;padding:0 1px!important;font:600 8.5px/1 system-ui!important;border-radius:3px!important;flex-direction:row!important;gap:2px;justify-content:center!important}
 .institution-target-mark span{font-size:8px;opacity:.8}
 .institution-target-mark b{font-weight:700}
+.institution-target-mark.target-out{border-style:dashed!important}
+.institution-target-mark{letter-spacing:-.2px!important}
