@@ -1,0 +1,18 @@
+/* 海外個股（美股等）的每日本益比：台股用官方每日本益比；海外沒有官方資料，
+   改用「每日收盤價 ÷ 當時最近四季 EPS 合計」自行計算，讓本益比河流圖與估值百分位也能用。 */
+(()=>{
+ if(typeof dailyPeSamples!=='function')return;
+ const base=dailyPeSamples,memo=new Map();
+ dailyPeSamples=function(co){
+  if(!co||co.market==='TW')return base(co);
+  const f=(typeof fundamentals!=='undefined'&&fundamentals[co.yahoo])||{},q=quoteFor(co),bars=q?.bars||[];
+  const eps=[...new Map((f.quarterly?.DilutedEPS||[]).filter(r=>finite(r.value)&&(!r.currency||!q?.currency||r.currency===q.currency)).map(r=>[r.date,r])).values()].sort((a,b)=>a.date.localeCompare(b.date));
+  const key=co.yahoo,sig=bars.length+'|'+bars.at(-1)?.date+'|'+bars.at(-1)?.c+'|'+eps.length+'|'+eps.at(-1)?.date+'|'+eps.at(-1)?.value,old=memo.get(key);
+  if(old?.sig===sig)return old.rows;
+  // 連續四季（相鄰 60–120 天）才算一個 TTM
+  const ttm=[];for(let i=3;i<eps.length;i++){const four=eps.slice(i-3,i+1);if(four.some((r,j)=>j&&(()=>{const d=(Date.parse(r.date)-Date.parse(four[j-1].date))/864e5;return d<60||d>120})()))continue;ttm.push({date:eps[i].date,eps:four.reduce((s,r)=>s+r.value,0)})}
+  const rows=[];let k=-1;
+  for(const b of bars){if(!(b?.c>0))continue;while(k+1<ttm.length&&ttm[k+1].date<=b.date)k++;if(k<0)continue;const t=ttm[k];if(!(t.eps>0)||(Date.parse(b.date)-Date.parse(t.date))/864e5>200)continue;rows.push({date:b.date,value:b.c/t.eps,price:b.c,eps:t.eps,basis:'daily'})}
+  memo.set(key,{sig,rows});return rows;
+ };
+})();

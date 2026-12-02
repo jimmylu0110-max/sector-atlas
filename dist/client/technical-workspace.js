@@ -100,7 +100,7 @@ refreshAnalysisWorkspace=function(...args){
  if(!terminalExpanded)analysisLayout={...analysisLayout,'chips:main':analysisLayout['chips:main']==='below'?'below':'hidden','chips:margin':analysisLayout['chips:margin']==='hidden'?'hidden':'below'};
  if(terminalExpanded&&terminalView==='finance')analysisLayout=Object.fromEntries(Object.keys(analysisDefinitions()).map(id=>[id,'hidden']));
  if(technical)analysisLayout={...Object.fromEntries(Object.keys(analysisDefinitions()).map(id=>[id,'hidden'])),...technicalLayout};
- if(co.market!=='TW'&&(!terminalExpanded||technical))analysisLayout={...Object.fromEntries(Object.keys(analysisDefinitions()).map(id=>[id,'hidden'])),'chips:macd':'left','chips:kd':'left'};
+ if(co.market!=='TW'&&(!terminalExpanded||technical)){const base=analysisLayout;analysisLayout={...Object.fromEntries(Object.keys(analysisDefinitions()).map(id=>[id,base[id]&&base[id]!=='hidden'&&terminalModuleSupported(co,id)?base[id]:'hidden'])),'chips:macd':'left','chips:kd':'left'}}
  try{technicalWorkspaceBase(...args)}finally{analysisLayout=saved}
  let nav=terminal.querySelector('.terminal-view-switch');if(!nav){nav=document.createElement('nav');nav.className='terminal-view-switch';nav.setAttribute('aria-label','個股展開模式');nav.innerHTML='<button data-terminal-view="technical">技術籌碼</button><button data-terminal-view="finance">財務比較</button>';terminal.querySelector('.terminal-head')?.append(nav)}
  nav.hidden=!terminalExpanded;nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.terminalView===terminalView)));

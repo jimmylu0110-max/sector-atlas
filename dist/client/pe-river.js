@@ -90,7 +90,7 @@ terminalModuleCard=function(co,id,place){
  return `<section class="terminal-data-module pe-river-card" data-analysis-module="${id}" data-analysis-drag="${id}"><div class="terminal-module-heading">${terminalModuleTitle(id,'本益比河流圖')}</div><div class="terminal-module-body" ${terminalCollapsedModules.has(id)?'hidden':''}>${block.replace(/<h4 class="pe-river-title">[\s\S]*?<\/h4>/,'')}</div></section>`;
 };
 const peRiverSupportedBase=terminalModuleSupported;
-terminalModuleSupported=function(co,id){return id==='chips:periver'?co.market==='TW':peRiverSupportedBase(co,id)};
+terminalModuleSupported=function(co,id){return id==='chips:periver'?(co.market==='TW'||(typeof dailyPeSamples==='function'&&dailyPeSamples(co).length>=60)):peRiverSupportedBase(co,id)};
 const peRiverSeriesBase=analysisSeries;
 analysisSeries=function(co,id){return id==='chips:periver'?[]:peRiverSeriesBase(co,id)};
 (()=>{const st=document.createElement('style');st.textContent=`
