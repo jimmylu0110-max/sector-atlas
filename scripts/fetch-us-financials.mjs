@@ -2,13 +2,13 @@
 // 寫成 dist/client/data/us-financials/<代號>.json，伺服器會把它併入 /api/fundamentals（只補 Yahoo 沒有的舊季度）。
 // 10-Q 的現金流量是「年初至今」累計，第四季要用全年減前三季，這裡統一用「同起點、較短期間相減」推回單季。
 import fs from 'node:fs';
-const UA = process.env.SEC_UA || 'SectorAtlas research bot (github.com/jimmylu0110-max/sector-atlas)';
+const UA = process.env.SEC_UA || 'SectorAtlas jimmylu0110-max@users.noreply.github.com';
 const OUT = 'dist/client/data/us-financials';
 const symbols = JSON.parse(fs.readFileSync('dist/client/us-data-coverage.json', 'utf8')).symbols;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function get(url) {
   for (let i = 0; i < 4; i++) {
-    try { const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' } }); if (r.ok) return r.json(); if (r.status === 404) return null; } catch {}
+    try { const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json', 'accept-encoding': 'gzip, deflate' } }); if (r.ok) return r.json(); console.log('HTTP', r.status, url); if (r.status === 404) return null; } catch (e) { console.log('ERR', e.message, url) }
     await sleep(1500 * (i + 1));
   }
   return null;
