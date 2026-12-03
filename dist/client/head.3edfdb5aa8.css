@@ -1038,7 +1038,7 @@ html[data-theme="dark"] .peer-mid,html[data-theme="level-1"] .peer-mid,html[data
 
 .river-position{margin:.45rem 0 .75rem;padding:.55rem .8rem;border:1px solid var(--border,currentColor);border-radius:.55rem}.river-position strong{font-size:1.25em}.river-scale{position:relative;height:7px;margin:.85rem 4px .25rem;border-radius:6px;background:linear-gradient(to right,#16846d 0% 10%,#73bca2 10% 30%,#a2a9ad 30% 70%,#de9546 70% 90%,#cc5060 90% 100%)}.river-scale i{position:absolute;top:-8px;transform:translateX(-50%);border:5px solid transparent;border-top:7px solid currentColor}.river-ends{display:flex;justify-content:space-between;font-size:.8em}.river-position small{font-size:.82em}
 
-/* ui-tweaks.css?v=31 */
+/* ui-tweaks.css?v=32 */
 /* 2026-11-28 user requests */
 /* 圖四：拿掉右上的更新按鈕（資料已自動更新） */
 header .live-status{display:none!important}
@@ -1278,3 +1278,7 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .login-dialog{background:var(--card,#fff)!important;color:var(--text)!important;border:1px solid var(--edge,rgba(120,140,150,.3))!important}
 .login-dialog small{color:var(--muted)!important;opacity:1!important}
 .login-dialog .login-close button{color:var(--text)!important;background:none!important}
+/* 選了產業時，動能榜下方列出百名外的成員 */
+.momentum-table tr.momentum-outside-sep{display:block}
+.momentum-table.ranking-configured tr.momentum-outside-sep{display:grid}
+.momentum-table tr.momentum-outside-sep td{display:block;grid-column:1/-1;padding:8px 10px;font-size:12px;font-weight:700;color:var(--accent,#166b69);background:rgba(22,107,105,.08);border-top:2px solid rgba(22,107,105,.35);text-align:left}
