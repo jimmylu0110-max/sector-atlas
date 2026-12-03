@@ -283,7 +283,9 @@ async function avStep(env,origin){
  let job=null;for(const kind of ['EARNINGS','INCOME_STATEMENT']){const c=symbols.map(s=>({s,kind,a:age(s+'|'+kind)})).filter(x=>x.a>AV_STALE_DAYS*864e5).sort((x,y)=>y.a-x.a);if(c.length){job=c[0];break}}
  if(!job)return;
  await db.prepare('INSERT INTO av_usage(day,n) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET n=n+1').bind(day).run();
- const r=await fetch(`https://www.alphavantage.co/query?function=${job.kind}&symbol=${encodeURIComponent(job.s)}&apikey=${env.ALPHAVANTAGE_KEY}`,{signal:AbortSignal.timeout(20000)});
+ const avUrl=`https://www.alphavantage.co/query?function=${job.kind}&symbol=${encodeURIComponent(job.s)}&apikey=${env.ALPHAVANTAGE_KEY}`;
+ // 經北美的 Durable Object 送出（共用的排程出口 IP 常被對方以總量限制擋下）
+ const r=env.MARKET_LIVE?await liveObject(env).fetch(new Request('https://live.local/egress',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:avUrl,method:'GET'})})):await fetch(avUrl,{signal:AbortSignal.timeout(20000)});
  const d=await r.json().catch(()=>null);
  const save=payload=>db.prepare('INSERT INTO av_fin VALUES(?,?,?,?) ON CONFLICT(symbol,kind) DO UPDATE SET payload=excluded.payload,fetched_at=excluded.fetched_at').bind(job.s,job.kind,payload,new Date().toISOString()).run();
  if(!d||d.Note||d.Information){if(d){try{await db.prepare('ALTER TABLE av_usage ADD COLUMN msg TEXT').run()}catch{}await db.prepare('UPDATE av_usage SET blocked=1,msg=? WHERE day=?').bind(String(d.Note||d.Information).slice(0,300),day).run()}console.log('av limit',job.s,job.kind,JSON.stringify(d||{}).slice(0,160));return}
@@ -1524,7 +1526,7 @@ class MarketLive{
  }
  async fetch(request){
   const url=new URL(request.url);
-  if(url.pathname==='/egress'){try{const q=await request.json();if(!/^https:\/\/([a-z0-9-]+\.)*(twse\.com\.tw|tpex\.org\.tw|tdcc\.com\.tw)\//i.test(q.url))return new Response('forbidden',{status:403});const r=await fetch(q.url,{method:q.method||'GET',headers:q.headers||{},body:q.body??undefined,redirect:q.redirect||'follow',signal:AbortSignal.timeout(20000)});return new Response(r.body,{status:r.status,headers:{'content-type':r.headers.get('content-type')||'application/octet-stream','x-egress':'ok',...(r.headers.get('location')?{location:r.headers.get('location')}:{})}})}catch(e){return new Response('egress failed',{status:502})}}
+  if(url.pathname==='/egress'){try{const q=await request.json();if(!/^https:\/\/([a-z0-9-]+\.)*(twse\.com\.tw|tpex\.org\.tw|tdcc\.com\.tw|alphavantage\.co)\//i.test(q.url))return new Response('forbidden',{status:403});const r=await fetch(q.url,{method:q.method||'GET',headers:q.headers||{},body:q.body??undefined,redirect:q.redirect||'follow',signal:AbortSignal.timeout(20000)});return new Response(r.body,{status:r.status,headers:{'content-type':r.headers.get('content-type')||'application/octet-stream','x-egress':'ok',...(r.headers.get('location')?{location:r.headers.get('location')}:{})}})}catch(e){return new Response('egress failed',{status:502})}}
   if(url.pathname.endsWith('/tiers')){try{await runTierPipeline(this.env,this.env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev',Number(url.searchParams.get('limit'))||12)}catch(e){return json({ok:false,error:String(e?.message||e)})}const r=await this.env.DB.prepare("SELECT date FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 1").bind(tierRule).first().catch(()=>null);return json({ok:true,latest:r?.date||null})}
   await this.load();
   if(liveInSession())await this.ensureAlarm();
