@@ -269,9 +269,39 @@ async function mergeMopsQuarterly(symbol,quarterly,trailing,values){
    trailing[f]=[...tr,{date:end,value,currency:'TWD',source:'公開資訊觀測站：今年累計＋去年全年－去年同期累計'}];values[f]={asOfDate:end,reportedValue:{raw:value},currencyCode:'TWD'}}}
  for(const f of Object.values(fields)){const qs=(quarterly[f]||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)),last4=qs.slice(-4);if(last4.length<4)continue;const end=last4[3].date,span=(Date.parse(end)-Date.parse(last4[0].date))/864e5;if(span<250||span>300)continue;const tr=trailing[f]||[];if(tr.length&&tr.at(-1).date>=end)continue;const value=last4.reduce((a,b)=>a+b.value,0);trailing[f]=[...tr,{date:end,value,currency:'TWD',source:'近四季合計（含公開資訊觀測站）'}];values[f]={asOfDate:end,reportedValue:{raw:value},currencyCode:'TWD'}}
 }
+// 美股長期季報（二手資料）：Alpha Vantage 免費版（一天 25 次）。由排程每 5 分鐘最多用 1 次，每天上限 22 次，
+// 結果存 D1；使用者開網頁時只讀 D1，不會用掉額度。需要 Cloudflare 秘密變數 ALPHAVANTAGE_KEY。
+const AV_DAILY_CAP=22,AV_STALE_DAYS=7;
+async function avEnsure(db){await db.prepare('CREATE TABLE IF NOT EXISTS av_fin (symbol TEXT,kind TEXT,payload TEXT,fetched_at TEXT,PRIMARY KEY(symbol,kind))').run();await db.prepare('CREATE TABLE IF NOT EXISTS av_usage (day TEXT PRIMARY KEY,n INTEGER,blocked INTEGER DEFAULT 0)').run()}
+async function avStep(env,origin){
+ if(!env.ALPHAVANTAGE_KEY||!env.DB)return;const db=env.DB;await avEnsure(db);
+ const day=new Date(Date.now()+8*3600e3).toISOString().slice(0,10),u=await db.prepare('SELECT n,blocked FROM av_usage WHERE day=?').bind(day).first();if(u&&(u.blocked||u.n>=AV_DAILY_CAP))return;
+ let symbols=[];try{const a=await env.ASSETS.fetch(new Request(origin+'/us-data-coverage.json'));symbols=(await a.json()).symbols||[]}catch{}if(!symbols.length)return;
+ const have=new Map(((await db.prepare('SELECT symbol,kind,fetched_at FROM av_fin').all()).results||[]).map(r=>[r.symbol+'|'+r.kind,r.fetched_at]));
+ const age=k=>{const f=have.get(k);return f?Date.now()-Date.parse(f):Infinity};
+ // 先抓 EPS（河流圖最需要），再抓季損益表；同一類裡先抓沒抓過的、再抓最舊的
+ let job=null;for(const kind of ['EARNINGS','INCOME_STATEMENT']){const c=symbols.map(s=>({s,kind,a:age(s+'|'+kind)})).filter(x=>x.a>AV_STALE_DAYS*864e5).sort((x,y)=>y.a-x.a);if(c.length){job=c[0];break}}
+ if(!job)return;
+ await db.prepare('INSERT INTO av_usage(day,n) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET n=n+1').bind(day).run();
+ const r=await fetch(`https://www.alphavantage.co/query?function=${job.kind}&symbol=${encodeURIComponent(job.s)}&apikey=${env.ALPHAVANTAGE_KEY}`,{signal:AbortSignal.timeout(20000)});
+ const d=await r.json().catch(()=>null);
+ const save=payload=>db.prepare('INSERT INTO av_fin VALUES(?,?,?,?) ON CONFLICT(symbol,kind) DO UPDATE SET payload=excluded.payload,fetched_at=excluded.fetched_at').bind(job.s,job.kind,payload,new Date().toISOString()).run();
+ if(!d||d.Note||d.Information){if(d)await db.prepare('UPDATE av_usage SET blocked=1 WHERE day=?').bind(day).run();console.log('av limit',job.s,job.kind,JSON.stringify(d||{}).slice(0,160));return}
+ if(d['Error Message']){await save('{}');return}
+ let rows;if(job.kind==='EARNINGS')rows={DilutedEPS:(d.quarterlyEarnings||[]).map(q=>({date:q.fiscalDateEnding,value:+q.reportedEPS})).filter(x=>x.date&&Number.isFinite(x.value))};
+ else{const q=d.quarterlyReports||[],pick=f=>q.map(x=>({date:x.fiscalDateEnding,value:+x[f]})).filter(x=>x.date&&Number.isFinite(x.value));rows={TotalRevenue:pick('totalRevenue'),GrossProfit:pick('grossProfit'),OperatingIncome:pick('operatingIncome'),NetIncome:pick('netIncome')}}
+ await save(JSON.stringify(rows));
+}
+async function mergeAvQuarterly(symbol,quarterly,env){
+ if(!env?.DB||!/^[A-Z.]{1,8}$/.test(symbol))return 0;let added=0;
+ try{const rs=(await env.DB.prepare('SELECT kind,payload FROM av_fin WHERE symbol=?').bind(symbol).all()).results||[];
+  for(const r of rs){const p=JSON.parse(r.payload||'{}');for(const [f,rows] of Object.entries(p)){const have=quarterly[f]||[],cur=have[0]?.currency||'USD';const add=rows.filter(x=>!have.some(h=>Math.abs(Date.parse(h.date)-Date.parse(x.date))<20*864e5)).map(x=>({date:x.date,value:x.value,currency:cur,source:r.kind==='EARNINGS'?'Alpha Vantage 公布 EPS（可能為調整後）':'Alpha Vantage 季損益表'}));if(add.length){quarterly[f]=[...have,...add].sort((a,b)=>a.date.localeCompare(b.date));added+=add.length}}}}catch{}
+ return added;
+}
+async function avStatus(env){try{await avEnsure(env.DB);const u=(await env.DB.prepare('SELECT * FROM av_usage ORDER BY day DESC LIMIT 5').all()).results;const f=(await env.DB.prepare("SELECT kind,count(*) n,min(fetched_at) oldest FROM av_fin WHERE payload!='{}' GROUP BY kind").all()).results;return json({keySet:!!env.ALPHAVANTAGE_KEY,usage:u,fetched:f})}catch(e){return json({error:String(e.message||e)},500)}}
 async function fundamentalsResponse(request,env){
  const url=new URL(request.url),symbol=(url.searchParams.get('symbol')||'').toUpperCase();if(!/^[A-Z0-9.=-]{1,16}$/.test(symbol))return json({error:'invalid symbol'},400);
- const cache=caches.default,key=new Request(`${url.origin}/api/fundamentals-cache-v22?symbol=${symbol}`),cached=await cacheRead(cache,key);if(cached)return cached;
+ const cache=caches.default,key=new Request(`${url.origin}/api/fundamentals-cache-v23?symbol=${symbol}`),cached=await cacheRead(cache,key);if(cached)return cached;
  const fields=['TotalRevenue','GrossProfit','OperatingIncome','NetIncome','OperatingCashFlow','CapitalExpenditure','DilutedEPS'];const balance=['Inventory','TotalDebt','CashAndCashEquivalents','StockholdersEquity'],quarterlyFields=[...new Set([...fields,...balance,'TaxProvision','PretaxIncome','CurrentDebtAndCapitalLeaseObligation','LongTermDebtAndCapitalLeaseObligation'])];
  const now=Math.floor(Date.now()/1000);const historyStart=new Date((now-1200*86400)*1000).toISOString().slice(0,10),historyDatasets=['TaiwanStockFinancialStatements','TaiwanStockBalanceSheet','TaiwanStockCashFlowsStatement'];const historyPromise=/^\d{4}\.(TW|TWO)$/.test(symbol)?Promise.allSettled(historyDatasets.map(dataset=>external(`https://api.finmindtrade.com/api/v4/data?dataset=${dataset}&data_id=${symbol.split('.')[0]}&start_date=${historyStart}`,9000))):Promise.resolve([]);let values={},quarterly={},trailing={},annual={DilutedEPS:[]},period=null,currency=null;
  try{const requested=[...fields.map(f=>'trailing'+f),...quarterlyFields.map(f=>'quarterly'+f),...balance.map(f=>'annual'+f)];const batches=[];for(let i=0;i<requested.length;i+=8)batches.push(requested.slice(i,i+8));const results=await Promise.allSettled([...batches.map(batch=>external(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}?type=${batch.join(',')}&period1=${now-1200*86400}&period2=${now}`))]);const d={timeseries:{result:results.flatMap(r=>r.status==='fulfilled'?(r.value?.timeseries?.result||[]):[])}};
@@ -295,6 +325,7 @@ async function fundamentalsResponse(request,env){
   }catch{/* Keep verified existing data if the history service is unavailable. */}
  }
  if(/^\d{4}\.(TW|TWO)$/.test(symbol))try{await mergeMopsQuarterly(symbol,quarterly,trailing,values)}catch{}
+ if(!/\.(TW|TWO)$/.test(symbol))await mergeAvQuarterly(symbol,quarterly,env);
   if(/^\d{4}\.(TW|TWO)$/.test(symbol))try{fillQuarterlyEps(quarterly)}catch{}
  const publishedReport=applyPublishedFinancialReport(symbol,values,quarterly,trailing);
  for(const f of new Set([...quarterlyFields,...Object.keys(quarterly)])){const byDate=new Map((quarterly[f]||[]).map(x=>[x.date,x]));quarterly[f]=[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(/\.(TW|TWO)$/.test(symbol)?-12:-44)}
@@ -1557,6 +1588,7 @@ async function ghDispatchStatus(env){let rows=[];try{rows=(await env.DB.prepare(
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
  if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(dispatchGithubJobs(event,env).catch(e=>console.error('gh dispatch',e?.message)));
+ if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(avStep(env,origin).catch(e=>console.error('av',e?.message)));
  if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}));return}
  // Official daily P/E files → D1 (backfill drains a batch every run).
  ctx.waitUntil(ingestPeDays(env,origin).catch(e=>console.error('pe ingest',e?.message)));
@@ -1616,6 +1648,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/main-force')return mainForceResponse(request,env);
   if(url.pathname==='/api/forecast')return forecastResponse(request);
   if(url.pathname==='/api/gh-dispatch-status')return ghDispatchStatus(env);
+  if(url.pathname==='/api/av-status')return avStatus(env);
   if(url.pathname==='/api/fundamentals')return fundamentalsResponse(request,env);
   if(url.pathname==='/api/flows')return flowResponse(request);
   if(url.pathname==='/api/market-index')return marketIndexResponse(request,env);
