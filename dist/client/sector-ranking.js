@@ -22,7 +22,7 @@ function sectorRankMarkup(){
  const visible=sectorRankShowAll?rows:rows.slice(0,30),label=scoreMode==='technical'?'技術':scoreMode==='chips'?'籌碼':'綜合';
  const head=`<div class="sr-head"><span>#</span><span>產業</span>${sectorRankCols.map(([k,t])=>`<button type="button" data-sector-sort="${k}" class="${k===key?'on':''}">${k==='score'?label+'分':t}${k===key?(dir==='asc'?' ▲':' ▼'):''}</button>`).join('')}<span>領漲</span></div>`;
  const body=visible.map((r,i)=>`<div class="sr-row" data-score-tier="${scoreTier(r.score)}">
-<span class="sr-rank">${i+1}</span>
+<span class="sr-rank" title="全產業名次（依產業分）">${finite(r.rank)?r.rank:(r.rank===undefined?i+1:'—')}</span>
 <button type="button" class="sr-name" data-sector-open="${esc(r.g.id)}" title="打開「${esc(r.g.name)}」">${esc(r.g.name.replace('（官方分類）',''))}${/^official-/.test(r.g.id)?'<i>官方</i>':''}<small>${r.n} 檔</small></button>
 <span class="sr-score"><b>${finite(r.score)?decimal(r.score,1):'—'}</b><em style="--w:${finite(r.score)?Math.max(0,Math.min(100,r.score)):0}%"></em>${r.s.complete?'':'<small>部分</small>'}</span>
 <span class="sr-num" data-k="今日">${sectorPct(r.r1,2)}</span>
