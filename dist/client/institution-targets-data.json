@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-01",
+  "checkedAt": "2026-12-03",
   "targets": {
     "2330.TW": [
       {
@@ -180,6 +180,21 @@
         "action": "下修",
         "previous": null,
         "headline": "國泰金明年股利估6至8元、殖利率最高逾7.8% 永豐下修目標價至124元 | 民視新聞網",
+        "auto": true
+      }
+    ],
+    "3661.TW": [
+      {
+        "institution": "摩根士丹利",
+        "price": 5888,
+        "date": "2026-12-03",
+        "source": "https://news.google.com/rss/articles/CBMipwJBVV95cUxPczRWdWtLdm92QWU4QlNnOEg5bEpTQmZ6eFBPYl9iUGdpLWppNGwweG9kZmQ2RjJ5N3ZmbEs5eUxKdlk4eXBqODRjcEo2MmczMng2X2d3MWFNRjNrOFJONzJiMTlzUXR6dHU3Q0p6M3NNZ3VEOVg5dWNGd0VoUlV4NHhuNm5WSExHd3hlMUgzZFlITFFQQ0xldF9kRUJsaWRTWDhJMUEzSWM1RGFSaVVoRFVxc281SXBOdGxBcDJSdElvN3JYNWdIUF9ORDhEZTE0azFSLVNOcWhQSU5DazY5WFpfNUFtYU1EN1VnaS0yNUZNWmVtaV9BODlxdUJFd2dtbllHTkhfZXl6cVNxQmRxX3FLU3pfRVlOT1RtODhXeUVKUk1xMWNJ?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": null,
+        "headline": "打破砍單謠言！ 大摩力挺世芯-KY 目標價5888元",
         "auto": true
       }
     ]
