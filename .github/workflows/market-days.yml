@@ -2,8 +2,7 @@ name: market-days
 # Official daily quotes + institutional flows, committed into the site (Cloudflare redeploys on push).
 on:
   schedule:
-    - cron: '40 7 * * 1-5'    # 15:40 Taipei
-    - cron: '10 13 * * 1-5'   # 21:10 Taipei (late corrections)
+    # 平日收盤後改由 Cloudflare 準時觸發（data-watchdog 15:45 起每小時、21:40 直接觸發），不再靠 GitHub 排程
     - cron: '20 2 * * 6'      # Saturday 10:20 Taipei: weekly TDCC holder data
   workflow_dispatch:
     inputs:

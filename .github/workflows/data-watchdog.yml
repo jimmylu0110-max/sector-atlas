@@ -1,8 +1,7 @@
 name: data-watchdog
 # GitHub 排程偶爾會延遲或漏跑：每小時檢查當天收盤資料是否已進來，沒有就補觸發對應工作。
 on:
-  schedule:
-    - cron: '5 8-15 * * 1-5'   # 16:05–23:05 Taipei hourly, weekdays
+  # 由 Cloudflare 排程準時觸發（15:45、16:05–20:05 每小時、22:30），見伺服器 GH_DISPATCH_SLOTS
   workflow_dispatch:
 permissions:
   contents: read

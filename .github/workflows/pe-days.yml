@@ -1,9 +1,7 @@
 name: pe-days
 # Official daily P/E (TWSE + TPEx) per trading day; the site ingests the files into D1.
 on:
-  schedule:
-    - cron: '55 7 * * 1-5'    # 15:55 Taipei
-    - cron: '25 13 * * 1-5'   # 21:25 Taipei (late publication)
+  # 平日由 Cloudflare 準時觸發（data-watchdog 檢查、21:45 直接觸發），不再靠 GitHub 排程
   workflow_dispatch:
     inputs:
       days: {description: 'weekdays to check (780 ≈ 3 years backfill)', default: '5'}
