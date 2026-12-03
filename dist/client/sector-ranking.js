@@ -20,7 +20,7 @@ function sectorRankMarkup(){
  const rows=sectorRankRows(),{key,dir}=sectorRankSort,sign=dir==='asc'?1:-1;
  rows.sort((a,b)=>(finite(a[key])?0:1)-(finite(b[key])?0:1)||sign*((a[key]??0)-(b[key]??0))||a.g.name.localeCompare(b.g.name));
  const visible=sectorRankShowAll?rows:rows.slice(0,30),label=scoreMode==='technical'?'技術':scoreMode==='chips'?'籌碼':'綜合';
- const head=`<div class="sr-head"><span>#</span><span>產業</span>${sectorRankCols.map(([k,t])=>`<button type="button" data-sector-sort="${k}" class="${k===key?'on':''}">${t}${k===key?(dir==='asc'?' ▲':' ▼'):''}</button>`).join('')}<span>領漲</span></div>`;
+ const head=`<div class="sr-head"><span>#</span><span>產業</span>${sectorRankCols.map(([k,t])=>`<button type="button" data-sector-sort="${k}" class="${k===key?'on':''}"><span class="srh-t">${t}</span><i class="srh-a${k===key?' on':''}">${k===key&&dir==='asc'?'▲':'▼'}</i></button>`).join('')}<span>領漲</span></div>`;
  const body=visible.map((r,i)=>`<div class="sr-row" data-score-tier="${scoreTier(r.score)}">
 <span class="sr-rank" title="全產業名次（依排序的分數欄）">${(k=>finite(k)?k:(k===undefined?i+1:'—'))(sectorRankSort.key==='wscore'?r.wrank:r.rank)}</span>
 <button type="button" class="sr-name" data-sector-open="${esc(r.g.id)}" title="打開「${esc(r.g.name)}」">${esc(r.g.name.replace('（官方分類）',''))}${/^official-/.test(r.g.id)?'<i>官方</i>':''}<small>${r.n} 檔</small></button>
@@ -90,9 +90,12 @@ momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-me
 .sr-more{margin:8px auto;display:block;padding:5px 14px;border-radius:8px}
 .sr-note{font-size:11px;opacity:.6;margin:6px 2px}
 .sector-rank .sr-trend-cell{min-width:0;overflow:hidden}
-.sector-rank .sr-trend{display:inline-flex;flex-wrap:wrap;align-items:center;gap:1px 5px;font-size:12px;max-width:100%}
+.sector-rank .sr-trend{display:grid;grid-template-columns:56px auto;grid-template-areas:"lb lb" "sp nm";align-items:center;justify-items:start;gap:2px 6px;font-size:12px;max-width:100%}
+.sector-rank .sr-trend b{grid-area:lb}.sector-rank .sr-trend svg{grid-area:sp}.sector-rank .sr-trend small{grid-area:nm;white-space:nowrap}
 .sector-rank .sr-trend b{white-space:nowrap;font-size:11.5px}
-.sector-rank .sr-head button{white-space:nowrap}
+.sector-rank .sr-head button{white-space:nowrap;justify-self:stretch;display:inline-flex;align-items:center;justify-content:flex-end;gap:2px}
+.sector-rank .sr-head button[data-sector-sort=score],.sector-rank .sr-head button[data-sector-sort=trend]{justify-content:flex-start}
+.sector-rank .srh-a{font-style:normal;font-size:10px;width:1em;text-align:center;visibility:hidden}.sector-rank .srh-a.on{visibility:visible}
 .sector-rank .sr-trend b{font-weight:700;padding:1px 5px;border-radius:5px;background:rgba(120,140,150,.15)}
 .sector-rank .sr-trend svg{width:56px;height:16px;flex:none}.sector-rank .sr-trend polyline{fill:none;stroke:currentColor;stroke-width:1.4;opacity:.75}
 .sector-rank .sr-trend small{opacity:.7;font-size:11px}

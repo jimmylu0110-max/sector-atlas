@@ -237,3 +237,7 @@ body.frame-dragging,body.frame-dragging *{-webkit-user-select:none!important;use
 .login-dialog{background:var(--card,#fff)!important;color:var(--text)!important;border:1px solid var(--edge,rgba(120,140,150,.3))!important}
 .login-dialog small{color:var(--muted)!important;opacity:1!important}
 .login-dialog .login-close button{color:var(--text)!important;background:none!important}
+/* 選了產業時，動能榜下方列出百名外的成員 */
+.momentum-table tr.momentum-outside-sep{display:block}
+.momentum-table.ranking-configured tr.momentum-outside-sep{display:grid}
+.momentum-table tr.momentum-outside-sep td{display:block;grid-column:1/-1;padding:8px 10px;font-size:12px;font-weight:700;color:var(--accent,#166b69);background:rgba(22,107,105,.08);border-top:2px solid rgba(22,107,105,.35);text-align:left}
