@@ -66,7 +66,7 @@ momentumBoard.addEventListener('click',e=>{
 momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-metric]')&&typeof setSectorMetric==='function'){setSectorMetric(e.target.value);return}if(e.target.matches('[data-sector-fine]')){sectorRankOnlyFine=e.target.checked;saveSectorRankPrefs();paintSectorRanking()}if(e.target.matches('[data-sector-min3]')){sectorRankMin3=e.target.checked;saveSectorRankPrefs();paintSectorRanking()}});
 (()=>{const st=document.createElement('style');st.textContent=`
 .sector-rank{display:grid;font-variant-numeric:tabular-nums;font-size:13px}
-.sector-rank .sr-head,.sector-rank .sr-row{display:grid;grid-template-columns:2.2em minmax(9em,1.6fr) minmax(7em,1.1fr) minmax(9.5em,1.2fr) repeat(5,minmax(4.4em,.7fr)) minmax(9em,1.4fr);align-items:center;gap:6px;padding:6px 6px;border-bottom:1px solid var(--edge,rgba(120,140,150,.25))}
+.sector-rank .sr-head,.sector-rank .sr-row{display:grid;grid-template-columns:2.2em minmax(8em,1.4fr) minmax(9.5em,1.1fr) minmax(8.5em,1.3fr) repeat(5,minmax(4em,.6fr)) minmax(9em,1.4fr);align-items:center;gap:6px;padding:6px 6px;border-bottom:1px solid var(--edge,rgba(120,140,150,.25))}
 .sector-rank .sr-head{position:sticky;top:0;z-index:1;background:var(--panel,#edf1f3);font-size:12px;opacity:.85}
 .sector-rank .sr-head button{background:none;border:0;padding:2px 0;font:inherit;cursor:pointer;text-align:right;color:inherit}
 .sector-rank .sr-head button.on{font-weight:800;color:var(--accent,#166b69)}
@@ -88,7 +88,10 @@ momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-me
 .sr-tools span{opacity:.6;margin-left:auto}.sr-tools label{display:inline-flex;align-items:center;gap:4px}
 .sr-more{margin:8px auto;display:block;padding:5px 14px;border-radius:8px}
 .sr-note{font-size:11px;opacity:.6;margin:6px 2px}
-.sector-rank .sr-trend{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px}
+.sector-rank .sr-trend-cell{min-width:0;overflow:hidden}
+.sector-rank .sr-trend{display:inline-flex;flex-wrap:wrap;align-items:center;gap:1px 5px;font-size:12px;max-width:100%}
+.sector-rank .sr-trend b{white-space:nowrap;font-size:11.5px}
+.sector-rank .sr-head button{white-space:nowrap}
 .sector-rank .sr-trend b{font-weight:700;padding:1px 5px;border-radius:5px;background:rgba(120,140,150,.15)}
 .sector-rank .sr-trend svg{width:56px;height:16px;flex:none}.sector-rank .sr-trend polyline{fill:none;stroke:currentColor;stroke-width:1.4;opacity:.75}
 .sector-rank .sr-trend small{opacity:.7;font-size:11px}
