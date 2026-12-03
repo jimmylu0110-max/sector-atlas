@@ -286,7 +286,7 @@ async function avStep(env,origin){
  const r=await fetch(`https://www.alphavantage.co/query?function=${job.kind}&symbol=${encodeURIComponent(job.s)}&apikey=${env.ALPHAVANTAGE_KEY}`,{signal:AbortSignal.timeout(20000)});
  const d=await r.json().catch(()=>null);
  const save=payload=>db.prepare('INSERT INTO av_fin VALUES(?,?,?,?) ON CONFLICT(symbol,kind) DO UPDATE SET payload=excluded.payload,fetched_at=excluded.fetched_at').bind(job.s,job.kind,payload,new Date().toISOString()).run();
- if(!d||d.Note||d.Information){if(d)await db.prepare('UPDATE av_usage SET blocked=1 WHERE day=?').bind(day).run();console.log('av limit',job.s,job.kind,JSON.stringify(d||{}).slice(0,160));return}
+ if(!d||d.Note||d.Information){if(d){try{await db.prepare('ALTER TABLE av_usage ADD COLUMN msg TEXT').run()}catch{}await db.prepare('UPDATE av_usage SET blocked=1,msg=? WHERE day=?').bind(String(d.Note||d.Information).slice(0,300),day).run()}console.log('av limit',job.s,job.kind,JSON.stringify(d||{}).slice(0,160));return}
  if(d['Error Message']){await save('{}');return}
  let rows;if(job.kind==='EARNINGS')rows={DilutedEPS:(d.quarterlyEarnings||[]).map(q=>({date:q.fiscalDateEnding,value:+q.reportedEPS})).filter(x=>x.date&&Number.isFinite(x.value))};
  else{const q=d.quarterlyReports||[],pick=f=>q.map(x=>({date:x.fiscalDateEnding,value:+x[f]})).filter(x=>x.date&&Number.isFinite(x.value));rows={TotalRevenue:pick('totalRevenue'),GrossProfit:pick('grossProfit'),OperatingIncome:pick('operatingIncome'),NetIncome:pick('netIncome')}}
@@ -298,7 +298,7 @@ async function mergeAvQuarterly(symbol,quarterly,env){
   for(const r of rs){const p=JSON.parse(r.payload||'{}');for(const [f,rows] of Object.entries(p)){const have=quarterly[f]||[],cur=have[0]?.currency||'USD';const add=rows.filter(x=>!have.some(h=>Math.abs(Date.parse(h.date)-Date.parse(x.date))<20*864e5)).map(x=>({date:x.date,value:x.value,currency:cur,source:r.kind==='EARNINGS'?'Alpha Vantage 公布 EPS（可能為調整後）':'Alpha Vantage 季損益表'}));if(add.length){quarterly[f]=[...have,...add].sort((a,b)=>a.date.localeCompare(b.date));added+=add.length}}}}catch{}
  return added;
 }
-async function avStatus(env){try{await avEnsure(env.DB);const u=(await env.DB.prepare('SELECT * FROM av_usage ORDER BY day DESC LIMIT 5').all()).results;const f=(await env.DB.prepare("SELECT kind,count(*) n,min(fetched_at) oldest FROM av_fin WHERE payload!='{}' GROUP BY kind").all()).results;return json({keySet:!!env.ALPHAVANTAGE_KEY,usage:u,fetched:f})}catch(e){return json({error:String(e.message||e)},500)}}
+async function avStatus(env,url){try{await avEnsure(env.DB);if(url?.searchParams.get('unblock')==='1')await env.DB.prepare('UPDATE av_usage SET blocked=0 WHERE day=?').bind(new Date(Date.now()+8*3600e3).toISOString().slice(0,10)).run();const u=(await env.DB.prepare('SELECT * FROM av_usage ORDER BY day DESC LIMIT 5').all()).results;const f=(await env.DB.prepare("SELECT kind,count(*) n,min(fetched_at) oldest FROM av_fin WHERE payload!='{}' GROUP BY kind").all()).results;return json({keySet:!!env.ALPHAVANTAGE_KEY,usage:u,fetched:f})}catch(e){return json({error:String(e.message||e)},500)}}
 async function fundamentalsResponse(request,env){
  const url=new URL(request.url),symbol=(url.searchParams.get('symbol')||'').toUpperCase();if(!/^[A-Z0-9.=-]{1,16}$/.test(symbol))return json({error:'invalid symbol'},400);
  const cache=caches.default,key=new Request(`${url.origin}/api/fundamentals-cache-v23?symbol=${symbol}`),cached=await cacheRead(cache,key);if(cached)return cached;
@@ -1648,7 +1648,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/main-force')return mainForceResponse(request,env);
   if(url.pathname==='/api/forecast')return forecastResponse(request);
   if(url.pathname==='/api/gh-dispatch-status')return ghDispatchStatus(env);
-  if(url.pathname==='/api/av-status')return avStatus(env);
+  if(url.pathname==='/api/av-status')return avStatus(env,url);
   if(url.pathname==='/api/fundamentals')return fundamentalsResponse(request,env);
   if(url.pathname==='/api/flows')return flowResponse(request);
   if(url.pathname==='/api/market-index')return marketIndexResponse(request,env);
