@@ -10,7 +10,7 @@
  const rawKey=()=>inSector()?sectorMetric:(typeof mapSortState==='function'?mapSortState().key:'combined');
  const metricKey=()=>{const k=rawKey();return SCORE_KEYS.includes(k)?k:'combined'};
  window.setSectorMetric=m=>{sectorMetric=m==='weightedTotal'?'weightedTotal':'combined';try{localStorage.setItem('atlas-sector-metric-v1',sectorMetric)}catch{}cache=null;if(typeof paintSectorRanking==='function')paintSectorRanking();if(typeof patchMapValues==='function')try{patchMapValues()}catch{}};
- const metricLabel=k=>({tech:'技術評分',chips:'籌碼評分',combined:'綜合評分',weightedTotal:'自訂加權',continuity:'連續性'})[k]||'綜合評分';
+ const metricLabel=k=>({tech:'技術評分',chips:'籌碼評分',combined:'綜合評分',weightedTotal:'加權總分',continuity:'連續性'})[k]||'綜合評分';
  const memberValue=(co,key)=>{try{const s=rankingScores(co);return rankingSortValue(co,key,s)}catch{return null}};
  let cache=null;
  function eligibleGroups(){return chain.filter(g=>!g.external&&!g.foreignSector&&!g.referenceSegment)}
