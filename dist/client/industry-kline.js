@@ -6,7 +6,7 @@
  function series(group){
   const members=(typeof visibleCompanies==='function'?visibleCompanies(group):parseCompanies(group)).map(co=>quoteFor(co)?.bars).filter(b=>b&&b.length>25);
   if(members.length<2)return null;
-  const maps=members.map(b=>{const m=new Map();for(let i=1;i<b.length;i++){const p=b[i-1],x=b[i],pc=p.adj??p.c,f=x.c?((x.adj??x.c)/x.c):1;if(!(pc>0)||!(x.c>0))continue;m.set(x.date,{o:(x.o*f)/pc-1,h:(x.h*f)/pc-1,l:(x.l*f)/pc-1,c:(x.c*f)/pc-1,v:(x.v||0)*x.c})}return m});
+  const maps=members.map(b=>{const m=new Map();for(let i=1;i<b.length;i++){const p=b[i-1],x=b[i];if((Date.parse(x.date)-Date.parse(p.date))/864e5>12)continue;const pc=p.adj??p.c,f=x.c?((x.adj??x.c)/x.c):1;if(!(pc>0)||!(x.c>0))continue;m.set(x.date,{o:(x.o*f)/pc-1,h:(x.h*f)/pc-1,l:(x.l*f)/pc-1,c:(x.c*f)/pc-1,v:(x.v||0)*x.c})}return m});
   const dates=[...new Set(members.flatMap(b=>b.slice(-DAYS-25).map(x=>x.date)))].sort().slice(-(DAYS+20));
   let level=100;const out=[];
   for(const d of dates){const rs=maps.map(m=>m.get(d)).filter(Boolean);if(rs.length<Math.max(2,members.length*.5))continue;
