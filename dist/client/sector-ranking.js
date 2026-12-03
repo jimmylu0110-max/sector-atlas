@@ -2,7 +2,7 @@
    分數＝產業地圖同一套產業分（依目前「綜合／技術／籌碼」模式）；漲跌、量比取成員的中位數，避免單一個股拉偏。 */
 if(!personalTabs.includes('sector')){personalTabs.push('sector');personalTabNames.sector='產業排行'}
 if(!personalTabOrder.includes('sector')){const i=personalTabOrder.indexOf('rank');personalTabOrder.splice(i<0?0:i+1,0,'sector')}
-const sectorRankCols=[['score','產業分'],['trend','趨勢'],['r1','今日'],['r5','5日'],['r20','20日'],['rvol','量比'],['breadth','上漲比例']];
+const sectorRankCols=[['score','動能分'],['wscore','含基本面'],['trend','趨勢'],['r1','今日'],['r5','5日'],['r20','20日'],['rvol','量比'],['breadth','上漲比例']];
 let sectorRankSort={key:'score',dir:'desc'},sectorRankShowAll=false,sectorRankOnlyFine=false,sectorRankMin3=true;
 try{const s=JSON.parse(localStorage.getItem('atlas-sector-rank-v1')||'null');if(s){if(sectorRankCols.some(c=>c[0]===s.key))sectorRankSort={key:s.key,dir:s.dir==='asc'?'asc':'desc'};sectorRankOnlyFine=!!s.fine;sectorRankMin3=s.min3!==false}}catch{}
 function saveSectorRankPrefs(){try{localStorage.setItem('atlas-sector-rank-v1',JSON.stringify({...sectorRankSort,fine:sectorRankOnlyFine,min3:sectorRankMin3}))}catch{}}
@@ -20,11 +20,12 @@ function sectorRankMarkup(){
  const rows=sectorRankRows(),{key,dir}=sectorRankSort,sign=dir==='asc'?1:-1;
  rows.sort((a,b)=>(finite(a[key])?0:1)-(finite(b[key])?0:1)||sign*((a[key]??0)-(b[key]??0))||a.g.name.localeCompare(b.g.name));
  const visible=sectorRankShowAll?rows:rows.slice(0,30),label=scoreMode==='technical'?'技術':scoreMode==='chips'?'籌碼':'綜合';
- const head=`<div class="sr-head"><span>#</span><span>產業</span>${sectorRankCols.map(([k,t])=>`<button type="button" data-sector-sort="${k}" class="${k===key?'on':''}">${k==='score'?label+'分':t}${k===key?(dir==='asc'?' ▲':' ▼'):''}</button>`).join('')}<span>領漲</span></div>`;
+ const head=`<div class="sr-head"><span>#</span><span>產業</span>${sectorRankCols.map(([k,t])=>`<button type="button" data-sector-sort="${k}" class="${k===key?'on':''}">${t}${k===key?(dir==='asc'?' ▲':' ▼'):''}</button>`).join('')}<span>領漲</span></div>`;
  const body=visible.map((r,i)=>`<div class="sr-row" data-score-tier="${scoreTier(r.score)}">
-<span class="sr-rank" title="全產業名次（依產業分）">${finite(r.rank)?r.rank:(r.rank===undefined?i+1:'—')}</span>
+<span class="sr-rank" title="全產業名次（依排序的分數欄）">${(k=>finite(k)?k:(k===undefined?i+1:'—'))(sectorRankSort.key==='wscore'?r.wrank:r.rank)}</span>
 <button type="button" class="sr-name" data-sector-open="${esc(r.g.id)}" title="打開「${esc(r.g.name)}」">${esc(r.g.name.replace('（官方分類）',''))}${/^official-/.test(r.g.id)?'<i>官方</i>':''}<small>${r.n} 檔</small></button>
-<span class="sr-score"><b>${finite(r.score)?decimal(r.score,1):'—'}</b><em style="--w:${finite(r.score)?Math.max(0,Math.min(100,r.score)):0}%"></em>${r.s.complete?'':'<small>部分</small>'}</span>
+<span class="sr-score"><b data-score-tier="${scoreTier(r.score)}">${finite(r.score)?decimal(r.score,1):'—'}</b><em style="--w:${finite(r.score)?Math.max(0,Math.min(100,r.score)):0}%"></em>${r.s.complete?'':'<small>部分</small>'}</span>
+<span class="sr-wscore"><b data-score-tier="${scoreTier(r.wscore)}">${finite(r.wscore)?decimal(r.wscore,1):'—'}</b><small>含基本面</small></span>
 <span class="sr-trend-cell">${typeof sectorTrendHtml==='function'?sectorTrendHtml(r.g.id):'—'}</span>
 <span class="sr-num" data-k="今日">${sectorPct(r.r1,2)}</span>
 <span class="sr-num" data-k="5日">${sectorPct(r.r5)}</span>
@@ -66,7 +67,7 @@ momentumBoard.addEventListener('click',e=>{
 momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-metric]')&&typeof setSectorMetric==='function'){setSectorMetric(e.target.value);return}if(e.target.matches('[data-sector-fine]')){sectorRankOnlyFine=e.target.checked;saveSectorRankPrefs();paintSectorRanking()}if(e.target.matches('[data-sector-min3]')){sectorRankMin3=e.target.checked;saveSectorRankPrefs();paintSectorRanking()}});
 (()=>{const st=document.createElement('style');st.textContent=`
 .sector-rank{display:grid;font-variant-numeric:tabular-nums;font-size:13px}
-.sector-rank .sr-head,.sector-rank .sr-row{display:grid;grid-template-columns:2.2em minmax(8em,1.4fr) minmax(9.5em,1.1fr) minmax(8.5em,1.3fr) repeat(5,minmax(4em,.6fr)) minmax(9em,1.4fr);align-items:center;gap:6px;padding:6px 6px;border-bottom:1px solid var(--edge,rgba(120,140,150,.25))}
+.sector-rank .sr-head,.sector-rank .sr-row{display:grid;grid-template-columns:2.2em minmax(8em,1.4fr) minmax(7em,1fr) minmax(4.6em,.6fr) minmax(8.5em,1.3fr) repeat(5,minmax(4em,.6fr)) minmax(9em,1.4fr);align-items:center;gap:6px;padding:6px 6px;border-bottom:1px solid var(--edge,rgba(120,140,150,.25))}
 .sector-rank .sr-head{position:sticky;top:0;z-index:1;background:var(--panel,#edf1f3);font-size:12px;opacity:.85}
 .sector-rank .sr-head button{background:none;border:0;padding:2px 0;font:inherit;cursor:pointer;text-align:right;color:inherit}
 .sector-rank .sr-head button.on{font-weight:800;color:var(--accent,#166b69)}
@@ -79,7 +80,7 @@ momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-me
 .sector-rank .sr-score b{font-size:15px;min-width:2.6em;text-align:right}
 .sector-rank .sr-score em{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent,#166b69) var(--w),rgba(120,140,150,.18) var(--w))}
 .sector-rank .sr-score small{grid-column:1/-1;font-size:10px;opacity:.55}
-.sector-rank [data-score-tier="high"] .sr-score b{color:#d6455d}.sector-rank [data-score-tier="low"] .sr-score b{color:#269d8e}
+
 .sector-rank .sr-num{text-align:right}.sector-rank .sr-mob{display:none}
 .sector-rank .sr-lead{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:12px}
 .sector-rank .sr-lead button{padding:0;background:none;border:0;font:inherit;cursor:pointer;color:inherit}
@@ -100,6 +101,10 @@ momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-me
 .sector-rank [data-trend=fade] b,.sector-rank [data-trend=cool] b{color:#269d8e;background:rgba(38,157,142,.12)}
 .sector-rank [data-trend=fade] svg,.sector-rank [data-trend=cool] svg{color:#269d8e}
 .sector-rank .sr-trend-empty{opacity:.4}
+.sector-rank .sr-score b,.sector-rank .sr-wscore b{color:var(--score-tone,inherit)}
+.sector-rank .sr-wscore{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
+.sector-rank .sr-wscore b{font-size:15px}.sector-rank .sr-wscore small{display:none;font-size:10px;opacity:.6}
+@media (max-width:760px){.sector-rank .sr-score{display:flex;flex-direction:column;align-items:flex-end;gap:0;line-height:1.1}.sector-rank .sr-score::after{content:'動能';font-size:10px;opacity:.6}.sector-rank .sr-wscore{margin-left:8px}}
 .sector-rank .sr-scorehead{display:inline-flex;align-items:center;gap:4px;justify-content:flex-end}
 .sector-rank .sr-scorehead select{font:inherit;font-size:12px;padding:2px 3px;border-radius:6px;border:1px solid rgba(22,107,105,.35);background:transparent;color:inherit;max-width:6.5em}
 @media (max-width:760px){
@@ -109,11 +114,14 @@ momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-me
  .sector-rank .sr-scorehead select{font-size:13px;padding:3px 4px;max-width:none}
  .sector-rank .sr-head button{padding:3px 8px;border:1px solid rgba(22,107,105,.35);border-radius:8px;text-align:center}
  .sector-rank .sr-head button.on{background:rgba(22,107,105,.12)}
- .sector-rank .sr-row{grid-template-columns:2em 1fr minmax(7.5em,auto);grid-template-areas:"rk nm sc" "rk tr tr" "rk nums nums" "rk ld ld";row-gap:3px;padding:8px 4px}
+ .sector-rank .sr-row{grid-template-columns:2em 1fr auto auto;grid-template-areas:"rk nm sc ws" "rk tr tr tr" "rk nums nums nums" "rk ld ld ld";row-gap:3px;padding:8px 4px}
  .sector-rank .sr-rank{grid-area:rk;align-self:start;padding-top:2px}
  .sector-rank .sr-name{grid-area:nm}.sector-rank .sr-score{grid-area:sc}
  .sector-rank .sr-num{display:none}
  .sector-rank .sr-trend-cell{grid-area:tr}
+ .sector-rank .sr-wscore{grid-area:ws}
+ .sector-rank .sr-score em{display:none}
+ .sector-rank .sr-wscore small,.sector-rank .sr-score::after{display:block}
  .sector-rank .sr-row::after{content:none}
  .sector-rank .sr-lead{grid-area:ld;font-size:11.5px;opacity:.9}
  .sector-rank .sr-mob{grid-area:nums;display:block;font-size:12px}

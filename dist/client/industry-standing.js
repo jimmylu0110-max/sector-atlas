@@ -7,16 +7,16 @@
  const SCORE_KEYS=['tech','chips','combined','weightedTotal','continuity'],SHRINK=2,TRIM_FROM=6;
  let sectorMetric='combined';try{const m=localStorage.getItem('atlas-sector-metric-v1');if(m==='weightedTotal')sectorMetric=m}catch{}
  const inSector=()=>typeof momentumMode!=='undefined'&&momentumMode==='sector';
- const rawKey=()=>inSector()?sectorMetric:(typeof mapSortState==='function'?mapSortState().key:'combined');
+ const rawKey=()=>inSector()?(typeof sectorRankSort!=='undefined'&&sectorRankSort.key==='wscore'?'weightedTotal':'combined'):(typeof mapSortState==='function'?mapSortState().key:'combined');
  const metricKey=()=>{const k=rawKey();return SCORE_KEYS.includes(k)?k:'combined'};
- window.setSectorMetric=m=>{sectorMetric=m==='weightedTotal'?'weightedTotal':'combined';try{localStorage.setItem('atlas-sector-metric-v1',sectorMetric)}catch{}cache=null;if(typeof paintSectorRanking==='function')paintSectorRanking();if(typeof patchMapValues==='function')try{patchMapValues()}catch{}};
+ window.setSectorMetric=m=>{sectorMetric=m==='weightedTotal'?'weightedTotal':'combined';try{localStorage.setItem('atlas-sector-metric-v1',sectorMetric)}catch{}caches.clear();if(typeof paintSectorRanking==='function')paintSectorRanking();if(typeof patchMapValues==='function')try{patchMapValues()}catch{}};
  const metricLabel=k=>({tech:'技術評分',chips:'籌碼評分',combined:'綜合評分',weightedTotal:'加權總分',continuity:'連續性'})[k]||'綜合評分';
  const memberValue=(co,key)=>{try{const s=rankingScores(co);return rankingSortValue(co,key,s)}catch{return null}};
- let cache=null;
+ const caches=new Map();let cache=null;
  function eligibleGroups(){return chain.filter(g=>!g.external&&!g.foreignSector&&!g.referenceSegment)}
- function compute(){
-  const key=metricKey(),frame=typeof rankingBatchPublished!=='undefined'?rankingBatchPublished:null;
-  if(cache&&cache.key===key&&cache.frame===frame&&cache.market===market&&Date.now()-cache.at<30000)return cache;
+ function compute(forceKey){
+  const key=forceKey||metricKey(),frame=typeof rankingBatchPublished!=='undefined'?rankingBatchPublished:null;
+  cache=caches.get(key)||null;if(cache&&cache.frame===frame&&cache.market===market&&Date.now()-cache.at<30000)return cache;
   const prev=typeof rankingBatchPaint!=='undefined'?rankingBatchPaint:null;try{rankingBatchPaint=true}catch{}
   const stockVal=new Map(),get=co=>{if(!stockVal.has(co.yahoo))stockVal.set(co.yahoo,memberValue(co,key));return stockVal.get(co.yahoo)};
   const groups=eligibleGroups(),rows=[];
@@ -33,7 +33,7 @@
   }
   const ranked=rows.filter(r=>r.ranked).sort((a,b)=>b.score-a.score||a.g.id.localeCompare(b.g.id));
   let prior=null,rank=0;ranked.forEach((r,i)=>{const s=Math.round(r.score*10);if(s!==prior)rank=i+1;prior=s;r.rank=rank});
-  cache={key,frame,market,at:Date.now(),rows,byId:new Map(rows.map(r=>[r.g.id,r])),total:ranked.length,marketMean};return cache;
+  cache={key,frame,market,at:Date.now(),rows,byId:new Map(rows.map(r=>[r.g.id,r])),total:ranked.length,marketMean};caches.set(key,cache);return cache;
  }
  window.industryStandings=compute;
  const scoreOf=g=>{const r=compute().byId.get(g.id);return r?{tech:r.tech,chips:r.chips,score:r.score,raw:r.raw,n:r.n,tn:null,cn:null,pn:r.coverage,coverage:r.coverage,complete:r.complete,ranked:r.ranked,rank:r.rank}:null};
@@ -46,10 +46,10 @@
  // 產業排行：同一張表
  if(typeof sectorRankRows==='function'){
   const baseRows=sectorRankRows;
-  sectorRankRows=function(){const st=compute(),extra=new Map(baseRows().map(r=>[r.g.id,r]));
-   return st.rows.filter(r=>r.n>=(sectorRankMin3?3:1)&&(!sectorRankOnlyFine||!/^official-/.test(r.g.id))).map(r=>{const e=extra.get(r.g.id)||{};const t=window.sectorTrendInfo?.(r.g.id);return {...e,g:r.g,n:r.n,s:{complete:r.ranked,score:r.score},score:r.ranked?r.score:null,rank:r.rank,trend:t&&finite(t.d5)?t.d5:null}})};
+  sectorRankRows=function(){const st=compute('combined'),wt=compute('weightedTotal'),extra=new Map(baseRows().map(r=>[r.g.id,r]));
+   return st.rows.filter(r=>r.n>=(sectorRankMin3?3:1)&&(!sectorRankOnlyFine||!/^official-/.test(r.g.id))).map(r=>{const e=extra.get(r.g.id)||{};const t=window.sectorTrendInfo?.(r.g.id);return {...e,g:r.g,n:r.n,s:{complete:r.ranked,score:r.score},score:r.ranked?r.score:null,wscore:(()=>{const w=wt.byId.get(r.g.id);return w&&w.ranked?w.score:null})(),wrank:wt.byId.get(r.g.id)?.rank,rank:r.rank,trend:t&&finite(t.d5)?t.d5:null}})};
   const baseMarkup=sectorRankMarkup;
-  sectorRankMarkup=function(){const label=metricLabel(metricKey()).replace('評分','分');return baseMarkup().replace(/(<button type="button" data-sector-sort="score"[^>]*>[\s\S]*?<\/button>)/,`<span class="sr-scorehead">$1<select data-sector-metric aria-label="產業分依據" title="產業分依據"><option value="combined"${sectorMetric==='combined'?' selected':''}>動能</option><option value="weightedTotal"${sectorMetric==='weightedTotal'?' selected':''}>含基本面</option></select></span>`).replace(/>(綜合|技術|籌碼)分( [▲▼])?</,(m,_a,arrow)=>`>產業分${arrow||''}<`).replace(/<small>部分<\/small>/g,'<small>資料不足</small>').replace(/<p class="sr-note">[\s\S]*?<\/p>/,`<p class="sr-note">產業分＝成員個股「${metricLabel(metricKey())}」的穩健平均（「產業分」旁的選單切換：動能＝綜合評分、含基本面＝加權總分）（6 檔以上去掉最高最低各 1 檔；檔數少的產業往市場平均 ${finite(compute().marketMean)?decimal(compute().marketMean,1):'—'} 拉回一些），和產業地圖完全相同，名次也是同一張「全產業」名次表。有分數成員不到 3 檔或不到八成者標「資料不足」。「趨勢」看產業分（收盤綜合評分）的變化：升溫＝5 日上升 3 分以上；強勢延續＝連續 5 天以上在前 10 名；高檔轉弱＝前 15 名但 5 日下滑 3 分以上；降溫＝5 日下滑 3 分以上；「↑7/10」＝成員中 5 日分數上升的檔數。今日／5日／20日漲跌與量比取成員中位數。</p>`)};
+  sectorRankMarkup=function(){const label=metricLabel(metricKey()).replace('評分','分');return baseMarkup().replace(/<small>部分<\/small>/g,'<small>資料不足</small>').replace(/<p class="sr-note">[\s\S]*?<\/p>/,`<p class="sr-note">「動能分」＝成員個股綜合評分、「含基本面」＝成員個股加權總分（含財務與產業景氣），兩者都是穩健平均（6 檔以上去掉最高最低各 1 檔；檔數少的產業往市場平均 ${finite(compute().marketMean)?decimal(compute().marketMean,1):'—'} 拉回一些），和產業地圖相同（地圖跟著你目前排序的那一欄）；顏色與個股排行相同：70 以上紅、40–70 橘、40 以下綠。名次（#）依你排序的分數欄。有分數成員不到 3 檔或不到八成者標「資料不足」。「趨勢」看產業分（收盤綜合評分）的變化：升溫＝5 日上升 3 分以上；強勢延續＝連續 5 天以上在前 10 名；高檔轉弱＝前 15 名但 5 日下滑 3 分以上；降溫＝5 日下滑 3 分以上；「↑7/10」＝成員中 5 日分數上升的檔數。今日／5日／20日漲跌與量比取成員中位數。</p>`)};
  }
 
  /* ── 產業趨勢狀態：伺服器算好的每日收盤產業分與名次 ── */
