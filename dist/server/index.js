@@ -1437,6 +1437,34 @@ async function historyBackupResponse(request,env){
  try{const r=await env.DB.prepare(`SELECT * FROM ${table} ORDER BY ${BACKUP_TABLES[table]} LIMIT ? OFFSET ?`).bind(limit,offset).all();const rows=r.results||[];return Response.json({table,rows,next:rows.length===limit?offset+limit:null},{headers:{'cache-control':'no-store'}})}
  catch{return Response.json({table,rows:[],next:null,missing:true})}
 }
+// 產業分歷史（給產業排行的「趨勢狀態」）：每日收盤個股綜合評分（技術40／籌碼24／連續性16／大戶20）
+// 依網頁送來的產業成員，用和網頁相同的穩健平均（6 檔以上去頭尾、往當日市場平均拉回 2 檔、成員足夠才排名）算出每天的產業分與名次。
+async function combinedDays(env,url){
+ const db=env.DB;await tierTables(db);const last=(await db.prepare('SELECT MAX(date) AS d FROM tier_days WHERE rule=?').bind(tierRule).first())?.d;if(!last)return null;
+ const cache=caches.default,key=new Request(new URL('/api/industry-combined-v1?d='+last,url).toString()),hit=await cache.match(key);if(hit)return hit.json();
+ const res=await db.prepare('SELECT date,payload FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 45').bind(tierRule).all(),days=(res.results||[]).reverse(),w={ts:40,cs:24,cont:16,hp:20},symIndex=new Map(),syms=[],vals=[];
+ for(const x of days){let rows;try{rows=JSON.parse(x.payload).rows||{}}catch{rows={}}const day=[];
+  for(const [sym,r] of Object.entries(rows)){const v={ts:valid(r.ts)?r.ts:null,cs:valid(r.cs)?r.cs:null,cont:valid(r.cont?.score)?r.cont.score:null,hp:valid(r.hp)?r.hp:null};if(v.ts===null||v.cs===null)continue;const known=Object.keys(w).filter(k=>v[k]!==null),sum=known.reduce((n,k)=>n+w[k],0);if(!symIndex.has(sym)){symIndex.set(sym,syms.length);syms.push(sym)}day[symIndex.get(sym)]=Math.round(known.reduce((n,k)=>n+v[k]*w[k],0)/sum*10)/10}
+  vals.push(day)}
+ const data={dates:days.map(d=>d.date),syms,vals:vals.map(d=>Array.from({length:syms.length},(_,i)=>d[i]??null))};
+ const out=json(data);out.headers.set('cache-control','public,max-age=43200');await cache.put(key,out);return data;
+}
+async function industryHistoryResponse(request,env){
+ if(request.method!=='POST')return json({status:'method_not_allowed'},405);
+ try{const body=await request.json(),groups=body?.groups||{};if(Object.keys(groups).length>400)return json({status:'too_many'},400);
+  const data=await combinedDays(env,request.url);if(!data)return json({status:'building',dates:[],groups:{}});
+  const idx=new Map(data.syms.map((s,i)=>[s,i])),union=[...new Set(Object.values(groups).flat())].map(s=>idx.get(s)).filter(i=>i!==undefined);
+  const out={};for(const id of Object.keys(groups))out[id]={s:[],r:[],up:null,n:(groups[id]||[]).length};
+  data.dates.forEach((date,di)=>{const day=data.vals[di],uv=union.map(i=>day[i]).filter(v=>v!==null),mkt=uv.length?uv.reduce((a,b)=>a+b,0)/uv.length:null,ranked=[];
+   for(const [id,members] of Object.entries(groups)){const v=members.map(s=>idx.has(s)?day[idx.get(s)]:null).filter(x=>x!==null).sort((a,b)=>a-b),t=v.length>=6?v.slice(1,-1):v;let score=null;
+    if(t.length){const raw=t.reduce((a,b)=>a+b,0)/t.length;score=mkt===null?raw:(raw*t.length+mkt*2)/(t.length+2);score=Math.round(score*10)/10}
+    out[id].s.push(score);if(score!==null&&v.length>=3&&v.length>=members.length*.8)ranked.push([id,score]);else out[id].r.push(null)}
+   ranked.sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));let prior=null,rank=0;ranked.forEach(([id,s],i)=>{if(s!==prior)rank=i+1;prior=s;out[id].r.push(rank)})});
+  // 成員廣度：最近一日比 5 個交易日前分數上升的檔數
+  const L=data.dates.length-1,P=Math.max(0,L-5);for(const [id,members] of Object.entries(groups)){let up=0,n=0;for(const s of members){const i=idx.get(s);if(i===undefined)continue;const a=data.vals[L][i],b=data.vals[P][i];if(a===null||b===null)continue;n++;if(a>b)up++}out[id].up=n?[up,n]:null}
+  return json({status:'ok',dates:data.dates,groups:out,weights:{tech:40,chips:24,continuity:16,holders:20}});
+ }catch(e){return json({status:'unavailable',error:String(e?.message||e)},503)}
+}
 async function scoreHistoryResponse(request,env){
  const symbol=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4}\.(TW|TWO)$/.test(symbol))return json({status:'not_supported',rows:[]},400);
  const cache=caches.default,key=new Request(new URL('/api/score-history-v2?symbol='+symbol,request.url).toString()),hit=await cache.match(key);if(hit)return hit;
@@ -1615,6 +1643,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/chip-history')return chipHistoryResponse(request,env);
   if(url.pathname==='/api/holding-share')return holdingShare(request,env);
   if(url.pathname==='/api/valuation-history')return valuationHistoryResponse(request,env);
+  if(url.pathname==='/api/industry-history')return industryHistoryResponse(request,env);
   if(url.pathname==='/api/score-history')return scoreHistoryResponse(request,env);
   if(url.pathname==='/api/admin/history-backup')return historyBackupResponse(request,env);
   if(sharedPublicReaders[url.pathname])return publicSnapshotResponse(request,env);

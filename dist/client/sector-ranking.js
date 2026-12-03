@@ -2,7 +2,7 @@
    分數＝產業地圖同一套產業分（依目前「綜合／技術／籌碼」模式）；漲跌、量比取成員的中位數，避免單一個股拉偏。 */
 if(!personalTabs.includes('sector')){personalTabs.push('sector');personalTabNames.sector='產業排行'}
 if(!personalTabOrder.includes('sector')){const i=personalTabOrder.indexOf('rank');personalTabOrder.splice(i<0?0:i+1,0,'sector')}
-const sectorRankCols=[['score','產業分'],['r1','今日'],['r5','5日'],['r20','20日'],['rvol','量比'],['breadth','上漲比例']];
+const sectorRankCols=[['score','產業分'],['trend','趨勢'],['r1','今日'],['r5','5日'],['r20','20日'],['rvol','量比'],['breadth','上漲比例']];
 let sectorRankSort={key:'score',dir:'desc'},sectorRankShowAll=false,sectorRankOnlyFine=false,sectorRankMin3=true;
 try{const s=JSON.parse(localStorage.getItem('atlas-sector-rank-v1')||'null');if(s){if(sectorRankCols.some(c=>c[0]===s.key))sectorRankSort={key:s.key,dir:s.dir==='asc'?'asc':'desc'};sectorRankOnlyFine=!!s.fine;sectorRankMin3=s.min3!==false}}catch{}
 function saveSectorRankPrefs(){try{localStorage.setItem('atlas-sector-rank-v1',JSON.stringify({...sectorRankSort,fine:sectorRankOnlyFine,min3:sectorRankMin3}))}catch{}}
@@ -25,6 +25,7 @@ function sectorRankMarkup(){
 <span class="sr-rank" title="全產業名次（依產業分）">${finite(r.rank)?r.rank:(r.rank===undefined?i+1:'—')}</span>
 <button type="button" class="sr-name" data-sector-open="${esc(r.g.id)}" title="打開「${esc(r.g.name)}」">${esc(r.g.name.replace('（官方分類）',''))}${/^official-/.test(r.g.id)?'<i>官方</i>':''}<small>${r.n} 檔</small></button>
 <span class="sr-score"><b>${finite(r.score)?decimal(r.score,1):'—'}</b><em style="--w:${finite(r.score)?Math.max(0,Math.min(100,r.score)):0}%"></em>${r.s.complete?'':'<small>部分</small>'}</span>
+<span class="sr-trend-cell">${typeof sectorTrendHtml==='function'?sectorTrendHtml(r.g.id):'—'}</span>
 <span class="sr-num" data-k="今日">${sectorPct(r.r1,2)}</span>
 <span class="sr-num" data-k="5日">${sectorPct(r.r5)}</span>
 <span class="sr-num" data-k="20日">${sectorPct(r.r20)}</span>
@@ -62,10 +63,10 @@ momentumBoard.addEventListener('click',e=>{
  if(e.target.closest('[data-sector-more]')){sectorRankShowAll=!sectorRankShowAll;paintSectorRanking();return}
  const o=e.target.closest('[data-sector-open]');if(o){const id=o.dataset.sectorOpen;chooseChain(id);drawMap();renderPanel({userAction:true});if(typeof setMobileDestination==='function'&&matchMedia('(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse)').matches)setMobileDestination('industry');else document.querySelector('#panel')?.scrollIntoView({behavior:'smooth',block:'start'})}
 });
-momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-fine]')){sectorRankOnlyFine=e.target.checked;saveSectorRankPrefs();paintSectorRanking()}if(e.target.matches('[data-sector-min3]')){sectorRankMin3=e.target.checked;saveSectorRankPrefs();paintSectorRanking()}});
+momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-metric]')&&typeof setSectorMetric==='function'){setSectorMetric(e.target.value);return}if(e.target.matches('[data-sector-fine]')){sectorRankOnlyFine=e.target.checked;saveSectorRankPrefs();paintSectorRanking()}if(e.target.matches('[data-sector-min3]')){sectorRankMin3=e.target.checked;saveSectorRankPrefs();paintSectorRanking()}});
 (()=>{const st=document.createElement('style');st.textContent=`
 .sector-rank{display:grid;font-variant-numeric:tabular-nums;font-size:13px}
-.sector-rank .sr-head,.sector-rank .sr-row{display:grid;grid-template-columns:2.2em minmax(9em,1.6fr) minmax(7em,1.1fr) repeat(5,minmax(4.4em,.7fr)) minmax(9em,1.4fr);align-items:center;gap:6px;padding:6px 6px;border-bottom:1px solid var(--edge,rgba(120,140,150,.25))}
+.sector-rank .sr-head,.sector-rank .sr-row{display:grid;grid-template-columns:2.2em minmax(9em,1.6fr) minmax(7em,1.1fr) minmax(9.5em,1.2fr) repeat(5,minmax(4.4em,.7fr)) minmax(9em,1.4fr);align-items:center;gap:6px;padding:6px 6px;border-bottom:1px solid var(--edge,rgba(120,140,150,.25))}
 .sector-rank .sr-head{position:sticky;top:0;z-index:1;background:var(--panel,#edf1f3);font-size:12px;opacity:.85}
 .sector-rank .sr-head button{background:none;border:0;padding:2px 0;font:inherit;cursor:pointer;text-align:right;color:inherit}
 .sector-rank .sr-head button.on{font-weight:800;color:var(--accent,#166b69)}
@@ -87,15 +88,26 @@ momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-fi
 .sr-tools span{opacity:.6;margin-left:auto}.sr-tools label{display:inline-flex;align-items:center;gap:4px}
 .sr-more{margin:8px auto;display:block;padding:5px 14px;border-radius:8px}
 .sr-note{font-size:11px;opacity:.6;margin:6px 2px}
+.sector-rank .sr-trend{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px}
+.sector-rank .sr-trend b{font-weight:700;padding:1px 5px;border-radius:5px;background:rgba(120,140,150,.15)}
+.sector-rank .sr-trend svg{width:56px;height:16px;flex:none}.sector-rank .sr-trend polyline{fill:none;stroke:currentColor;stroke-width:1.4;opacity:.75}
+.sector-rank .sr-trend small{opacity:.7;font-size:11px}
+.sector-rank [data-trend=strong] b,.sector-rank [data-trend=warm] b{color:#d6455d;background:rgba(214,69,93,.12)}
+.sector-rank [data-trend=strong] svg,.sector-rank [data-trend=warm] svg{color:#d6455d}
+.sector-rank [data-trend=fade] b,.sector-rank [data-trend=cool] b{color:#269d8e;background:rgba(38,157,142,.12)}
+.sector-rank [data-trend=fade] svg,.sector-rank [data-trend=cool] svg{color:#269d8e}
+.sector-rank .sr-trend-empty{opacity:.4}
+.sr-tools select{font:inherit;padding:2px 4px;border-radius:6px}
 @media (max-width:760px){
  .sector-rank .sr-head{display:flex;flex-wrap:wrap;gap:4px 6px;padding:6px 2px}
  .sector-rank .sr-head>span{display:none}
  .sector-rank .sr-head button{padding:3px 8px;border:1px solid rgba(22,107,105,.35);border-radius:8px;text-align:center}
  .sector-rank .sr-head button.on{background:rgba(22,107,105,.12)}
- .sector-rank .sr-row{grid-template-columns:2em 1fr minmax(7.5em,auto);grid-template-areas:"rk nm sc" "rk nums nums" "rk ld ld";row-gap:3px;padding:8px 4px}
+ .sector-rank .sr-row{grid-template-columns:2em 1fr minmax(7.5em,auto);grid-template-areas:"rk nm sc" "rk tr tr" "rk nums nums" "rk ld ld";row-gap:3px;padding:8px 4px}
  .sector-rank .sr-rank{grid-area:rk;align-self:start;padding-top:2px}
  .sector-rank .sr-name{grid-area:nm}.sector-rank .sr-score{grid-area:sc}
  .sector-rank .sr-num{display:none}
+ .sector-rank .sr-trend-cell{grid-area:tr}
  .sector-rank .sr-row::after{content:none}
  .sector-rank .sr-lead{grid-area:ld;font-size:11.5px;opacity:.9}
  .sector-rank .sr-mob{grid-area:nums;display:block;font-size:12px}

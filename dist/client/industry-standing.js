@@ -5,7 +5,11 @@
    3. 有分數的成員要達 3 檔且至少 80% 才列入名次，其餘標示「資料不足」排在最後。 */
 (()=>{
  const SCORE_KEYS=['tech','chips','combined','weightedTotal','continuity'],SHRINK=2,TRIM_FROM=6;
- const metricKey=()=>{const k=typeof mapSortState==='function'?mapSortState().key:'combined';return SCORE_KEYS.includes(k)?k:'combined'};
+ let sectorMetric='combined';try{const m=localStorage.getItem('atlas-sector-metric-v1');if(m==='weightedTotal')sectorMetric=m}catch{}
+ const inSector=()=>typeof momentumMode!=='undefined'&&momentumMode==='sector';
+ const rawKey=()=>inSector()?sectorMetric:(typeof mapSortState==='function'?mapSortState().key:'combined');
+ const metricKey=()=>{const k=rawKey();return SCORE_KEYS.includes(k)?k:'combined'};
+ window.setSectorMetric=m=>{sectorMetric=m==='weightedTotal'?'weightedTotal':'combined';try{localStorage.setItem('atlas-sector-metric-v1',sectorMetric)}catch{}cache=null;if(typeof paintSectorRanking==='function')paintSectorRanking();if(typeof patchMapValues==='function')try{patchMapValues()}catch{}};
  const metricLabel=k=>({tech:'技術評分',chips:'籌碼評分',combined:'綜合評分',weightedTotal:'自訂加權',continuity:'連續性'})[k]||'綜合評分';
  const memberValue=(co,key)=>{try{const s=rankingScores(co);return rankingSortValue(co,key,s)}catch{return null}};
  let cache=null;
@@ -35,15 +39,38 @@
  const scoreOf=g=>{const r=compute().byId.get(g.id);return r?{tech:r.tech,chips:r.chips,score:r.score,raw:r.raw,n:r.n,tn:null,cn:null,pn:r.coverage,coverage:r.coverage,complete:r.complete,ranked:r.ranked,rank:r.rank}:null};
  // 地圖：分數與名次都來自同一張表；名次顯示「全產業第幾名」，和產業排行一樣
  const baseAtlas=atlasScore;
- atlasScore=function(group){const k=typeof mapSortState==='function'?mapSortState().key:'combined';if(!SCORE_KEYS.includes(k)||!group||group.foreignSector)return baseAtlas(group);return scoreOf(group)||baseAtlas(group)};
- if(typeof scoreRanking==='function'){const baseRanking=scoreRanking;scoreRanking=function(){const k=mapSortState().key;if(!SCORE_KEYS.includes(k))return baseRanking();const st=compute(),ids=new Set(currentMapGroups().map(g=>g.id));return st.rows.filter(r=>r.ranked&&ids.has(r.g.id)).sort((a,b)=>a.rank-b.rank).map(r=>({c:r.g,...scoreOf(r.g),rank:r.rank}))}}
- if(typeof mapRankBadge==='function'){const baseBadge=mapRankBadge;mapRankBadge=function(entry){if(!entry||!SCORE_KEYS.includes(mapSortState().key))return baseBadge(entry);return `${entry.rank===1?'🏆 ':entry.rank===2?'🥈 ':entry.rank===3?'🥉 ':''}全產業第 ${entry.rank} 名`}}
+ atlasScore=function(group){const k=rawKey();if(!SCORE_KEYS.includes(k)||!group||group.foreignSector)return baseAtlas(group);return scoreOf(group)||baseAtlas(group)};
+ if(typeof scoreRanking==='function'){const baseRanking=scoreRanking;scoreRanking=function(){const k=rawKey();if(!SCORE_KEYS.includes(k))return baseRanking();const st=compute(),ids=new Set(currentMapGroups().map(g=>g.id));return st.rows.filter(r=>r.ranked&&ids.has(r.g.id)).sort((a,b)=>a.rank-b.rank).map(r=>({c:r.g,...scoreOf(r.g),rank:r.rank}))}}
+ if(typeof mapRankBadge==='function'){const baseBadge=mapRankBadge;mapRankBadge=function(entry){if(!entry||!SCORE_KEYS.includes(rawKey()))return baseBadge(entry);return `${entry.rank===1?'🏆 ':entry.rank===2?'🥈 ':entry.rank===3?'🥉 ':''}全產業第 ${entry.rank} 名`}}
+ if(typeof mapSortLabel==='function'){const baseLabel=mapSortLabel;mapSortLabel=function(){return inSector()?metricLabel(metricKey()):baseLabel()}}
  // 產業排行：同一張表
  if(typeof sectorRankRows==='function'){
   const baseRows=sectorRankRows;
   sectorRankRows=function(){const st=compute(),extra=new Map(baseRows().map(r=>[r.g.id,r]));
-   return st.rows.filter(r=>r.n>=(sectorRankMin3?3:1)&&(!sectorRankOnlyFine||!/^official-/.test(r.g.id))).map(r=>{const e=extra.get(r.g.id)||{};return {...e,g:r.g,n:r.n,s:{complete:r.ranked,score:r.score},score:r.ranked?r.score:null,rank:r.rank}})};
+   return st.rows.filter(r=>r.n>=(sectorRankMin3?3:1)&&(!sectorRankOnlyFine||!/^official-/.test(r.g.id))).map(r=>{const e=extra.get(r.g.id)||{};const t=window.sectorTrendInfo?.(r.g.id);return {...e,g:r.g,n:r.n,s:{complete:r.ranked,score:r.score},score:r.ranked?r.score:null,rank:r.rank,trend:t&&finite(t.d5)?t.d5:null}})};
   const baseMarkup=sectorRankMarkup;
-  sectorRankMarkup=function(){const label=metricLabel(metricKey()).replace('評分','分');return baseMarkup().replace(/>(綜合|技術|籌碼)分( [▲▼])?</,(m,_a,arrow)=>`>${label}${arrow||''}<`).replace(/<small>部分<\/small>/g,'<small>資料不足</small>').replace(/<p class="sr-note">[\s\S]*?<\/p>/,`<p class="sr-note">產業分＝成員個股「${metricLabel(metricKey())}」的穩健平均（6 檔以上去掉最高最低各 1 檔；檔數少的產業往市場平均 ${finite(compute().marketMean)?decimal(compute().marketMean,1):'—'} 拉回一些），和產業地圖完全相同，名次也是同一張「全產業」名次表。有分數成員不到 3 檔或不到八成者標「資料不足」。今日／5日／20日漲跌與量比取成員中位數。</p>`)};
+  sectorRankMarkup=function(){const label=metricLabel(metricKey()).replace('評分','分');return baseMarkup().replace('<div class="sr-tools">',`<div class="sr-tools"><label>產業分依據 <select data-sector-metric><option value="combined"${sectorMetric==='combined'?' selected':''}>綜合評分（動能）</option><option value="weightedTotal"${sectorMetric==='weightedTotal'?' selected':''}>加權總分（含基本面）</option></select></label>`).replace(/>(綜合|技術|籌碼)分( [▲▼])?</,(m,_a,arrow)=>`>${label}${arrow||''}<`).replace(/<small>部分<\/small>/g,'<small>資料不足</small>').replace(/<p class="sr-note">[\s\S]*?<\/p>/,`<p class="sr-note">產業分＝成員個股「${metricLabel(metricKey())}」的穩健平均（6 檔以上去掉最高最低各 1 檔；檔數少的產業往市場平均 ${finite(compute().marketMean)?decimal(compute().marketMean,1):'—'} 拉回一些），和產業地圖完全相同，名次也是同一張「全產業」名次表。有分數成員不到 3 檔或不到八成者標「資料不足」。「趨勢」看產業分（收盤綜合評分）的變化：升溫＝5 日上升 3 分以上；強勢延續＝連續 5 天以上在前 10 名；高檔轉弱＝前 15 名但 5 日下滑 3 分以上；降溫＝5 日下滑 3 分以上；「↑7/10」＝成員中 5 日分數上升的檔數。今日／5日／20日漲跌與量比取成員中位數。</p>`)};
  }
+
+ /* ── 產業趨勢狀態：伺服器算好的每日收盤產業分與名次 ── */
+ let hist=null,histAt=0,histLoading=false;
+ function loadHistory(){if(histLoading||(hist&&Date.now()-histAt<30*60e3))return;if(typeof market!=='undefined'&&market!=='TW')return;histLoading=true;
+  const groups={};for(const g of eligibleGroups()){const m=visibleCompanies(g).map(c=>c.yahoo).filter(y=>/\.TWO?$/.test(y));if(m.length)groups[g.id]=m}
+  fetch('/api/industry-history',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({groups})}).then(r=>r.json()).then(d=>{if(d.status==='ok'){hist=d;histAt=Date.now();trendCache.clear();if(inSector()&&typeof paintSectorRanking==='function')paintSectorRanking()}}).catch(()=>{}).finally(()=>{histLoading=false})}
+ const trendCache=new Map();
+ window.sectorTrendInfo=function(id){loadHistory();if(!hist)return null;if(trendCache.has(id))return trendCache.get(id);const h=hist.groups[id];if(!h){trendCache.set(id,null);return null}
+  const s=h.s,r=h.r,L=s.length-1;let last=L;while(last>=0&&s[last]===null)last--;if(last<0){trendCache.set(id,null);return null}
+  const back=i=>{let j=i;while(j>=0&&s[j]===null)j--;return j},p5=back(last-5),d5=p5>=0?s[last]-s[p5]:null;
+  let streak=0;for(let i=last;i>=0&&r[i]!==null&&r[i]<=10;i--)streak++;
+  const rank=r[last];let state='flat',label='持平';
+  if(rank!==null&&rank<=10&&streak>=5&&!(d5<=-3)){state='strong';label=`強勢延續・前10 連${streak}天`}
+  else if(d5!==null&&d5>=3){state='warm';label='升溫'}
+  else if(rank!==null&&rank<=15&&d5!==null&&d5<=-3){state='fade';label='高檔轉弱'}
+  else if(d5!==null&&d5<=-3){state='cool';label='降溫'}
+  const info={state,label,d5,streak,rank,spark:s.slice(Math.max(0,last-19),last+1),dates:hist.dates.slice(Math.max(0,last-19),last+1),up:h.up,date:hist.dates[last]};trendCache.set(id,info);return info};
+ window.sectorTrendHtml=function(id){const t=window.sectorTrendInfo(id);if(!t)return '<span class="sr-trend-empty">—</span>';
+  const v=t.spark.filter(finite),lo=Math.min(...v),hi=Math.max(...v),span=Math.max(1,hi-lo),pts=t.spark.map((x,i)=>finite(x)?`${(i/(Math.max(1,t.spark.length-1))*56).toFixed(1)},${(14-(x-lo)/span*12).toFixed(1)}`:null).filter(Boolean).join(' ');
+  const tip=`${t.date} 收盤｜產業分 5 日 ${finite(t.d5)?(t.d5>0?'+':'')+decimal(t.d5,1):'—'}｜名次 ${t.rank??'—'}${t.up?`｜成員 5 日分數上升 ${t.up[0]}/${t.up[1]} 檔`:''}`;
+  return `<span class="sr-trend" data-trend="${t.state}" title="${esc(tip)}"><b>${esc(t.label)}</b><svg viewBox="0 0 56 16" aria-hidden="true"><polyline points="${pts}"/></svg><small>${finite(t.d5)?(t.d5>0?'+':'')+decimal(t.d5,1):''}${t.up?` ↑${t.up[0]}/${t.up[1]}`:''}</small></span>`};
+ setTimeout(loadHistory,4000);
 })();
