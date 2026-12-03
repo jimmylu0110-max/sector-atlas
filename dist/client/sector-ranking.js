@@ -104,7 +104,9 @@ momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-me
 .sector-rank .sr-scorehead select{font:inherit;font-size:12px;padding:2px 3px;border-radius:6px;border:1px solid rgba(22,107,105,.35);background:transparent;color:inherit;max-width:6.5em}
 @media (max-width:760px){
  .sector-rank .sr-head{display:flex;flex-wrap:wrap;gap:4px 6px;padding:6px 2px}
- .sector-rank .sr-head>span{display:none}
+ .sector-rank .sr-head>span:not(.sr-scorehead){display:none}
+ .sector-rank .sr-head>.sr-scorehead{display:inline-flex;order:-1}
+ .sector-rank .sr-scorehead select{font-size:13px;padding:3px 4px;max-width:none}
  .sector-rank .sr-head button{padding:3px 8px;border:1px solid rgba(22,107,105,.35);border-radius:8px;text-align:center}
  .sector-rank .sr-head button.on{background:rgba(22,107,105,.12)}
  .sector-rank .sr-row{grid-template-columns:2em 1fr minmax(7.5em,auto);grid-template-areas:"rk nm sc" "rk tr tr" "rk nums nums" "rk ld ld";row-gap:3px;padding:8px 4px}
