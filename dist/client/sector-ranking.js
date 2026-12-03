@@ -97,7 +97,8 @@ momentumBoard.addEventListener('change',e=>{if(e.target.matches('[data-sector-me
 .sector-rank [data-trend=fade] b,.sector-rank [data-trend=cool] b{color:#269d8e;background:rgba(38,157,142,.12)}
 .sector-rank [data-trend=fade] svg,.sector-rank [data-trend=cool] svg{color:#269d8e}
 .sector-rank .sr-trend-empty{opacity:.4}
-.sr-tools select{font:inherit;padding:2px 4px;border-radius:6px}
+.sector-rank .sr-scorehead{display:inline-flex;align-items:center;gap:4px;justify-content:flex-end}
+.sector-rank .sr-scorehead select{font:inherit;font-size:12px;padding:2px 3px;border-radius:6px;border:1px solid rgba(22,107,105,.35);background:transparent;color:inherit;max-width:6.5em}
 @media (max-width:760px){
  .sector-rank .sr-head{display:flex;flex-wrap:wrap;gap:4px 6px;padding:6px 2px}
  .sector-rank .sr-head>span{display:none}
