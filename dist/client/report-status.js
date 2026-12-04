@@ -13,10 +13,12 @@
  function cell(co){
   if(co.market!=='TW')return `<td class="report-status"><span class="rs-line rs-muted">海外個股不適用</span></td>`;
   const m=latestMonthly(co),exp=expectedMonth(),q=latestQuarter(co),mon=d=>Number(d.slice(5,7))+'月';
-  const fresh=m&&m.date.slice(0,7)===exp,line1=m?(fresh?`<b class="rs-new">新</b>${mon(m.date)} ${money(m.revenue??m.value)} <span class="${cls(m.yoy)}">年${pct(m.yoy)}</span>`:`<b class="rs-wait">未出</b>${mon(exp+'-01')} · 前月年<span class="${cls(m.yoy)}">${pct(m.yoy)}</span>`):`<span class="rs-muted">月營收 —</span>`;
+  const fresh=m&&m.date.slice(0,7)===exp;
+  const line1=m?(fresh?`<b class="rs-new">新</b>${mon(m.date)} ${money(m.revenue??m.value)}`:`<b class="rs-wait">未出</b>${mon(exp+'-01')}營收`):`<span class="rs-muted">月營收 —</span>`;
+  const line1b=m?(fresh?`年增 <span class="${cls(m.yoy)}">${pct(m.yoy)}</span>`:`${mon(m.date)} 年<span class="${cls(m.yoy)}">${pct(m.yoy)}</span>`):'';
   const line2=q?`Q${q.key.slice(-1)} EPS ${Number.isFinite(q.eps)?q.eps.toFixed(2):'—'}${/Q1$/.test(q.key)?'':' 累計'}`:'季報 —';
   const title=`${m?`${m.date.slice(0,7)} 月營收 ${money(m.revenue??m.value)}，年增 ${pct(m.yoy)}、月增 ${pct(m.mom)}`:'月營收未取得'}${fresh?'（本月已公布）':`（${exp} 營收尚未公布）`}；${q?`${q.key} 財報 EPS ${q.eps}${/Q1$/.test(q.key)?'':'（年初至該季累計）'}`:'季報未取得'}`;
-  return `<td class="report-status" title="${esc(title)}"><span class="rs-line">${line1}</span><small class="rs-line">${line2}</small></td>`;
+  return `<td class="report-status" title="${esc(title)}"><span class="rs-line">${line1}</span>${line1b?`<small class="rs-line">${line1b}</small>`:''}<small class="rs-line">${line2}</small></td>`;
  }
  rankingColumns.push(['reportStatus','財報／營收']);
  // 欄位設定：預設顯示，放在加權總分後面（已存過設定的人也會自動加上，之後可在「欄位設定」隱藏）
