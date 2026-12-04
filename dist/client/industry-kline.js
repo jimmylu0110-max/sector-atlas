@@ -34,6 +34,8 @@
    <nav class="broker-intervals ik-intervals" aria-label="產業K線週期">${[['day','日'],['week','週'],['month','月']].map(([id,t])=>`<button type="button" data-ik-interval="${id}" aria-pressed="${ikInterval===id}">${t}</button>`).join('')}<span class="data-note">週／月K線由日線彙整</span></nav>
    <div class="broker-price-pane ik-pane">${priceChart(bars,group.name+' 等權指數',false,'industry-'+group.id,ikInterval)}</div></details>`;
  };
+ // 產業指數的「量」是成交金額：把個股圖的「成交量 … 股」改成「成交金額 … 億」
+ if(typeof tradeChartInner==='function'){const baseInner=tradeChartInner,yi=n=>(Number(String(n).replace(/,/g,''))/1e8).toFixed(1)+' 億';tradeChartInner=function(state){const h=baseInner(state);return String(state?.viewportKey||'').startsWith('industry-')?h.replace(/成交量 ([\d,.]+) 股/g,(m,n)=>'成交金額 '+yi(n)).replace(/(量MA(?:5|10)) ([\d,.]+)/g,(m,k,n)=>k+' '+yi(n)):h}}
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-ik-interval]');if(!b)return;ikInterval=b.dataset.ikInterval;try{localStorage.setItem('atlas-industry-kline-interval-v1',ikInterval)}catch{}if(typeof renderPanel==='function')renderPanel()});
  document.addEventListener('toggle',e=>{const d=e.target;if(!(d instanceof HTMLDetailsElement)||!d.matches('[data-industry-kline]'))return;open=d.open;try{localStorage.setItem(OPEN_KEY,open?'1':'0')}catch{}},true);
  const st=document.createElement('style');st.textContent=`
