@@ -18,8 +18,8 @@
   const mix=typeof selectedCompanyRevenue==='function'?selectedCompanyRevenue(co):null,items=[...(mix?.rows||[])].filter(r=>r.percent>0).sort((a,b)=>b.percent-a.percent);
   const gs=groupsOf(co),withRole=gs.filter(x=>x.g.role).sort((a,b)=>(!!b.g.metrics-!!a.g.metrics)||a.n-b.n),primary=withRole[0]?.g||null;
   if(!items.length&&!primary)return '';
-  const top=items.slice(0,2).map(r=>`${r.name}（${r.percent.toFixed(0)}%）`).join('、');
-  const lead=`${esc(co.name)}${top?`主要靠 <b>${esc(top)}</b> 賺錢`:''}${primary?`${top?'，':''}在「${esc(primary.name)}」這一環${primary.products?`，產品像是 ${esc(primary.products)}`:''}`:''}。`;
+  const top=items.filter(r=>r.name!=='其他'&&r.percent>=5).slice(0,2).map(r=>`${r.name}（${r.percent.toFixed(0)}%）`).join('、');
+  const lead=`${esc(co.name)}${top?`主要靠 <b>${esc(top)}</b> 賺錢`:''}${primary?`${top?'，':''}在「${esc(primary.name)}」這一環${primary.products&&primary.products!==primary.name?`，產品像是 ${esc(primary.products)}`:''}`:''}。`;
   const shown=items.slice(0,5),other=items.slice(5).reduce((s,r)=>s+r.percent,0);
   const bar=shown.length?`<div class="cb-bar">${shown.map((r,i)=>`<i style="width:${r.percent}%;background:${COLORS[i]}" title="${esc(r.name)} ${r.percent.toFixed(1)}%"></i>`).join('')}${other>0?`<i style="width:${other}%;background:${COLORS[5]}"></i>`:''}</div>
    <ul class="cb-legend">${shown.map((r,i)=>{const m=typeof revenuePlainMeaning==='function'?revenuePlainMeaning(r.name):'';return `<li><i style="background:${COLORS[i]}"></i><b>${esc(r.name)}</b> ${r.percent.toFixed(1)}%${m&&!GENERIC.test(m)?`<small>${esc(short(m,46))}</small>`:''}</li>`}).join('')}${other>0?`<li><i style="background:${COLORS[5]}"></i><b>其他</b> ${other.toFixed(1)}%</li>`:''}</ul>
