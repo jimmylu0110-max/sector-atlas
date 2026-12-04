@@ -57,7 +57,7 @@
   cross.style.display='';const [vl,hl]=cross.querySelectorAll('line');vl.setAttribute('x1',xx);vl.setAttribute('x2',xx);hl.setAttribute('y1',sy);hl.setAttribute('y2',sy);hl.style.display=sy>=TOP&&sy<=TOP+PH?'':'none';
   const tip=chart.querySelector('.ik-tip'),chg=(b.c/b.prev-1)*100;
   tip.innerHTML=`<b>${b.date}</b><span>開 ${b.o.toFixed(2)}　高 ${b.h.toFixed(2)}</span><span>低 ${b.l.toFixed(2)}　收 ${b.c.toFixed(2)}</span><span>漲跌 <i class="${chg>=0?'positive':'negative'}">${signed(chg)}</i></span><span>成交金額 ${(b.v/1e8).toFixed(1)} 億</span>${[5,20,60].filter(k=>maOn[k]&&b['ma'+k]!==null).map(k=>`<span style="color:${MA_COLORS[k]}">MA${k} ${b['ma'+k].toFixed(2)}</span>`).join('')}<span class="muted">${b.n} 檔有交易</span>`;
-  tip.hidden=false;const left=(xx/W)*r.width;tip.style.left=(left>r.width/2?Math.max(0,left-tip.offsetWidth-12):left+12)+'px'}
+  tip.hidden=false;const narrow=r.width<460;tip.classList.toggle('row',narrow);if(narrow){tip.style.left='0';tip.style.top=(r.height-4)+'px'}else{tip.style.top='4px';const left=(xx/W)*r.width;tip.style.left=(left>r.width/2?Math.max(0,left-tip.offsetWidth-12):left+12)+'px'}}
  function leave(chart){const cross=chart.querySelector('svg .ik-cross');if(cross)cross.style.display='none';const tip=chart.querySelector('.ik-tip');if(tip)tip.hidden=true}
  function setView(id,count,anchorFrac,baseCount,baseEndOff){const data=dataOf(id);if(!data)return;const n=data.bars.length,v=view(id,n),start=n-baseEndOff-baseCount,anchor=start+anchorFrac*baseCount,c=Math.max(10,Math.min(n,Math.round(count)));v.count=c;v.endOff=n-(Math.round(anchor-anchorFrac*c)+c);v.range='';view(id,n);redraw(id)}
  document.addEventListener('click',e=>{const box=e.target.closest?.('[data-industry-kline]');if(!box)return;const id=box.dataset.industryKline,data=dataOf(id);if(!data)return;const n=data.bars.length;
@@ -97,6 +97,7 @@
 .industry-kline svg .cross{stroke:var(--muted,#6b7a85);stroke-dasharray:3 3}
 .industry-kline svg text{font-size:10px;fill:var(--muted,#6b7a85)}
 .industry-kline .ik-tip{position:absolute;top:4px;z-index:3;display:flex;flex-direction:column;gap:1px;padding:6px 8px;font-size:11.5px;line-height:1.35;border-radius:8px;background:var(--panel,rgba(255,255,255,.96));border:1px solid var(--edge,rgba(120,140,150,.35));box-shadow:0 4px 14px rgba(0,0,0,.12);pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.industry-kline .ik-tip.row{flex-direction:row;flex-wrap:wrap;gap:0 8px;right:0;white-space:normal;font-size:11px;padding:4px 6px}
 .industry-kline .ik-tip i{font-style:normal}.industry-kline .ik-tip .muted{opacity:.6}
 .industry-kline .ik-hint{margin:2px 0 0;font-size:10.5px;color:var(--muted,#6b7a85)}`;document.head.append(st);
 })();
