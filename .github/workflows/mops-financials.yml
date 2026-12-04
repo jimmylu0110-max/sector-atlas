@@ -1,9 +1,7 @@
 name: mops-financials
 # Official latest-quarter income statements for all listed/OTC companies (incl. banks, insurers, holding cos).
 on:
-  schedule:
-    - cron: '30 10 * * *'    # 18:30 Taipei daily (filings can land any day near deadlines)
-    - cron: '30 14 * * *'    # 22:30 Taipei
+  # 每天 18:35、22:35 由 Cloudflare 準時觸發（見伺服器 GH_DISPATCH_SLOTS），不再靠 GitHub 排程
   workflow_dispatch:
 permissions:
   contents: write

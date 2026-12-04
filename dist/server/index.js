@@ -483,16 +483,38 @@ function normalizeOfficialMonthly(raw){
  rows[symbol]=[{date,revenue:revenue/100000,currency:'TWD',mom:number('營業收入-上月比較增減(%)'),yoy:number('營業收入-去年同月增減(%)'),sourceExportDate:exported.length===7?`${Number(exported.slice(0,3))+1911}-${exported.slice(3,5)}-${exported.slice(5)}`:date,source:'TWSE/TPEx 官方月營收（原始單位千元）'}];
  }return rows;
 }
+// 公開資訊觀測站「月營收彙總表」：公司一申報就會更新（比 FinMind／OpenAPI 早約 1 天）。快取 20 分鐘。
+async function fetchTextVia(url){
+ const h={'user-agent':'Mozilla/5.0 (compatible; SectorAtlas)'};let r=await fetch(url,{headers:h,signal:AbortSignal.timeout(15000)}).catch(()=>null);
+ if((!r||!r.ok)&&liveEnvRef?.MARKET_LIVE)r=await liveObject(liveEnvRef).fetch(new Request('https://live.local/egress',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url,method:'GET',headers:h})})).catch(()=>null);
+ if(!r||!r.ok)return null;return new TextDecoder('utf-8').decode(await r.arrayBuffer());
+}
+function parseMopsMonthly(html,y,m){
+ const out={},num=t=>{const s=String(t).replace(/<[^>]*>/g,'').replace(/[,\s]|&nbsp;/g,'');return s!==''&&Number.isFinite(Number(s))?Number(s):null},date=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10),today=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
+ for(const tr of String(html||'').split(/<tr[\s>]/i).slice(1)){const cells=[...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(x=>x[1].replace(/<[^>]*>/g,'').trim());if(cells.length<10||!/^\d{4,6}$/.test(cells[0]))continue;
+  const cur=num(cells[2]),prev=num(cells[3]),last=num(cells[4]);if(cur===null)continue;
+  out[cells[0]]={date,sourceDate:today,currency:'TWD',revenue:cur/1e5,mom:prev?(cur/prev-1)*100:null,yoy:last?(cur/last-1)*100:null,source:'公開資訊觀測站月營收彙總（申報即更新）'}}
+ return out;
+}
+async function mopsMonthlyMap(origin){
+ const now=new Date(Date.now()+8*3600e3),d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-1,1)),y=d.getUTCFullYear(),m=d.getUTCMonth()+1;
+ const cache=caches.default,key=new Request(origin+'/mops-monthly-cache-v1/'+y+'-'+m),hit=await cache.match(key).catch(()=>null);if(hit)return hit.json();
+ const out={};let pages=0;for(const kind of ['sii','otc']){const html=await fetchTextVia(`https://mopsov.twse.com.tw/nas/t21/${kind}/t21sc03_${y-1911}_${m}_0.html`);if(html){pages++;Object.assign(out,parseMopsMonthly(html,y,m))}}
+ const data={month:`${y}-${String(m).padStart(2,'0')}`,pages,count:Object.keys(out).length,rows:out,fetchedAt:new Date().toISOString()};
+ if(pages)await cache.put(key,new Response(JSON.stringify(data),{headers:{'content-type':'application/json','cache-control':'public,max-age=1200'}})).catch(()=>{});
+ return data;
+}
 async function latestMonthlyRevenueResponse(request){
- const cache=caches.default,key=new Request(new URL('/api/monthly-latest-cache-v1',request.url)),saved=await cacheRead(cache,key);if(saved)return saved;
+ const cache=caches.default,key=new Request(new URL('/api/monthly-latest-cache-v2',request.url)),saved=await cacheRead(cache,key);if(saved)return saved;
  const sources=['https://openapi.twse.com.tw/v1/opendata/t187ap05_L','https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O'],results=await Promise.allSettled(sources.map(async url=>normalizeOfficialMonthly(await external(url,30000))));
  const rows=Object.assign({},...results.filter(r=>r.status==='fulfilled').map(r=>r.value)),complete=results.every(r=>r.status==='fulfilled'&&Object.keys(r.value).length>100);
+ try{const mo=await mopsMonthlyMap(new URL(request.url).origin);for(const [s,r] of Object.entries(mo.rows||{})){const have=Array.isArray(rows[s])?rows[s]:rows[s]?[rows[s]]:[];if(!have.some(x=>x.date===r.date))rows[s]=[...have,r].sort((a,b)=>a.date.localeCompare(b.date))}}catch{}
  if(!Object.keys(rows).length)return json({status:'unavailable',rows:{}},502);
- const response=json({status:complete?'ok':'partial',rows,sources,fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public,max-age=25');return cacheWrite(cache,key,response);
+ const response=json({status:complete?'ok':'partial',rows,sources:[...sources,'https://mopsov.twse.com.tw/nas/t21/'],fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public,max-age=25');return cacheWrite(cache,key,response);
 }
 async function monthlyRevenueResponse(request){
- const u=new URL(request.url),symbol=u.searchParams.get('symbol');if(!/^\d{4,6}$/.test(symbol||''))return json({rows:[],status:'invalid_symbol'},400);const cache=caches.default,key=new Request(u.origin+'/api/monthly-revenue-cache-v2-'+symbol),saved=await cacheRead(cache,key);if(saved)return saved;
- try{const d=await external('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockMonthRevenue&data_id='+symbol+'&start_date='+new Date(Date.now()-4*366*86400000).toISOString().slice(0,10));if(d.status!==200)throw Error('Monthly revenue '+d.msg);const rows=normalizeMonthlyRevenue(symbol,d.data),r=json({rows,status:rows.length?'ok':'no_data',source:'FinMind TaiwanStockMonthRevenue（月營收公開資料）'});r.headers.set('cache-control','public,max-age=900');return cacheWrite(cache,key,r)}catch{return json({rows:[],status:'unavailable'},502)}
+ const u=new URL(request.url),symbol=u.searchParams.get('symbol');if(!/^\d{4,6}$/.test(symbol||''))return json({rows:[],status:'invalid_symbol'},400);const cache=caches.default,key=new Request(u.origin+'/api/monthly-revenue-cache-v3-'+symbol),saved=await cacheRead(cache,key);if(saved)return saved;
+ try{const d=await external('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockMonthRevenue&data_id='+symbol+'&start_date='+new Date(Date.now()-4*366*86400000).toISOString().slice(0,10));if(d.status!==200)throw Error('Monthly revenue '+d.msg);const rows=normalizeMonthlyRevenue(symbol,d.data);try{const mo=await mopsMonthlyMap(u.origin),x=mo.rows?.[symbol];if(x&&!rows.some(r=>r.date===x.date)){const prior=rows.find(r=>r.date.slice(0,7)===String(Number(x.date.slice(0,4))-1)+x.date.slice(4,7));rows.push(x)}}catch{}const r=json({rows,status:rows.length?'ok':'no_data',source:'FinMind TaiwanStockMonthRevenue（月營收公開資料）'});r.headers.set('cache-control','public,max-age=900');return cacheWrite(cache,key,r)}catch{return json({rows:[],status:'unavailable'},502)}
 }
 
 function normalizeOfficialMargin(data,market){
@@ -1605,12 +1627,12 @@ async function liveSnapshotResponse(request,env){
 }
 // GitHub 的定時排程常延誤數小時：改由 Cloudflare 排程（準時）在收盤後「叫醒」GitHub 工作。
 // 需要 Cloudflare 秘密變數 GH_DISPATCH_TOKEN（GitHub 細部權限金鑰，只允許本專案 Actions 讀寫）；沒設就不做事。
-const GH_DISPATCH_SLOTS=[['15:45','data-watchdog'],['16:05','data-watchdog'],['17:05','data-watchdog'],['18:05','data-watchdog'],['19:05','data-watchdog'],['20:05','data-watchdog'],['21:40','market-days'],['21:45','pe-days'],['22:30','data-watchdog']];
+const GH_DISPATCH_SLOTS=[['15:45','data-watchdog'],['16:05','data-watchdog'],['17:05','data-watchdog'],['18:05','data-watchdog'],['19:05','data-watchdog'],['20:05','data-watchdog'],['21:40','market-days'],['21:45','pe-days'],['22:30','data-watchdog'],['18:35','mops-financials','daily'],['22:35','mops-financials','daily']];
 async function dispatchGithubJobs(event,env){
  if(!env.GH_DISPATCH_TOKEN)return;
- const t=new Date((event.scheduledTime||Date.now())+8*3600e3),dow=t.getUTCDay();if(dow===0||dow===6)return;
+ const t=new Date((event.scheduledTime||Date.now())+8*3600e3),dow=t.getUTCDay(),weekend=dow===0||dow===6;
  const hm=String(t.getUTCHours()).padStart(2,'0')+':'+String(Math.floor(t.getUTCMinutes()/5)*5).padStart(2,'0');
- for(const [slot,wf] of GH_DISPATCH_SLOTS){if(slot!==hm)continue;
+ for(const [slot,wf,days] of GH_DISPATCH_SLOTS){if(slot!==hm||(weekend&&days!=='daily'))continue;
   const r=await fetch(`https://api.github.com/repos/jimmylu0110-max/sector-atlas/actions/workflows/${wf}.yml/dispatches`,{method:'POST',headers:{authorization:'Bearer '+env.GH_DISPATCH_TOKEN,accept:'application/vnd.github+json','user-agent':'sector-atlas-worker','x-github-api-version':'2022-11-28'},body:JSON.stringify({ref:'main'})});
   try{await env.DB.prepare('CREATE TABLE IF NOT EXISTS gh_dispatch_log (at TEXT,workflow TEXT,status INTEGER)').run();await env.DB.prepare('INSERT INTO gh_dispatch_log VALUES(?,?,?)').bind(new Date().toISOString(),wf,r.status).run()}catch{}}
 }
@@ -1673,6 +1695,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/margin-latest')return latestMarginResponse(request);
   if(url.pathname==='/api/margin')return marginResponse(request);
   if(url.pathname==='/api/monthly-revenue-latest')return latestMonthlyRevenueResponse(request);
+  if(url.pathname==='/api/mops-monthly-status')return mopsMonthlyMap(url.origin).then(d=>json({month:d.month,pages:d.pages,count:d.count,fetchedAt:d.fetchedAt,sample:Object.entries(d.rows||{}).slice(0,3)}));
   if(url.pathname==='/api/monthly-revenue')return monthlyRevenueResponse(request);
   if(url.pathname==='/api/ownership')return ownershipResponse(request);
   if(url.pathname==='/api/ownership-series')return persistedOwnershipSeriesResponse(request,env);
