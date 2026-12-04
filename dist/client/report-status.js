@@ -13,8 +13,8 @@
  function cell(co){
   if(co.market!=='TW')return `<td class="report-status"><span class="rs-line rs-muted">海外個股不適用</span></td>`;
   const m=latestMonthly(co),exp=expectedMonth(),q=latestQuarter(co),mon=d=>Number(d.slice(5,7))+'月';
-  const fresh=m&&m.date.slice(0,7)===exp,line1=m?(fresh?`<b class="rs-new">已公布</b>${mon(m.date)} ${money(m.revenue??m.value)} 年<span class="${cls(m.yoy)}">${pct(m.yoy)}</span>`:`<b class="rs-wait">未公布</b>${mon(exp+'-01')}營收 · 上次${mon(m.date)} 年<span class="${cls(m.yoy)}">${pct(m.yoy)}</span>`):`<span class="rs-muted">月營收 —</span>`;
-  const qs=q?q.key.replace(/^(\d{4})Q(\d)$/,(x,y,n)=>`${y.slice(2)}Q${n}`):'',line2=q?`${qs} 財報 EPS ${Number.isFinite(q.eps)?q.eps.toFixed(2):'—'}${/Q1$/.test(q.key)?'':'（累計）'}${Number.isFinite(q.rev)&&q.rev>0&&Number.isFinite(q.op)?` · 營益率 ${(q.op/q.rev*100).toFixed(1)}%`:''}`:'季報 —';
+  const fresh=m&&m.date.slice(0,7)===exp,line1=m?(fresh?`<b class="rs-new">新</b>${mon(m.date)} ${money(m.revenue??m.value)} <span class="${cls(m.yoy)}">年${pct(m.yoy)}</span>`:`<b class="rs-wait">未出</b>${mon(exp+'-01')} · 前月年<span class="${cls(m.yoy)}">${pct(m.yoy)}</span>`):`<span class="rs-muted">月營收 —</span>`;
+  const line2=q?`Q${q.key.slice(-1)} EPS ${Number.isFinite(q.eps)?q.eps.toFixed(2):'—'}${/Q1$/.test(q.key)?'':' 累計'}`:'季報 —';
   const title=`${m?`${m.date.slice(0,7)} 月營收 ${money(m.revenue??m.value)}，年增 ${pct(m.yoy)}、月增 ${pct(m.mom)}`:'月營收未取得'}${fresh?'（本月已公布）':`（${exp} 營收尚未公布）`}；${q?`${q.key} 財報 EPS ${q.eps}${/Q1$/.test(q.key)?'':'（年初至該季累計）'}`:'季報未取得'}`;
   return `<td class="report-status" title="${esc(title)}"><span class="rs-line">${line1}</span><small class="rs-line">${line2}</small></td>`;
  }
@@ -24,10 +24,10 @@
  const baseSort=rankingSortValue;rankingSortValue=function(co,key,item={}){if(key==='reportStatus'){const m=latestMonthly(co);return m&&m.date.slice(0,7)===expectedMonth()&&Number.isFinite(m.yoy)?m.yoy:null}return baseSort(co,key,item)};
  const baseCells=rankingCells;rankingCells=function(co){return baseCells(co)+cell(co)};
  const st=document.createElement('style');st.textContent=`
-td.report-status{max-width:13em;min-width:0;overflow:hidden}
+td.report-status{max-width:13em;min-width:0;overflow:hidden;font-size:12px}
 td.report-status .rs-line{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 td.report-status small.rs-line{font-size:11px;opacity:.75}
-td.report-status b.rs-new,td.report-status b.rs-wait{font-size:10.5px;font-weight:700;padding:0 4px;border-radius:4px;margin-right:4px}
+td.report-status b.rs-new,td.report-status b.rs-wait{font-size:10px;font-weight:700;padding:0 3px;border-radius:4px;margin-right:3px}
 td.report-status b.rs-new{color:#d6455d;background:rgba(214,69,93,.12)}td.report-status b.rs-wait{color:var(--muted,#7a8792);background:rgba(120,140,150,.15)}
 td.report-status .rs-muted{opacity:.55}`;document.head.append(st);
 })();
