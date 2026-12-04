@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-03",
+  "checkedAt": "2026-12-04",
   "targets": {
     "2330.TW": [
       {
@@ -195,6 +195,21 @@
         "action": "首次／未標示",
         "previous": null,
         "headline": "打破砍單謠言！ 大摩力挺世芯-KY 目標價5888元",
+        "auto": true
+      }
+    ],
+    "2308.TW": [
+      {
+        "institution": "摩根大通",
+        "price": 2150,
+        "date": "2026-12-04",
+        "source": "https://news.google.com/rss/articles/CBMiS0FVX3lxTFBHcjZQbDE3V1BmeFBpUnc5ZnNCTXBlU2VCQXVwN0dvOTFoenFVcm5BTzBhNmdzWFpFRWg0ZVRqM0ZyaDFra25EUE5PVQ?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": null,
+        "headline": "台達電漲停原因找到了！小摩「看好這項合作」喊加碼：目標價2150元",
         "auto": true
       }
     ]
