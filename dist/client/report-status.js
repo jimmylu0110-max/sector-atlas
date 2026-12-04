@@ -19,6 +19,8 @@
   return `<td class="report-status" title="${esc(title)}"><span class="rs-line">${line1}</span><small class="rs-line">${line2}</small></td>`;
  }
  rankingColumns.push(['reportStatus','財報／營收']);
+ // 欄位設定：預設顯示，放在加權總分後面（已存過設定的人也會自動加上，之後可在「欄位設定」隱藏）
+ setTimeout(()=>{try{if(typeof rankDefaultOrder!=='undefined'&&!rankDefaultOrder.includes('reportStatus')){const i=rankDefaultOrder.indexOf('weightedTotal');rankDefaultOrder.splice(i>=0?i+1:rankDefaultOrder.length,0,'reportStatus')}if(typeof rankOptions!=='undefined'&&!rankOptions.order.includes('reportStatus')){const i=rankOptions.order.indexOf('weightedTotal');rankOptions.order.splice(i>=0?i+1:rankOptions.order.length,0,'reportStatus');try{const saved=JSON.parse(localStorage.getItem('atlas-ranking-fields-v1')||'null');if(saved?.hidden?.includes('reportStatus')&&!rankOptions.hidden.includes('reportStatus'))rankOptions.hidden.push('reportStatus');const so=saved?.order?.indexOf('reportStatus');if(so>=0){rankOptions.order=rankOptions.order.filter(k=>k!=='reportStatus');rankOptions.order.splice(Math.min(so,rankOptions.order.length),0,'reportStatus')}}catch{}if(typeof renderMomentumBoard==='function')renderMomentumBoard()}}catch{}},0);
  const baseSort=rankingSortValue;rankingSortValue=function(co,key,item={}){if(key==='reportStatus'){const m=latestMonthly(co);return m&&m.date.slice(0,7)===expectedMonth()&&Number.isFinite(m.yoy)?m.yoy:null}return baseSort(co,key,item)};
  const baseCells=rankingCells;rankingCells=function(co){return baseCells(co)+cell(co)};
  const st=document.createElement('style');st.textContent=`
