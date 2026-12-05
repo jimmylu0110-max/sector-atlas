@@ -23,7 +23,8 @@ jobs:
         run: |
           git config user.name "news bot"
           git config user.email "bot@users.noreply.github.com"
-          git add dist/client/data/news dist/client/data/news-themes.json state/news-themes-evidence.json dist/client/institution-targets-data.json
+          git add dist/client/data/news dist/client/data/news-themes.json dist/client/data/news-digest.json state/news-themes-evidence.json dist/client/institution-targets-data.json
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "新聞與公告 $(date -u +%FT%H:%M)"
+          git stash -u -q || true
           for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
