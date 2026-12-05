@@ -1,8 +1,7 @@
 name: news
 # Official announcements + Google News headlines: 3 times a day (08:15 before open, 14:15 after close, 20:15 evening, Taipei).
 on:
-  schedule:
-    - cron: '15 0,6,12 * * *'
+  # 每天 08:20、14:20、20:20 由 Cloudflare 準時觸發（見伺服器 GH_DISPATCH_SLOTS），不再靠 GitHub 排程
   workflow_dispatch:
     inputs:
       stocks: {description: 'max stocks for headlines', default: '300'}
@@ -18,11 +17,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: node scripts/fetch-news.mjs ${{ inputs.stocks || '300' }}
+      - name: 新聞題材 → 產業地圖
+        run: node scripts/build-news-themes.mjs
       - name: Commit if changed
         run: |
           git config user.name "news bot"
           git config user.email "bot@users.noreply.github.com"
-          git add dist/client/data/news dist/client/institution-targets-data.json
+          git add dist/client/data/news dist/client/data/news-themes.json state/news-themes-evidence.json dist/client/institution-targets-data.json
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "新聞與公告 $(date -u +%FT%H:%M)"
           for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
