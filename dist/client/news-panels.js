@@ -32,9 +32,8 @@
  document.addEventListener('click',e=>{const b=e.target.closest('[data-news-stock]');if(!b)return;try{selectedCompany=b.dataset.newsStock;renderPanel({userAction:true})}catch{}});
  const st=document.createElement('style');st.textContent=`
 .topbar-news-alert{grid-column:3!important;grid-row:1!important;justify-self:end;display:inline-flex;gap:4px;align-items:center}
-.topbar-news-alert .price-alert-entry{grid-column:auto!important}
-.macro-news-entry{min-height:30px;padding:4px 7px;font-size:11px;line-height:1.3;white-space:nowrap}
-@media (max-width:760px){.macro-news-entry{font-size:10px;padding:3px 5px}}
+.topbar-news-alert>button{grid-column:auto!important;font-size:11px!important;padding:3px 6px!important;min-height:28px!important;height:28px;line-height:1.3!important;white-space:nowrap;border-radius:8px}
+@media (max-width:760px){.topbar-news-alert>button{font-size:10px!important;padding:3px 5px!important}}
 .macro-news-dialog{width:min(680px,94vw);max-height:86vh;padding:12px 14px;border-radius:12px;border:1px solid var(--edge,#ccd);background:var(--panel,#fff);color:var(--text,#222)}
 .macro-news-dialog .mn-tags{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
 .macro-news-dialog .mn-tags button{font:inherit;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--edge,#ccd);background:transparent;color:inherit;cursor:pointer}
