@@ -179,3 +179,104 @@ openSectorDetail=function(id){
  link.textContent='櫃買中心 PCB 產業鏈資料 ↗';
  sectorDialog.querySelector('.sector-detail-header')?.after(link);
 };
+
+
+// The complete TPEx explorer reads its own snapshot when opened on the map.
+// The legacy map continues to own its selected family and ranking preferences.
+(() => {
+  const families = [["D000","半導體"],["C100","製藥"],["C200","醫療器材"],["C300","食品生技"],["C400","再生醫療"],["A300","電動車輛產業"],["A200","LED照明產業"],["A100","太陽能產業"],["AB10","汽電共生"],["AB20","風力發電"],["E000","能源元件"],["AD10","智慧電網"],["5100","區塊鏈"],["5200","金融科技"],["5300","人工智慧"],["5400","雲端運算"],["5500","資通訊安全"],["5600","大數據"],["5700","體驗科技"],["5800","運動科技"],["4100","太空衛星科技"],["6000","自動化"],["B000","休閒娛樂"],["L000","印刷電路板"],["R300","電子商務"],["J000","被動元件"],["I000","通信網路"],["K000","連接器"],["F000","電腦及週邊設備"],["G000","平面顯示器"],["H000","觸控面板"],["1000","水泥"],["M000","食品"],["N000","石化及塑橡膠"],["O000","紡織"],["P000","電機機械"],["2000","造紙"],["Q000","鋼鐵"],["3000","汽車"],["R000","軟體服務"],["S000","建材營造"],["T000","交通運輸及航運"],["U000","金融"],["V000","貿易百貨"],["W000","油電燃氣"],["Y000","文化創意業"],["X000","其他"]];
+  const menu = document.querySelector('[data-industry-family]');
+  const viewport = document.getElementById('viewport');
+  if (!menu || !viewport) return;
+  const bar = menu.closest('.industry-family-controls');
+  const workspace = viewport.closest('.workspace');
+  const prefix = 'value-chain:';
+  const group = document.createElement('optgroup');
+  group.label = '櫃買中心產業價值鏈';
+  group.append(new Option('全部產業鏈', prefix));
+  for (const [id,name] of families) group.append(new Option(name, prefix+id));
+  menu.append(group);
+  const launcher = document.createElement('a');
+  launcher.href = '#value-chain';
+  launcher.className = 'vc-launch';
+  launcher.textContent = '完整產業鏈與公司查詢';
+  bar.prepend(launcher);
+  const container = document.createElement('section');
+  container.className = 'vc-explorer';
+  container.setAttribute('aria-label','櫃買中心完整產業鏈');
+  container.hidden = true;
+  viewport.before(container);
+  let ready, activeView = false, styles;
+  const isRoute = () => /^#value-chain(?:\?|$)/.test(location.hash);
+  const params = () => new URLSearchParams(location.hash.split('?')[1]);
+  function goMap() {
+    const nav = [...document.querySelectorAll('[data-desktop-destination="map"],[data-mobile-destination="map"]')].find(button=>button.getClientRects().length && button.tagName==='BUTTON');
+    if (nav && nav.getAttribute('aria-pressed')!=='true') nav.click();
+  }
+  function showQuote(symbol) {
+    const entry = officialStockIdentity.get(symbol);
+    const co = entry && companyForSymbol(entry.yahoo);
+    if (!co) return;
+    active = co.groupId; selectedCompany = co.yahoo; momentumSourceSymbol = co.yahoo;
+    if (matchMedia('(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse)').matches)
+      setMobileDestination('industry',{restore:false});
+    renderAll();
+  }
+  function closeView() {
+    if (!activeView) return;
+    activeView=false;container.hidden=true;workspace.classList.remove('vc-showing');
+    launcher.textContent='完整產業鏈與公司查詢';
+    launcher.href='#value-chain';
+    if (menu.value.startsWith(prefix)) menu.value=industryFamily;
+    requestAnimationFrame(()=>{if (!activeView && viewport.clientWidth && typeof ensureMapSurface==='function') ensureMapSurface()});
+  }
+  async function follow() {
+    if (!isRoute()) {closeView();return;}
+    goMap();
+    const route = params(), id = route.get('chain');
+    menu.value=prefix+(families.some(([key])=>key===id)?id:'');
+    activeView=true;container.hidden=false;workspace.classList.add('vc-showing');
+    launcher.textContent='返回原地圖';launcher.href='#';
+    if (!styles) {
+      styles=document.createElement('link');styles.rel='stylesheet';
+      styles.href='/value-chain-map.css?v=20261205';document.head.append(styles);
+    }
+    if (!ready) {
+      container.textContent='正在載入產業分類與公司名單…';
+      ready=import('/value-chain-view.js?v=20261205').then(module=>module.createValueChainView(container,officialStockIdentity,showQuote));
+    }
+    try {
+      const draw=await ready;
+      if (!activeView || !isRoute()) return;
+      draw(params());
+      if (container.getBoundingClientRect().top<0) container.scrollIntoView({block:'start'});
+    } catch {
+      ready=undefined;
+      if (!activeView) return;
+      container.textContent='產業資料暫時無法載入。';
+      const retry=document.createElement('button');retry.type='button';retry.textContent='重新載入';
+      retry.onclick=follow;container.append(retry);
+    }
+  }
+  function leave() {
+    if (isRoute()) history.replaceState(history.state,'',location.pathname+location.search);
+    closeView();
+  }
+  launcher.addEventListener('click',event=>{
+    if (event.ctrlKey||event.metaKey||event.shiftKey||event.altKey) return;
+    if (activeView) {event.preventDefault();leave();}
+  });
+  menu.addEventListener('change',event=>{
+    if (menu.value.startsWith(prefix)) {
+      event.stopPropagation();
+      const id=menu.value.slice(prefix.length);
+      const next='#value-chain'+(id?'?chain='+encodeURIComponent(id):'');
+      if (location.hash===next) follow(); else location.hash=next;
+    } else if (activeView) leave();
+  });
+  window.addEventListener('hashchange',follow);
+  if (isRoute()) {
+    if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',follow,{once:true});
+    else follow();
+  }
+})();

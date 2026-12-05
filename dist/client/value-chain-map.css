@@ -1,0 +1,52 @@
+.workspace.vc-showing > #viewport,
+.workspace.vc-showing > .industry-classification-basis,
+.workspace.vc-showing > .mapnote {display:none!important}
+.vc-explorer[hidden], .vc-explorer [hidden] {display:none!important}
+.vc-explorer {color:var(--ink,inherit);background:var(--panel,transparent);border:1px solid var(--edge,#586572);border-radius:12px;padding:clamp(12px,2vw,22px);margin:8px 0 20px;scroll-margin-top:12px;min-width:0}
+.vc-explorer * {box-sizing:border-box}
+.vc-explorer h2 {font-size:clamp(1.35rem,2.2vw,1.85rem);line-height:1.35;margin:12px 0 6px}
+.vc-explorer h3 {font-size:1.02rem;margin:18px 0 9px}
+.vc-explorer h4 {font-size:.91rem;margin:12px 0 6px}
+.vc-explorer p {line-height:1.55}
+.vc-explorer a,.vc-launch {color:var(--accent,LinkText);text-decoration:underline;text-underline-offset:3px}
+.vc-explorer a:focus-visible,.vc-explorer button:focus-visible,.vc-launch:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+.vc-explorer button {cursor:pointer;color:inherit;background:var(--soft,transparent);border:1px solid var(--edge,currentColor);border-radius:6px;padding:7px 12px}
+.vc-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--edge,#586572);padding-bottom:12px}
+.vc-home {font-weight:700}
+.vc-search {display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0}
+.vc-search input {min-width:0;width:clamp(150px,23vw,290px);font:inherit;padding:7px 10px;background:var(--bg,Canvas);color:var(--ink,CanvasText);border:1px solid var(--edge,#586572);border-radius:6px}
+.vc-muted,.vc-explorer small,.vc-foot,.vc-breadcrumb {color:var(--sub,inherit);font-size:.85rem}
+.vc-foot {margin-top:18px}
+.vc-breadcrumb {display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.vc-catalog {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(155px,100%),1fr));gap:8px}
+.vc-card,.vc-node {border:1px solid var(--edge,#586572);border-radius:7px;padding:9px 10px;min-width:0;overflow-wrap:anywhere}
+.vc-explorer .vc-card,.vc-explorer .vc-node {display:flex;flex-direction:column;gap:4px;text-decoration:none;color:inherit}
+.vc-card:hover,.vc-node:hover,.vc-pills a:hover {background:var(--soft,transparent);border-color:var(--accent,currentColor)}
+.vc-path {border-left:3px solid var(--accent,currentColor);padding:6px 10px;background:var(--soft,transparent)}
+.vc-stages {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));align-items:start;gap:9px}
+.vc-stage {background:var(--soft,transparent);border:1px solid var(--edge,#586572);border-radius:8px;padding:8px;min-width:0}
+.vc-stage h3 {margin:0 0 9px;font-size:.97rem;line-height:1.45}
+.vc-stage h4 {margin:10px 0 6px}
+.vc-node {background:var(--panel,transparent);margin-top:6px;font-size:.91rem}
+.vc-flows,.vc-list {list-style:none;padding:0;margin:6px 0}
+.vc-flows li {display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr) auto;align-items:center;gap:7px;border-bottom:1px solid var(--edge,#586572);padding:7px 1px;overflow-wrap:anywhere}
+.vc-arrow {color:var(--accent,currentColor);text-align:center}
+.vc-list li {display:flex;align-items:baseline;flex-wrap:wrap;gap:7px 12px;padding:6px 0;border-bottom:1px solid var(--edge,#586572)}
+.vc-pills {display:flex;flex-wrap:wrap;gap:6px;margin:7px 0}
+.vc-pills a {display:inline-block;text-decoration:none;border:1px solid var(--edge,#586572);border-radius:6px;padding:6px 9px;overflow-wrap:anywhere;font-size:.9rem}
+.vc-pills a.vc-selected {background:var(--soft,transparent);border-color:currentColor}
+.vc-peer {margin:14px 0}
+.vc-peer summary {cursor:pointer;font-weight:600}
+.vc-company-chain {margin:14px 0}
+@media(max-width:600px) {
+  .vc-explorer {padding:12px}
+  .vc-search {margin-left:0;flex:1;min-width:min(100%,200px)}
+  .vc-search input {flex:1;width:100%}
+  .vc-search span {white-space:nowrap}
+  .vc-stages {grid-template-columns:1fr}
+  .vc-stage {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .vc-stage h3,.vc-stage h4 {grid-column:1/-1;margin:4px 0}
+  .vc-node {margin:0;min-height:44px}
+  .vc-flows li {grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr)}
+  .vc-flows li small {grid-column:1/-1}
+}
