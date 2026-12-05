@@ -58,3 +58,18 @@ for(const [code,groups] of Object.entries(evidence))for(const [gid,list] of Obje
 fs.mkdirSync('state',{recursive:true});fs.writeFileSync(STATE,JSON.stringify(evidence));
 fs.writeFileSync(OUT,JSON.stringify({updatedAt:new Date().toISOString(),rule:`近${WINDOW}天標題同時提到公司與題材 ≥2 則（不同媒體或日期），或標題明寫「某某題材／概念股」；清單型標題不計；${KEEP}天無新證據自動移除`,rows}));
 console.log('news themes:',Object.entries(rows).map(([g,l])=>g+':'+l.length).join(' '));
+// ---- 產業新聞摘要：每家公司近 21 天較重要的新聞標題（去掉論壇、K 棒閒聊、清單型標題）＋重大訊息，給產業 K 線下方「板塊重要新聞」用 ----
+{
+ const noise=/股市爆料同學會|討論牆|PTT|Dcard|個股概覽|K 棒在說什麼|操作日報|主力壓價|熱門話題|注意股|處置股|買賣超|週轉率|漲幅排行|跌幅排行|盤中速報|即時新聞】/;
+ const important=/營收|財報|EPS|毛利|法說|擴產|訂單|接單|合約|併購|取得|投資|新廠|量產|轉型|認證|調升|目標價|股利|展望|獲利|虧損|出貨|客戶|漲價|供不應求/;
+ let ann={};try{ann=JSON.parse(fs.readFileSync('dist/client/data/news/announcements.json','utf8')).rows||{}}catch{}
+ const digest={};
+ for(const [code,entry] of Object.entries(heads)){const co=byCode.get(code);if(!co)continue;
+  const list=(entry.rows||[]).filter(h=>h.date&&ago(h.date)<=21&&String(h.title).includes(co.name)&&!noise.test(h.title)).map(h=>({t:h.title.replace(/\s-\s[^-]+$/,''),d:h.date,p:h.publisher||'',u:String(h.source||'').replace('https://news.google.com/rss/articles/','g:').replace(/\?oc=5$/,''),w:important.test(h.title)?2:1}));
+  const seen=new Set(),uniq=list.filter(x=>{const k=x.t.replace(/\s+/g,'').slice(0,24);if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>b.w-a.w||b.d.localeCompare(a.d)).slice(0,4);
+  if(uniq.length)digest[code]=uniq}
+ for(const [code,list] of Object.entries(ann)){const co=byCode.get(code);if(!co)continue;const pick=list.filter(a=>ago(a.date)<=21&&important.test(a.title)).slice(0,2).map(a=>({t:a.title,d:a.date,p:'重大訊息',u:'',w:2}));if(pick.length)digest[code]=[...(digest[code]||[]),...pick].slice(0,5)}
+ for(const v of Object.values(digest))for(const x of v)delete x.w;
+ fs.writeFileSync('dist/client/data/news-digest.json',JSON.stringify({updatedAt:new Date().toISOString(),rows:digest}));
+ console.log('news digest companies',Object.keys(digest).length);
+}

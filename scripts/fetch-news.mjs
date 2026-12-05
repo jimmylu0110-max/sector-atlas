@@ -71,3 +71,17 @@ try{
  if(added){tdata.checkedAt=new Date(now+8*3600e3).toISOString().slice(0,10);fs.writeFileSync(targetsFile,JSON.stringify(tdata,null,2))}
  console.log('target headlines',items.length,'added',added);for(const c of changes)console.log('  target',c);
 }catch(e){console.log('targets failed',e.message)}
+// ---- 4) 總體／大盤重大新聞（網站上方「新聞」按鈕） ----
+try{
+ const MACRO=[['台股大盤','台股 大盤 加權指數'],['美股','美股 收盤 道瓊 那斯達克'],['利率／聯準會','聯準會 Fed 利率'],['央行／匯率','央行 新台幣 匯率'],['貿易／關稅','關稅 貿易 川普'],['經濟數據','出口 GDP 景氣 經濟數據'],['AI／科技大廠','輝達 台積電 AI 法說'],['地緣政治','地緣政治 台海 戰爭']];
+ const noise=/股市爆料同學會|討論|PTT|Dcard|個股概覽|K 棒在說什麼|即時新聞】.*\(\d{4}\)|直播|影音|懶人包/;
+ const seen=new Set(),out=[];
+ for(const [tag,q] of MACRO){const xml=await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q+' when:2d')}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant`,'xml');await sleep(700);if(!xml||!xml.includes('<rss'))continue;
+  for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){const it=m[1],f=k=>text(it.match(new RegExp('<'+k+'(?:\\s[^>]*)?>([\\s\\S]*?)<\\/'+k+'>'))?.[1]),title=f('title'),link=f('link'),time=Date.parse(f('pubDate'));
+   if(!title||!Number.isFinite(time)||now-time>3*864e5||!/^https:\/\//.test(link)||noise.test(title))continue;const key=title.replace(/\s-\s[^-]+$/,'').replace(/\s+/g,'').slice(0,28);if(seen.has(key))continue;seen.add(key);
+   out.push({tag,title,url:link,publisher:f('source'),time,date:new Date(time+8*3600e3).toISOString().slice(0,16).replace('T',' ')})}}
+ out.sort((a,b)=>b.time-a.time);
+ // 每個類別至少留 3 則，總共最多 40 則
+ const keep=[],byTag=new Map();for(const x of out){const n=byTag.get(x.tag)||0;if(n<3){keep.push(x);byTag.set(x.tag,n+1)}}for(const x of out)if(keep.length<40&&!keep.includes(x))keep.push(x);keep.sort((a,b)=>b.time-a.time);
+ if(keep.length)fs.writeFileSync(path.join(dir,'macro.json'),JSON.stringify({updatedAt:new Date().toISOString(),source:'Google News RSS（標題與連結）',rows:keep}));console.log('macro news',keep.length);
+}catch(e){console.log('macro news failed',e.message)}
