@@ -84,8 +84,12 @@ loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},
   const actions=panel.querySelector('.company-panel-actions');if(!actions||panel.querySelector('.stock-sector-backs'))return;
   const has=g=>{try{return parseCompanies(g).some(x=>x.symbol===co.symbol&&x.market===co.market)}catch{return false}};
   let groups=chain.filter(g=>!g.referenceSegment&&has(g));if(c&&!groups.some(g=>g.id===c.id))groups.unshift(c);
-  groups.sort((a,b)=>(b.id===c?.id)-(a.id===c?.id));
   const seg=g=>chain.filter(s=>s.referenceSegment&&s.parent===g.id&&has(s)).map(s=>s.name);
+  // 依「最符合公司題材」排序：公司營收項目（依比重）和產業名稱／產品／細項文字的相似度；公司主分類加分；官方大分類排最後；同分時檔數少（較精確）的在前
+  const mix=(()=>{try{return (typeof selectedCompanyRevenue==='function'?selectedCompanyRevenue(co)?.rows:null)||[]}catch{return []}})().filter(r=>r.percent>0&&r.name!=='其他');
+  const grams=t=>{const x=String(t||'').replace(/[\s・·、，,／/（）()\-]/g,'');const out=new Set();for(let i=0;i<x.length-1;i++)out.add(x.slice(i,i+2));return out};
+  const fit=g=>{if(/^official-/.test(g.id))return -1000;const text=grams([g.name,g.label,g.products,g.role,...seg(g)].join(' '));let s=0;for(const r of mix){const gr=grams(r.name);if(!gr.size)continue;let hit=0;for(const b of gr)if(text.has(b))hit++;s+=r.percent*hit/gr.size}if(g.id===co.groupId)s+=25;s+=seg(g).length*5;return s-parseCompanies(g).length*.05};
+  const scoreMap=new Map(groups.map(g=>[g.id,fit(g)]));groups.sort((a,b)=>scoreMap.get(b.id)-scoreMap.get(a.id));
   if(!groups.length)return;
   const rows=groups.map(g=>{const parts=seg(g);return `<button type="button" class="stock-sector-back${g.id===c?.id?' current':''}" data-back="${esc(g.id)}" title="回到「${esc(g.name)}」"><span class="ssb-arrow">←</span><span class="ssb-name">${esc(g.name)}</span>${parts.length?`<small>${esc(parts.join('、'))}</small>`:''}</button>`}).join('');
   actions.querySelector('[data-back]')?.classList.add('ssb-hidden-back');

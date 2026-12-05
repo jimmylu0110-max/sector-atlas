@@ -31,16 +31,20 @@
   const bars=data.bars.map(b=>({date:b.date,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v,referencePrice:b.prev})),L=bars.length-1,last=bars[L],chg=(last.c/last.referencePrice-1)*100;
   return `<details class="industry-kline" data-industry-kline="${esc(group.id)}"${open?' open':''}><summary>產業走勢 K 線<small>成員等權指數（起點 100，含權息調整）· ${data.members} 檔 · 量＝成交金額</small></summary>
    <div class="broker-quote-strip ik-strip"><div class="broker-quote-current"><strong>${last.c.toFixed(2)}</strong><b class="${chg>=0?'positive':'negative'}">${chg>=0?'+':''}${chg.toFixed(2)}% 今日</b><small>${last.date} · ${esc(group.name)} 等權指數</small></div></div>
-   <nav class="broker-intervals ik-intervals" aria-label="產業K線週期">${[['day','日'],['week','週'],['month','月']].map(([id,t])=>`<button type="button" data-ik-interval="${id}" aria-pressed="${ikInterval===id}">${t}</button>`).join('')}<span class="data-note">週／月K線由日線彙整</span></nav>
+
    <div class="broker-price-pane ik-pane">${priceChart(bars,group.name+' 等權指數',false,'industry-'+group.id,ikInterval)}</div></details>`;
  };
  // 產業指數的「量」是成交金額：把個股圖的「成交量 … 股」改成「成交金額 … 億」
- if(typeof tradeChartInner==='function'){const baseInner=tradeChartInner,yi=n=>(Number(String(n).replace(/,/g,''))/1e8).toFixed(1)+' 億';tradeChartInner=function(state){const h=baseInner(state);return String(state?.viewportKey||'').startsWith('industry-')?h.replace(/成交量 ([\d,.]+) 股/g,(m,n)=>'成交金額 '+yi(n)).replace(/(量MA(?:5|10)) ([\d,.]+)/g,(m,k,n)=>k+' '+yi(n)):h}}
+ if(typeof tradeChartInner==='function'){const baseInner=tradeChartInner,yi=n=>(Number(String(n).replace(/,/g,''))/1e8).toFixed(1)+' 億';tradeChartInner=function(state){const h=baseInner(state);return String(state?.viewportKey||'').startsWith('industry-')?h.replace('<div class="trade-chart-actions">',`<div class="trade-chart-actions"><span class="stock-k-periods ik-periods">${[['day','日'],['week','週'],['month','月']].map(([k,t])=>`<button type="button" data-ik-interval="${k}" aria-pressed="${ikInterval===k}" class="${ikInterval===k?'active':''}">${t}K</button>`).join('')}</span>`).replace(/成交量 ([\d,.]+) 股/g,(m,n)=>'成交金額 '+yi(n)).replace(/(量MA(?:5|10)) ([\d,.]+)/g,(m,k,n)=>k+' '+yi(n)):h}}
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-ik-interval]');if(!b)return;ikInterval=b.dataset.ikInterval;try{localStorage.setItem('atlas-industry-kline-interval-v1',ikInterval)}catch{}if(typeof renderPanel==='function')renderPanel()});
  document.addEventListener('toggle',e=>{const d=e.target;if(!(d instanceof HTMLDetailsElement)||!d.matches('[data-industry-kline]'))return;open=d.open;try{localStorage.setItem(OPEN_KEY,open?'1':'0')}catch{}},true);
  const st=document.createElement('style');st.textContent=`
 .industry-kline{margin:6px 0 10px;border:1px solid var(--edge,rgba(120,140,150,.3));border-radius:10px;padding:6px 10px;background:var(--card,rgba(255,255,255,.4))}
 .industry-kline summary{cursor:pointer;font-weight:800;font-size:14px;color:var(--text,inherit);display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;list-style:revert}
 .industry-kline summary small{font-weight:400;font-size:11px;color:var(--muted,#6b7a85)}
-.industry-kline .ik-strip{margin:6px 0 2px}.industry-kline .ik-intervals{margin:2px 0 4px}`;document.head.append(st);
+.industry-kline .ik-strip{margin:6px 0 2px;padding:4px 8px}.industry-kline .ik-strip strong{font-size:20px}
+.industry-kline .trade-chart-actions{gap:4px;flex-wrap:wrap}
+.industry-kline .trade-chart-actions button{font-size:12px;padding:3px 9px;min-height:0;min-width:0;line-height:1.3;border-radius:7px}
+.industry-kline .ik-periods{display:inline-flex;gap:3px;margin-right:auto}
+.industry-kline .ik-periods button.active,.industry-kline .ik-periods button[aria-pressed=true]{background:var(--accent,#166b69);border-color:var(--accent,#166b69);color:#fff}`;document.head.append(st);
 })();
