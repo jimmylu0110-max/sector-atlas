@@ -46,5 +46,6 @@
 .industry-kline .trade-chart-actions{gap:4px;flex-wrap:wrap}
 .industry-kline .trade-chart-actions button{font-size:12px;padding:3px 9px;min-height:0;min-width:0;line-height:1.3;border-radius:7px}
 .industry-kline .ik-periods{display:inline-flex;gap:3px;margin-right:auto}
+@media (max-width:480px){.industry-kline .trade-chart-actions{gap:3px;flex-wrap:nowrap}.industry-kline .trade-chart-actions button{font-size:11px;padding:2px 6px}.industry-kline .ik-periods{gap:2px}}
 .industry-kline .ik-periods button.active,.industry-kline .ik-periods button[aria-pressed=true]{background:var(--accent,#166b69);border-color:var(--accent,#166b69);color:#fff}`;document.head.append(st);
 })();
