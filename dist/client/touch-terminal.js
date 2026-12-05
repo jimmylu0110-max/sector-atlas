@@ -53,15 +53,15 @@ function updateInspection(g){
 document.addEventListener('pointerdown',e=>{
  if(e.pointerType!=='touch')return;
  if(touchInspection){clearTimeout(touchInspection.timer);touchInspection=null;return}
- const svg=e.target.closest('.stock-terminal .market-chart,.stock-terminal .terminal-chip-svg,.market-dialog .market-chart,.market-dialog .volume-chart,.market-dialog [data-market-chip]'),chip=svg?.matches('.terminal-chip-svg,[data-market-chip],.market-dialog .volume-chart')?svg:null,el=chip?chip.closest('.global-market-detail,.market-compare-pane,.stock-terminal,.market-dialog').querySelector('.trade-chart'):svg?.closest('.trade-chart');if(!el)return;
+ const svg=e.target.closest('.stock-terminal .market-chart,.stock-terminal .terminal-chip-svg,.industry-kline .market-chart,.market-dialog .market-chart,.market-dialog .volume-chart,.market-dialog [data-market-chip]'),chip=svg?.matches('.terminal-chip-svg,[data-market-chip],.market-dialog .volume-chart')?svg:null,el=chip?chip.closest('.global-market-detail,.market-compare-pane,.stock-terminal,.industry-kline,.market-dialog').querySelector('.trade-chart'):svg?.closest('.trade-chart');if(!el)return;
  const g=touchInspection={pointer:e.pointerId,id:el.dataset.tradeChart,x:e.clientX,y:e.clientY,originX:e.clientX,originY:e.clientY,chip,active:false};
-g.timer=setTimeout(()=>{if(touchInspection!==g)return;const s=tradeChartStore.get(g.id);if(!s||(!g.chip&&s.pointers.size!==1))return;g.active=true;s.drag=null;el.classList.add('inspecting');el.closest('.stock-terminal,.market-dialog')?.classList.add('inspection-active');g.chip?.setPointerCapture?.(g.pointer);updateInspection(g)},280);
+g.timer=setTimeout(()=>{if(touchInspection!==g)return;const s=tradeChartStore.get(g.id);if(!s||(!g.chip&&s.pointers.size!==1))return;g.active=true;s.drag=null;el.classList.add('inspecting');el.closest('.stock-terminal,.industry-kline,.market-dialog')?.classList.add('inspection-active');g.chip?.setPointerCapture?.(g.pointer);updateInspection(g)},280);
 },true);
 document.addEventListener('pointermove',e=>{const g=touchInspection;if(!g||g.pointer!==e.pointerId)return;g.x=e.clientX;g.y=e.clientY;if(!g.active){if(Math.hypot(g.x-g.originX,g.y-g.originY)>7){clearTimeout(g.timer);touchInspection=null}return}e.preventDefault();e.stopImmediatePropagation();if(!g.frame)g.frame=requestAnimationFrame(()=>{g.frame=0;if(touchInspection===g)updateInspection(g)})},{capture:true,passive:false});
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,e=>{const g=touchInspection;if(!g||g.pointer!==e.pointerId)return;clearTimeout(g.timer);if(g.frame)cancelAnimationFrame(g.frame);if(g.active&&type==='pointerup')updateInspection(g);else if(!g.active&&type==='pointerup'&&!g.chip)cancelTouchInspection(g.id);touchInspection=null},true);
 
 function cancelTouchInspection(id){
- const el=tradeChartElement(id),s=tradeChartStore.get(id),terminal=el?.closest('.stock-terminal,.market-dialog');if(!el?.classList.contains('inspecting')||!s)return;
+ const el=tradeChartElement(id),s=tradeChartStore.get(id),terminal=el?.closest('.stock-terminal,.industry-kline,.market-dialog');if(!el?.classList.contains('inspecting')||!s)return;
  el.classList.remove('inspecting');terminal?.classList.remove('inspection-active');el.querySelector('.inspection-labels')?.remove();el.querySelector('.pointer-crosshair')?.remove();terminal?.querySelectorAll('.chip-inspection').forEach(n=>n.remove());
  s.cursor=s.count-1;renderTradeChart(id);if(!terminal?.matches('.market-dialog'))refreshAnalysisWorkspace();
 }
@@ -73,6 +73,6 @@ function updateChipInspection(svg,pointerY,x){
 }
 /* Leaving the price plot dismisses only the free pointer; the inspected close stays. */
 document.addEventListener('pointerout',e=>{
- if(e.pointerType!=='mouse')return;const svg=e.target.closest?.('.stock-terminal .market-chart,.market-dialog .market-chart');if(!svg||e.relatedTarget?.closest?.('.market-chart')===svg)return;
+ if(e.pointerType!=='mouse')return;const svg=e.target.closest?.('.stock-terminal .market-chart,.industry-kline .market-chart,.market-dialog .market-chart');if(!svg||e.relatedTarget?.closest?.('.market-chart')===svg)return;
  svg.querySelector('.pointer-crosshair')?.style.setProperty('display','none');const label=svg.closest('.trade-chart')?.querySelector('.inspection-pointer-price');if(label)label.hidden=true;
 },{passive:true});
