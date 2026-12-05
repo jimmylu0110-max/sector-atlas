@@ -190,6 +190,7 @@ openSectorDetail=function(id){
   if (!menu || !viewport) return;
   const bar = menu.closest('.industry-family-controls');
   const workspace = viewport.closest('.workspace');
+  const mobileMap = matchMedia('(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse)');
   const prefix = 'value-chain:';
   const group = document.createElement('optgroup');
   group.label = '櫃買中心產業價值鏈';
@@ -218,7 +219,7 @@ openSectorDetail=function(id){
     const co = entry && companyForSymbol(entry.yahoo);
     if (!co) return;
     active = co.groupId; selectedCompany = co.yahoo; momentumSourceSymbol = co.yahoo;
-    if (matchMedia('(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse)').matches)
+    if (mobileMap.matches)
       setMobileDestination('industry',{restore:false});
     renderAll();
   }
@@ -275,6 +276,12 @@ openSectorDetail=function(id){
     } else if (activeView) leave();
   });
   window.addEventListener('hashchange',follow);
+  mobileMap.addEventListener('change', event => {
+    const previous = event.matches ? document.body.dataset.desktopDestination : document.body.dataset.mobileDestination;
+    if (activeView && isRoute() && previous === 'map') requestAnimationFrame(() => {
+      if (activeView && isRoute()) goMap();
+    });
+  });
   if (isRoute()) {
     if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',follow,{once:true});
     else follow();
