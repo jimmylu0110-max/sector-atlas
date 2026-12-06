@@ -17,7 +17,7 @@
  // ── 彙總 ──
  const aggCache=new Map();
  function aggregate(g){
-  const members=membersOf(g),loaded=members.filter(c=>store.has(c.symbol)),sig=g.id+'|'+loaded.length+'|'+members.length,hit=aggCache.get(g.id);if(hit?.sig===sig)return hit;
+  const members=membersOf(g),loaded=members.filter(c=>store.has(c.symbol)),sig=g.id+'|'+loaded.length+'|'+members.length+'|'+Math.floor(Date.now()/60000),hit=aggCache.get(g.id);if(hit?.sig===sig)return hit;
   const out={sig,loaded:loaded.length,total:members.length};
   // 營收（月）
   {const by=new Map();for(const c of loaded)for(const r of store.get(c.symbol).m){if(!r?.date||!Number.isFinite(r.revenue))continue;const k=r.date.slice(0,7);if(!by.has(k))by.set(k,new Map());by.get(k).set(c.symbol,r.revenue)}
