@@ -57,10 +57,11 @@
   const members=window.__ikMembers(g);window.__ikEnsure(members);const loaded=members.filter(c=>window.__ikStore.has(c.symbol)).length;
   if(!firstSeen.has(g.id))firstSeen.set(g.id,Date.now());
   if(loaded<members.length&&Date.now()-firstSeen.get(g.id)<25000){const pct=Math.round(loaded/Math.max(1,members.length)*100),out=`<div class="ik-loading"><div class="ik-loading-bar"><i style="width:${pct}%"></i></div><p>正在讀取板塊最新資料 ${loaded}/${members.length}（財報、營收、法人、集保），讀完一次顯示</p></div>`;if(host.cachedHtml!==out){host.innerHTML=out;host.cachedHtml=out}clearTimeout(host.ikWait);host.ikWait=setTimeout(paintAll,25500-(Date.now()-firstSeen.get(g.id)));return}
-  const co=build(g);patchRiver();patchInspect();patchFinance();
+  const co=build(g);patchRiver();patchInspect();patchFinance();patchLayout();
   let html='';
-  try{html=withCtx(co,state,()=>{const ids=Object.keys(analysisDefinitions()).filter(id=>terminalModuleSupported(co,id)&&analysisLayout[id]&&analysisLayout[id]!=='hidden'),ordered=typeof orderedTerminalModules==='function'?orderedTerminalModules(ids):ids;
-   return `<div class="terminal-left-data" data-analysis-zone="left">${ordered.map(id=>terminalModuleCard(co,id,'left')).join('')}${typeof terminalDataSettingsMarkup==='function'?terminalDataSettingsMarkup(co):''}</div>`})}catch(e){console.warn('industry modules',e);html='<p class="data-note">附圖暫時無法顯示。</p>'}
+  try{html=ikSwapped(()=>withCtx(co,state,()=>{const ids=Object.keys(analysisDefinitions()).filter(id=>terminalModuleSupported(co,id)&&analysisLayout[id]&&analysisLayout[id]!=='hidden'),ordered=typeof orderedTerminalModules==='function'?orderedTerminalModules(ids):ids;
+   terminalRenderedCards=[];const cards=ordered.map(id=>{const h=terminalModuleCard(co,id,'left');if(h){const m=/data-module-collapse="[^"]*"[^>]*>([^<]*)/.exec(h);terminalRenderedCards.push([id,(m?.[1]||analysisDefinitions()[id]?.label||id).trim()])}return h}).join('');
+   return `<div class="terminal-left-data" data-analysis-zone="left">${cards}${typeof terminalDataSettingsMarkup==='function'?terminalDataSettingsMarkup(co):''}</div>`}))}catch(e){console.warn('industry modules',e);html='<p class="data-note">附圖暫時無法顯示。</p>'}
   let grid='';try{if(typeof financialMetricGrid==='function')grid=withCtx(co,state,()=>financialMetricGrid(co))}catch{}
   const pe=data.get(co.yahoo)?.pe?.at(-1);
   {const fh=document.querySelector(`[data-ik-finance-host="${CSS.escape(g.id)}"]`);if(fh){const fo=grid?`${grid}${pe?`<p class="data-note">板塊本益比（成員每日本益比中位數）${pe.value.toFixed(2)} 倍 · ${pe.date}</p>`:''}<p class="data-note ik-fin-how">計算方式：每季只取「有公布該季營收」的成員，營收、毛利、營業利益、淨利、資本支出等全部用同一批公司加總；毛利率、營益率、淨利率＝加總後的利潤 ÷ 加總後的營收；ROIC＝近四季營業利益×(1−稅率) ÷（股東權益＋有息負債−現金），同樣用加總值；月營收年增／月增只比較兩期都有資料的成員。EPS、預估本益比是「每股」指標，板塊沒有股數所以不提供；「待比較」是個股和同業比的標記，板塊不適用。</p>`:'<p class="data-note">板塊財報資料不足。</p>';if(fh.cachedHtml!==fo){fh.innerHTML=fo;fh.cachedHtml=fo}}}
@@ -90,6 +91,24 @@
  // 財務小圖（縮放、拖曳、看單期、跟隨K線）：重畫時一樣借用產業的K線與虛擬公司
  function ctxForPlot(plot){const box=plot?.closest?.('.industry-kline'),chart=box?.querySelector('.trade-chart'),state=chart&&tradeChartStore.get(chart.dataset.tradeChart),co=box&&window.__ikSynthFor(box.querySelector('.trade-chart')||box);return state&&co?{co,state}:null}
  function patchFinance(){for(const n of ['repaintFinancePlot','adjustFinanceWindow','showCompactPoint']){const b=window[n];if(typeof b!=='function'||b.__ik)continue;const w=function(el,...r){const c=ctxForPlot(el);return c?withCtx(c.co,c.state,()=>b(el,...r)):b(el,...r)};w.__ik=1;window[n]=w}}
+ // 產業附圖有自己的「顯示哪些、什麼順序、收合」設定，和個股分開保存
+ const IKL='atlas-ik-layout-v1',IKO='atlas-ik-module-order-v1';
+ const ik={layout:null,order:[],collapsed:new Set(),addOpen:false,cards:[]};
+ try{const l=JSON.parse(localStorage.getItem(IKL)||'null');if(l&&typeof l==='object')ik.layout=l;const o=JSON.parse(localStorage.getItem(IKO)||'null');if(o){ik.order=Array.isArray(o.order)?o.order:[];ik.collapsed=new Set(o.collapsed||[])}}catch{}
+ function ikEnsureLayout(){if(ik.layout)return;ik.layout={};for(const id of Object.keys(analysisDefinitions()))ik.layout[id]=SUPPORTED.test(id)&&analysisLayout[id]&&analysisLayout[id]!=='hidden'?'below':'hidden';ik.order=terminalModuleOrder.filter(id=>SUPPORTED.test(id))}
+ let swapDepth=0,swapSaved=null,refreshPending=false;
+ function swapIn(){if(swapDepth++)return;ikEnsureLayout();swapSaved={l:analysisLayout,o:terminalModuleOrder,c:terminalCollapsedModules,a:terminalAddDataOpen,r:terminalRenderedCards,v:typeof terminalVisibleOrderIds!=='undefined'?terminalVisibleOrderIds:null};analysisLayout=ik.layout;terminalModuleOrder=ik.order;terminalCollapsedModules=ik.collapsed;terminalAddDataOpen=ik.addOpen;terminalRenderedCards=ik.cards}
+ function swapOut(){if(--swapDepth)return;ik.layout=analysisLayout;ik.order=terminalModuleOrder;ik.collapsed=terminalCollapsedModules;ik.addOpen=terminalAddDataOpen;ik.cards=terminalRenderedCards;const v=swapSaved;analysisLayout=v.l;terminalModuleOrder=v.o;terminalCollapsedModules=v.c;terminalAddDataOpen=v.a;terminalRenderedCards=v.r;if(typeof terminalVisibleOrderIds!=='undefined')terminalVisibleOrderIds=v.v;swapSaved=null;if(refreshPending){refreshPending=false;for(const h of document.querySelectorAll('[data-ik-modules]'))h.cachedHtml=null;paintAll()}}
+ function ikSwapped(fn){swapIn();try{return fn()}finally{swapOut()}}
+ function patchLayout(){if(window.__ikLayoutPatched)return;window.__ikLayoutPatched=1;
+  const sv=analysisSave;analysisSave=function(...a){if(swapDepth){try{localStorage.setItem(IKL,JSON.stringify(analysisLayout))}catch{}return}return sv.apply(this,a)};
+  const sm=saveModuleArrangement;saveModuleArrangement=function(...a){if(swapDepth){try{localStorage.setItem(IKO,JSON.stringify({order:terminalModuleOrder,collapsed:[...terminalCollapsedModules]}))}catch{}return}return sm.apply(this,a)};
+  const rf=refreshAnalysisWorkspace;refreshAnalysisWorkspace=function(...a){if(swapDepth){refreshPending=true;return}return rf.apply(this,a)};
+  // 在產業附圖裡的勾選、拖曳、收合：事件處理期間換成產業自己的設定
+  const inIk=t=>t?.closest?.('.industry-kline .ik-modules');
+  for(const type of ['click','change','toggle','pointerup','pointercancel'])window.addEventListener(type,e=>{let hit=inIk(e.target);if(type.startsWith('pointer')){try{hit=terminalOrderDrag&&inIk(terminalOrderDrag.settings)}catch{hit=null}}if(!hit)return;swapIn();setTimeout(swapOut,0)},true);
+  window.addEventListener('toggle',e=>{if(e.target?.matches?.('.industry-kline .terminal-add-data'))ik.addOpen=e.target.open},true);
+ }
  function patchRiver(){if(typeof peRiverSvg!=='function'||peRiverSvg.__ik)return;const b=peRiverSvg;peRiverSvg=function(co,d,c){if(!co?.synthetic)return b(co,d,c);const f=peRiverForceH;peRiverForceH=300;try{return b(co,d,c)}finally{peRiverForceH=f}};peRiverSvg.__ik=1}
  wrap('companyForSymbol',base=>function(sym,...r){return synthByYahoo(sym)||base(sym,...r)});
  const st=document.createElement('style');st.textContent=`.ik-modules{margin-top:6px}
