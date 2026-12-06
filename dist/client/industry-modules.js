@@ -70,22 +70,24 @@
  let financeOpen=true;try{financeOpen=localStorage.getItem('atlas-ik-finance-open-v1')!=='0'}catch{}
  document.addEventListener('toggle',e=>{const d=e.target;if(d instanceof HTMLDetailsElement&&d.matches('[data-ik-finance]')){financeOpen=d.open;try{localStorage.setItem('atlas-ik-finance-open-v1',financeOpen?'1':'0')}catch{}}},true);
  let frame=0;const paintAll=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{for(const h of document.querySelectorAll('[data-ik-modules]'))paint(h)})};
+ window.__ikSynthFor=el=>{const id=el.closest('.industry-kline')?.querySelector('[data-ik-modules]')?.dataset.ikModules,g=id&&chain.find(c=>c.id===id);return g?synthOf(g):null};
  window.industryModulesMarkup=g=>`<div class="broker-chip-pane ik-modules" data-ik-modules="${esc(g.id)}"></div>`;
  window.__ikOnLoad?.(paintAll);
  {const r0=renderTradeChart;renderTradeChart=function(id){r0(id);if(tradeChartElement(id)?.closest('.industry-kline'))paintAll()};
-  const u0=updateInspection;updateInspection=function(g){u0(g);if(tradeChartElement(g.id)?.closest('.industry-kline'))paintAll()};
   const p0=renderPanel;renderPanel=function(...a){p0(...a);paintAll()};
   if(typeof refreshAnalysisWorkspace==='function'){const w0=refreshAnalysisWorkspace;refreshAnalysisWorkspace=function(...a){const r=w0(...a);paintAll();return r}}}
   // 釘選（固定量價）：和個股一樣，K 線固定在上方、往下捲看附圖
  let pinned=true;try{pinned=localStorage.getItem('atlas-price-pinned-v1')!=='false'}catch{}
  const PIN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-2 6 4 5H6l4-5-2-6Z"/><path d="M12 14v7"/></svg>';
- function placePins(){for(const box of document.querySelectorAll('.industry-kline')){box.classList.toggle('price-pinned',pinned);{let sc=box.parentElement;while(sc&&!/(auto|scroll)/.test(getComputedStyle(sc).overflowY))sc=sc.parentElement;const pt=sc?parseFloat(getComputedStyle(sc).paddingTop)||0:0;box.style.setProperty('--ik-stick',(-pt)+'px')}const head=box.querySelector('.trade-chart-head');if(!head)continue;let b=head.querySelector('[data-ik-pin]');if(!b){b=document.createElement('button');b.type='button';b.dataset.ikPin='';b.className='chart-pin-button';b.innerHTML=PIN;head.append(b)}b.setAttribute('aria-pressed',String(pinned));b.title=b.ariaLabel=pinned?'取消固定量價':'固定量價'}}
+ function placePins(){for(const box of document.querySelectorAll('.industry-kline')){box.classList.toggle('price-pinned',pinned);{const ph=box.querySelector('.ik-pane')?.offsetHeight||0;if(ph)box.style.setProperty('--ik-pane-h',ph+'px')}{let sc=box.parentElement;while(sc&&!/(auto|scroll)/.test(getComputedStyle(sc).overflowY))sc=sc.parentElement;const pt=sc?parseFloat(getComputedStyle(sc).paddingTop)||0:0;box.style.setProperty('--ik-stick',(-pt)+'px')}const head=box.querySelector('.trade-chart-head');if(!head)continue;let b=head.querySelector('[data-ik-pin]');if(!b){b=document.createElement('button');b.type='button';b.dataset.ikPin='';b.className='chart-pin-button';b.innerHTML=PIN;head.append(b)}b.setAttribute('aria-pressed',String(pinned));b.title=b.ariaLabel=pinned?'取消固定量價':'固定量價'}}
  document.addEventListener('click',e=>{if(!e.target.closest?.('[data-ik-pin]'))return;pinned=!pinned;try{localStorage.setItem('atlas-price-pinned-v1',String(pinned))}catch{}if(typeof terminalPricePinned!=='undefined')terminalPricePinned=pinned;placePins();for(const id of Object.keys(tradeChartStore||{}))if(String(tradeChartStore[id]?.viewportKey||'').startsWith('industry-'))try{renderTradeChart(id)}catch{}});
  {const r1=renderTradeChart;renderTradeChart=function(id){r1(id);if(tradeChartElement(id)?.closest('.industry-kline'))placePins()};const p1=renderPanel;renderPanel=function(...a){p1(...a);placePins()}}
   function patchRiver(){if(typeof peRiverSvg!=='function'||peRiverSvg.__ik)return;const b=peRiverSvg;peRiverSvg=function(co,d,c){if(!co?.synthetic)return b(co,d,c);const f=peRiverForceH;peRiverForceH=300;try{return b(co,d,c)}finally{peRiverForceH=f}};peRiverSvg.__ik=1}
  wrap('companyForSymbol',base=>function(sym,...r){return synthByYahoo(sym)||base(sym,...r)});
  const st=document.createElement('style');st.textContent=`.ik-modules{margin-top:6px}
 .industry-kline .pe-band-tag{font-size:10px!important;line-height:1.05!important}
+.industry-kline .ik-modules{max-height:min(78svh,900px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;padding-right:2px;border-top:1px solid var(--edge);margin-top:4px;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.industry-kline.price-pinned .ik-modules{max-height:calc(100svh - var(--ik-pane-h,420px) - 24px);min-height:240px}
 .ik-loading{min-height:520px;padding:14px 4px}.ik-loading p{font-size:12.5px;color:var(--sub);margin:8px 0}.ik-loading-bar{height:5px;border-radius:3px;background:var(--soft,rgba(120,140,150,.18));overflow:hidden}.ik-loading-bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
 .broker-charts-scroll,.stock-terminal .broker-charts-scroll,.stock-terminal.expanded .broker-charts-scroll{scrollbar-width:thin!important}
 .industry-ranking:has(.industry-kline.price-pinned){overflow:clip;overflow-clip-margin:0}

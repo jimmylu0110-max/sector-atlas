@@ -509,7 +509,7 @@ document.addEventListener('click',e=>{const metric=e.target.closest('[data-finan
 let desktopInspection=null,desktopInspectionFrame=0;
 document.addEventListener('pointermove',e=>{
  if(e.pointerType!=='mouse'||e.buttons)return;
- const svg=e.target.closest?.('.stock-terminal .market-chart,.stock-terminal .terminal-chip-svg,.stock-terminal .volume-chart,.industry-kline .market-chart');if(!svg)return;
+ const svg=e.target.closest?.('.stock-terminal .market-chart,.stock-terminal .terminal-chip-svg,.stock-terminal .volume-chart,.industry-kline .market-chart,.industry-kline .terminal-chip-svg,.industry-kline .volume-chart');if(!svg)return;
  const chart=svg.closest('.stock-terminal,.industry-kline')?.querySelector('.trade-chart'),state=chart&&tradeChartStore.get(chart.dataset.tradeChart);if(!state)return;
  const key=[chart.dataset.tradeChart,state.start,state.count,state.all.length,state.all.at(-1)?.c].join('|');
  if(!desktopInspection||desktopInspection.key!==key)desktopInspection={key,id:chart.dataset.tradeChart,lastIndex:null,series:{}};
