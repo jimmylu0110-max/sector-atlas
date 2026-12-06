@@ -121,6 +121,9 @@
 .ik-sum-t{font-weight:800;font-size:15px}.ik-sum-q{display:inline-flex;align-items:baseline;gap:6px}.ik-sum-q strong{font-size:17px;font-variant-numeric:tabular-nums}.ik-sum-q b{font-size:13.5px}.ik-sum-q small{font-size:11.5px;color:var(--sub)}
 .industry-kline>summary .ik-sum-n{flex-basis:100%;font-size:11px!important;color:var(--sub);margin:0!important;font-weight:400}
 .industry-kline [data-open-finance-overlay]{display:none}
+.industry-ranking .industry-kline,.industry-ranking .industry-finance-block,.industry-ranking .industry-news-block{color:var(--text,#1c2d39)!important}
+.industry-ranking .industry-kline>summary,.industry-ranking .industry-finance-block>summary,.industry-ranking .industry-news-block>summary,.industry-kline .terminal-module-heading,.industry-kline .terminal-module-heading b,.industry-kline [data-module-collapse]{color:var(--text,#1c2d39)!important;opacity:1!important}
+.industry-ranking .industry-kline>summary small,.industry-ranking .industry-finance-block>summary small,.industry-kline .data-note,.industry-finance-block .data-note{color:var(--sub,#5b6b76)!important}
 .ik-loading{min-height:520px;padding:14px 4px}.ik-loading p{font-size:12.5px;color:var(--sub);margin:8px 0}.ik-loading-bar{height:5px;border-radius:3px;background:var(--soft,rgba(120,140,150,.18));overflow:hidden}.ik-loading-bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
 .broker-charts-scroll,.stock-terminal .broker-charts-scroll,.stock-terminal.expanded .broker-charts-scroll{scrollbar-width:thin!important}
 .industry-ranking:has(.industry-kline.price-pinned){overflow:clip;overflow-clip-margin:0}
