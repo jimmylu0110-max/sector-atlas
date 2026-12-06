@@ -14,7 +14,7 @@ const clean=t=>String(t||'').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').repla
 async function getJson(url){for(let a=0;a<3;a++){try{const r=await fetch(url,{headers:{...UA,accept:'application/json'},signal:AbortSignal.timeout(60000)});if(r.ok)return await r.json();console.log('HTTP',r.status,url)}catch(e){console.log('ERR',e.message,url)}await sleep(4000*(a+1))}return null}
 let lastMops=0;
 async function mops(ep,body){
- for(let a=0;a<4;a++){const wait=1300-(Date.now()-lastMops);if(wait>0)await sleep(wait);lastMops=Date.now();
+ for(let a=0;a<4;a++){const wait=1000-(Date.now()-lastMops);if(wait>0)await sleep(wait);lastMops=Date.now();
   try{const r=await fetch('https://mopsov.twse.com.tw/mops/web/ajax_'+ep,{method:'POST',headers:{...UA,'content-type':'application/x-www-form-urlencoded'},body,signal:AbortSignal.timeout(45000)});const h=await r.text();
    if(r.ok&&!/查詢過於頻繁|Overrun|請稍後再查詢|FOR SECURITY REASONS/i.test(h)){failStreak=0;return h}console.log('MOPS busy',ep,r.status);await sleep(30000*(a+1))}catch(e){console.log('MOPS err',ep,e.message,e.cause?.code||'');
    // 備援：改用系統 curl 連線（不同網路堆疊）
@@ -48,6 +48,8 @@ function parseBalance(h){const rows=rowsOf(h);let inv=null,debt=0,hits=0;const s
 function parseCash(h){const flat=h.replace(/<[^>]+>/g,'|').replace(/&nbsp;/g,' ').replace(/[\s\u3000]+/g,'');const m=flat.match(/取得不動產、廠房及設備[^|]*\|+(\(?-?[\d,]+\)?)/);if(m)return num(m[1]);return /營業活動之淨現金/.test(flat)?0:null}
 const key=quarters.at(-1);
 let todo=Object.entries(store.rows).filter(([sym,qs])=>qs[key]&&['ci','mim'].includes(qs[key].type)&&(qs[key].capex===undefined||qs[key].inv===undefined||qs[key].debt===undefined)).map(([sym])=>sym);
+// 產業地圖上的公司優先
+{let chainText='';try{chainText=fs.readFileSync('dist/client/chain-data.js','utf8')}catch{}const inChain=new Set(chainText.match(/\b\d{4}\b/g)||[]);todo.sort((a,b)=>(inChain.has(b.split('.')[0])?1:0)-(inChain.has(a.split('.')[0])?1:0))}
 if(sample)todo=['2330.TW','1101.TW','3105.TWO','6488.TWO'].filter(s=>store.rows[s]?.[key]);
 console.log('detail todo',todo.length,'for',key);
 const y=Number(key.slice(0,4))-1911,s=String(Number(key.slice(5))).padStart(2,'0');let done=0;

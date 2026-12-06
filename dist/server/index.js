@@ -260,7 +260,9 @@ async function mergeMopsQuarterly(symbol,quarterly,trailing,values){
    (quarterly[f]??=[]).push({date,value:cur[k]-prior,currency:'TWD',source:'公開資訊觀測站（累計值換算單季）'});quarterly[f].sort((a,b)=>a.date.localeCompare(b.date));}
  }
  // 資產負債（時點值，不需換算）：Yahoo 還沒有這一季時用官方值
- for(const key of Object.keys(rows).sort()){const m=/^(\d{4})Q([1-4])$/.exec(key);if(!m)continue;const date=qEnd(+m[1],+m[2]),cur=rows[key];for(const [k,f] of Object.entries(points)){if(!valid(cur[k]))continue;if((quarterly[f]||[]).some(x=>x.date===date))continue;(quarterly[f]??=[]).push({date,value:cur[k],currency:'TWD',source:'公開資訊觀測站'});quarterly[f].sort((a,b)=>a.date.localeCompare(b.date))}}
+ for(const key of Object.keys(rows).sort()){const m=/^(\d{4})Q([1-4])$/.exec(key);if(!m)continue;const date=qEnd(+m[1],+m[2]),cur=rows[key];for(const [k,f] of Object.entries(points)){if(!valid(cur[k]))continue;if((quarterly[f]||[]).some(x=>x.date===date))continue;
+  // 有息負債：官方表加總的項目範圍和 Yahoo 不完全相同（約差兩成），已有 Yahoo 歷史時不混用，避免最新一季突然跳動
+  if(f==='TotalDebt'&&(quarterly[f]||[]).length)continue;(quarterly[f]??=[]).push({date,value:cur[k],currency:'TWD',source:'公開資訊觀測站'});quarterly[f].sort((a,b)=>a.date.localeCompare(b.date))}}
  // 中間季度缺時：近四季＝今年累計＋去年全年－去年同期累計（例如銀行、金控 Yahoo 缺季）。
  const latestKey=Object.keys(rows).filter(k=>/^\d{4}Q[1-4]$/.test(k)).sort().at(-1);
  if(latestKey){const y=+latestKey.slice(0,4),q=+latestKey.slice(5),end=qEnd(y,q),cur=rows[latestKey];
