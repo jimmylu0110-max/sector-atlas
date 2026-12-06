@@ -30,7 +30,11 @@
     const bars=quoteFor(c)?.bars||[];let k=-1;for(const b of bars){while(k+1<ttm.length&&ttm[k+1].date<=b.date)k++;if(k<0||!(ttm[k].v>0)||!(b.c>0))continue;if((Date.parse(b.date)-Date.parse(ttm[k].date))/864e5>200)continue;const pe=b.c/ttm[k].v;if(pe>300)continue;if(!perDay.has(b.date))perDay.set(b.date,[]);perDay.get(b.date).push(pe)}}
    out.pe=new Map([...perDay].filter(([,a])=>a.length>=3).map(([d,a])=>{a.sort((x,y)=>x-y);const m=a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2;return [d,{value:m,n:a.length}]}))}
   // 法人買賣超（億元）
-  {const perDay=new Map();for(const c of loaded){const bars=quoteFor(c)?.bars||[],close=new Map(bars.map(b=>[b.date.replace(/-/g,''),b.c]));for(const r of store.get(c.symbol).fl){const px=close.get(r[0]);if(!(px>0))continue;const v=((Number(r[1])||0)+(Number(r[2])||0))*px/1e8,d=r[0].slice(0,4)+'-'+r[0].slice(4,6)+'-'+r[0].slice(6);const e=perDay.get(d)||{value:0,n:0};e.value+=v;e.n++;perDay.set(d,e)}}
+  {const perDay=new Map();for(const c of loaded){const bars=quoteFor(c)?.bars||[],close=new Map(bars.map(b=>[b.date,b.c])),rows=new Map();
+    for(const r of store.get(c.symbol).fl)rows.set(r[0].slice(0,4)+'-'+r[0].slice(4,6)+'-'+r[0].slice(6),(Number(r[1])||0)+(Number(r[2])||0));
+    // 近期（網頁已載入的每日法人資料）覆蓋舊檔
+    try{if(typeof companyFlow==='function'){const fo=companyFlow(c,'foreign'),tr=new Map(companyFlow(c,'trust').map(x=>[x.date,x.value]));for(const x of fo){if(x.value===null)continue;rows.set(x.date,(x.value||0)+(tr.get(x.date)||0))}}}catch{}
+    for(const [d,shares] of rows){const px=close.get(d);if(!(px>0))continue;const e=perDay.get(d)||{value:0,n:0};e.value+=shares*px/1e8;e.n++;perDay.set(d,e)}}
    out.flows=perDay}
   // 大戶持股（週）
   {const by=new Map();for(const c of loaded)for(const r of store.get(c.symbol).o){if(!Number.isFinite(r.over400))continue;const e=by.get(r.date)||{s:0,n:0};e.s+=r.over400;e.n++;by.set(r.date,e)}const need=Math.max(1,Math.ceil(loaded.length*.6));out.holders=[...by.entries()].sort().filter(([,e])=>e.n>=need).map(([d,e])=>({date:d,end:d,value:e.s/e.n,n:e.n}))}
