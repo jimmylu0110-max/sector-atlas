@@ -181,8 +181,7 @@ openSectorDetail=function(id){
 };
 
 
-// The complete TPEx explorer reads its own snapshot when opened on the map.
-// The legacy map continues to own its selected family and ranking preferences.
+// Both data sources share the map camera, gesture handlers and detail dialog.
 (() => {
   const families = [["D000","半導體"],["C100","製藥"],["C200","醫療器材"],["C300","食品生技"],["C400","再生醫療"],["A300","電動車輛產業"],["A200","LED照明產業"],["A100","太陽能產業"],["AB10","汽電共生"],["AB20","風力發電"],["E000","能源元件"],["AD10","智慧電網"],["5100","區塊鏈"],["5200","金融科技"],["5300","人工智慧"],["5400","雲端運算"],["5500","資通訊安全"],["5600","大數據"],["5700","體驗科技"],["5800","運動科技"],["4100","太空衛星科技"],["6000","自動化"],["B000","休閒娛樂"],["L000","印刷電路板"],["R300","電子商務"],["J000","被動元件"],["I000","通信網路"],["K000","連接器"],["F000","電腦及週邊設備"],["G000","平面顯示器"],["H000","觸控面板"],["1000","水泥"],["M000","食品"],["N000","石化及塑橡膠"],["O000","紡織"],["P000","電機機械"],["2000","造紙"],["Q000","鋼鐵"],["3000","汽車"],["R000","軟體服務"],["S000","建材營造"],["T000","交通運輸及航運"],["U000","金融"],["V000","貿易百貨"],["W000","油電燃氣"],["Y000","文化創意業"],["X000","其他"]];
   const menu = document.querySelector('[data-industry-family]');
@@ -200,14 +199,24 @@ openSectorDetail=function(id){
   const launcher = document.createElement('a');
   launcher.href = '#value-chain';
   launcher.className = 'vc-launch';
-  launcher.textContent = '完整產業鏈與公司查詢';
+  launcher.textContent = '完整產業鏈地圖';
   bar.prepend(launcher);
   const container = document.createElement('section');
-  container.className = 'vc-explorer';
+  container.className = 'vc-controls';
   container.setAttribute('aria-label','櫃買中心完整產業鏈');
   container.hidden = true;
   viewport.before(container);
-  let ready, activeView = false, styles;
+  const side=document.createElement('aside'), bubble=document.createElement('div');
+  side.className='vc-inspector';side.setAttribute('aria-label','所選產業或公司的資料');side.hidden=true;
+  bubble.className='map-focus-selection vc-focus-selection';bubble.hidden=true;
+  bubble.innerHTML='<strong></strong><button type="button" data-vc-detail>查看細節</button>';
+  bubble.addEventListener('pointerdown',event=>event.stopPropagation());
+  viewport.append(bubble);
+  const map=document.getElementById('map'), panel=document.getElementById('panel');
+  const placeSide=()=>{if (mobileMap.matches) viewport.after(side);else panel.after(side);};
+  placeSide();
+  let ready, view, activeView=false, styles, camera, frameId=0, autoOpen=true, zoomChoice;
+  try {autoOpen=!localStorage.getItem('atlas-industry-family-v1');} catch {}
   const isRoute = () => /^#value-chain(?:\?|$)/.test(location.hash);
   const params = () => new URLSearchParams(location.hash.split('?')[1]);
   function goMap() {
@@ -218,39 +227,72 @@ openSectorDetail=function(id){
     const entry = officialStockIdentity.get(symbol);
     const co = entry && companyForSymbol(entry.yahoo);
     if (!co) return;
+    document.body.classList.add('vc-show-quote');
+    if (mapFocus) toggleMapFocus(false);
     active = co.groupId; selectedCompany = co.yahoo; momentumSourceSymbol = co.yahoo;
     if (mobileMap.matches)
       setMobileDestination('industry',{restore:false});
     renderAll();
   }
+  function showSide() {document.body.classList.remove('vc-show-quote');}
+  function frame(element,reset) {
+    cancelAnimationFrame(frameId);
+    frameId=requestAnimationFrame(()=>{
+      if (!activeView || !viewport.clientWidth) return;
+      view?.layout();
+      if (reset) {
+        const width=map.offsetWidth;
+        mapZoom=zoomChoice??preferredMapZoom??Math.max(.12,Math.min(1,(viewport.clientWidth-14)/width));
+        mapPanX=Math.min(0,(viewport.clientWidth-width)/2);mapPanY=0;
+        applyMapTransform();
+      }
+      if (!element?.isConnected) return;
+      const rect=element.getBoundingClientRect(),v=viewport.getBoundingClientRect();
+      const top=Math.max(v.top+8,viewport.querySelector('.map-tools').getBoundingClientRect().bottom+6);
+      const bottom=v.bottom-12;
+      if (rect.right>v.right || rect.left<v.left) mapPanX+=(v.left+v.right-rect.left-rect.right)/2;
+      if (rect.top<top || rect.bottom>bottom) mapPanY+=(top+bottom-rect.top-rect.bottom)/2;
+      applyMapTransform();
+    });
+  }
+  // Zoom gestures on source maps do not overwrite a saved camera on the price map.
+  const rememberNativeZoom=rememberMapZoom;
+  rememberMapZoom=function(...args){if(activeView){zoomChoice=mapZoom;return;}return rememberNativeZoom(...args);};
+  new ResizeObserver(()=>{if(activeView && view) view.layout();}).observe(viewport);
   function closeView() {
     if (!activeView) return;
-    activeView=false;container.hidden=true;workspace.classList.remove('vc-showing');
-    launcher.textContent='完整產業鏈與公司查詢';
+    activeView=false;cancelAnimationFrame(frameId);view?.clear();side.hidden=true;container.hidden=true;
+    workspace.classList.remove('vc-showing');document.body.classList.remove('vc-map-active','vc-show-quote');
+    launcher.textContent='完整產業鏈地圖';
     launcher.href='#value-chain';
     if (menu.value.startsWith(prefix)) menu.value=industryFamily;
-    requestAnimationFrame(()=>{if (!activeView && viewport.clientWidth && typeof ensureMapSurface==='function') ensureMapSurface()});
+    if (camera) {mapZoom=camera.zoom;mapPanX=camera.x;mapPanY=camera.y;camera=null;applyMapTransform();}
+    requestAnimationFrame(()=>{if (!activeView && viewport.clientWidth && typeof ensureMapSurface==='function') ensureMapSurface();});
   }
   async function follow() {
     if (!isRoute()) {closeView();return;}
+    if (!activeView) camera={zoom:mapZoom,x:mapPanX,y:mapPanY};
     goMap();
     const route = params(), id = route.get('chain');
     menu.value=prefix+(families.some(([key])=>key===id)?id:'');
     activeView=true;container.hidden=false;workspace.classList.add('vc-showing');
-    launcher.textContent='返回原地圖';launcher.href='#';
+    launcher.textContent='返回原分類';launcher.href='#';
     if (!styles) {
-      styles=document.createElement('link');styles.rel='stylesheet';
-      styles.href='/value-chain-map.css?v=20261205';document.head.append(styles);
+      styles=new Promise((resolve,reject)=>{
+        const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/value-chain-map.css?v=20261206a';
+        sheet.onload=resolve;sheet.onerror=()=>{sheet.remove();styles=undefined;reject(Error('map stylesheet'));};document.head.append(sheet);
+      });
     }
     if (!ready) {
-      container.textContent='正在載入產業分類與公司名單…';
-      ready=import('/value-chain-view.js?v=20261205').then(module=>module.createValueChainView(container,officialStockIdentity,showQuote));
+      container.textContent='正在載入產業地圖…';
+      ready=Promise.all([styles,import('/value-chain-view.js?v=20261206a')]).then(([,module])=>
+        module.createValueChainView(container,officialStockIdentity,{map,viewport,side,bubble,dialog:sectorDialog,showQuote,showSide,frame}));
     }
     try {
-      const draw=await ready;
+      view=await ready;
       if (!activeView || !isRoute()) return;
-      draw(params());
-      if (container.getBoundingClientRect().top<0) container.scrollIntoView({block:'start'});
+      document.body.classList.add('vc-map-active');side.hidden=false;
+      view.render(params());
     } catch {
       ready=undefined;
       if (!activeView) return;
@@ -265,7 +307,7 @@ openSectorDetail=function(id){
   }
   launcher.addEventListener('click',event=>{
     if (event.ctrlKey||event.metaKey||event.shiftKey||event.altKey) return;
-    if (activeView) {event.preventDefault();leave();}
+    if (activeView) {event.preventDefault();autoOpen=false;leave();}
   });
   menu.addEventListener('change',event=>{
     if (menu.value.startsWith(prefix)) {
@@ -273,10 +315,15 @@ openSectorDetail=function(id){
       const id=menu.value.slice(prefix.length);
       const next='#value-chain'+(id?'?chain='+encodeURIComponent(id):'');
       if (location.hash===next) follow(); else location.hash=next;
-    } else if (activeView) leave();
+    } else {autoOpen=false;if (activeView) leave();}
+  });
+  document.addEventListener('click',event=>{
+    if (autoOpen && !location.hash && !activeView &&
+        event.target.closest('button[data-desktop-destination="map"],button[data-mobile-destination="map"]')) location.hash='value-chain';
   });
   window.addEventListener('hashchange',follow);
   mobileMap.addEventListener('change', event => {
+    placeSide();
     const previous = event.matches ? document.body.dataset.desktopDestination : document.body.dataset.mobileDestination;
     if (activeView && isRoute() && previous === 'map') requestAnimationFrame(() => {
       if (activeView && isRoute()) goMap();

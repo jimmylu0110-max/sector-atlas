@@ -31,10 +31,31 @@ function openSectorDetail(id){const c=chain.find(x=>x.id===id);if(!c)return;sect
 sectorDialog.addEventListener('click',e=>{const close=e.target.closest('[data-sector-close]');if(close){sectorDialog.close();return}const next=e.target.closest('[data-sector-detail]');if(next){openSectorDetail(next.dataset.sectorDetail);return}const stock=e.target.closest('[data-sector-company]');if(stock){const co=uniqCompanies().find(c=>c.yahoo===stock.dataset.sectorCompany);if(!co)return;sectorDialog.close();active=co.groupId;selectedCompany=co.yahoo;momentumSourceSymbol=co.yahoo;renderAll()}});
 /* Track the original node before selection redraws its DOM. Touch capture retargets pointerup. */
 let sectorTap=null,sectorDown=null;
-mapView.addEventListener('pointerdown',e=>{const node=e.target.closest('[data-chain]');sectorDown=node?{id:node.dataset.chain,x:e.clientX,y:e.clientY,pointer:e.pointerId,multi:mapPointers.size>1}:null},true);
-mapView.addEventListener('pointerup',e=>{const down=sectorDown;sectorDown=null;if(!down||down.pointer!==e.pointerId||down.multi||Date.now()<suppressMapClickUntil||Math.hypot(e.clientX-down.x,e.clientY-down.y)>8){sectorTap=null;return}const now=Date.now();if(sectorTap?.id===down.id&&now-sectorTap.time<450){sectorTap=null;openSectorDetail(down.id)}else sectorTap={id:down.id,time:now}},true);
+function mapNodeAction(node, detail) {
+ if (node.valueChain) mapView.dispatchEvent(new CustomEvent(detail?'value-chain-detail':'value-chain-select',{detail:node.id}));
+ else if (detail) openSectorDetail(node.id);
+}
+function mapNodeAt(target) {
+ const card=target.closest('[data-chain],[data-vc-node]');
+ return card && {id:card.dataset.vcNode||card.dataset.chain,valueChain:card.hasAttribute('data-vc-node')};
+}
+mapView.addEventListener('pointerdown',e=>{
+ const node=mapNodeAt(e.target);
+ sectorDown=node?{...node,x:e.clientX,y:e.clientY,pointer:e.pointerId,multi:e.pointerType==='touch'&&mapPointers.size>0}:null;
+},true);
+mapView.addEventListener('pointerup',e=>{
+ const down=sectorDown;sectorDown=null;
+ if(!down||down.pointer!==e.pointerId||down.multi||Date.now()<suppressMapClickUntil||Math.hypot(e.clientX-down.x,e.clientY-down.y)>8){sectorTap=null;return}
+ const now=Date.now();
+ if(sectorTap?.id===down.id&&sectorTap.valueChain===down.valueChain&&now-sectorTap.time<450){
+  sectorTap=null;mapNodeAction(down,true);
+ }else{
+  sectorTap={...down,time:now};
+  if(down.valueChain&&e.pointerType==='touch')mapNodeAction(down,false);
+ }
+},true);
 mapView.addEventListener('pointercancel',()=>{sectorTap=null;sectorDown=null});
-mapView.addEventListener('keydown',e=>{const node=e.target.closest('[data-chain]');if(node&&e.key==='Enter'&&e.shiftKey){e.preventDefault();openSectorDetail(node.dataset.chain)}});
+mapView.addEventListener('keydown',e=>{const node=mapNodeAt(e.target);if(node&&e.key==='Enter'&&e.shiftKey){e.preventDefault();mapNodeAction(node,true)}});
 document.addEventListener('click',e=>{const page=e.target.closest('[data-ranking-page]');if(page){const scope=page.dataset.rankingPage;rankingPageOffsets.set(scope,Math.max(0,Number(page.dataset.pageOffset)||0));if(scope.startsWith('momentum-'))renderMomentumBoard({userAction:true});else if(active&&!selectedCompany)renderPanel({userAction:true});return}const expand=e.target.closest('[data-ranking-expand]');if(expand){const scope=expand.dataset.rankingExpand;rankingPageOffsets.set(scope,0);expandedRankings.has(scope)?expandedRankings.delete(scope):expandedRankings.add(scope);if(mainRankingScopes.includes(scope))setMainRankingExpansion(expandedRankings.has(scope));else saveRankingExpansion();preserveRankingViewport(scope.startsWith('momentum-')?momentumBoard:document.querySelector('#panel'),()=>{if(scope.startsWith('momentum-'))renderMomentumBoard({userAction:true});else if(active&&!selectedCompany)renderPanel({userAction:true})})}});
 const detailHint=document.querySelector('.mapnote span');if(detailHint)detailHint.textContent+=' 雙擊／雙點板塊查看企業上下游；鍵盤 Shift＋Enter。';
 

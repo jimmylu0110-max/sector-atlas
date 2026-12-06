@@ -1,3 +1,4 @@
+import {projectMap,createMapSurface} from './value-chain-canvas.js?v=20261206a';
 const sourceHome = 'https://ic.tpex.org.tw/index.php';
 const sourceChain = id => 'https://ic.tpex.org.tw/introduce.php?ic=' + encodeURIComponent(id);
 const hasCode = id => /^\d{4}$/.test(id);
@@ -22,7 +23,7 @@ const groupBy = (items, key) => {
   return result;
 };
 
-export async function createValueChainView(root, siteDirectory, openQuote) {
+export async function createValueChainView(root, siteDirectory, native) {
   const response = await fetch('/value-chain-data.json?v=6418edc8e052');
   if (!response.ok) throw new Error('industry data ' + response.status);
   const {chains, companies, asOf} = await response.json();
@@ -68,17 +69,17 @@ export async function createValueChainView(root, siteDirectory, openQuote) {
   const foreignCount = Object.keys(companies).length - primaryCount;
   let query = '';
   let limit = 36;
-  let routeKey = '';
-  let routeInitialized = false;
-  root.innerHTML = `<div class="vc-toolbar"><a href="#value-chain" class="vc-home">全部產業鏈</a><label class="vc-search"><span>搜尋地圖</span><input type="search" autocomplete="off" placeholder="股票代號、公司或產品" aria-label="搜尋股票代號、公司或產品"></label></div><div class="vc-results" hidden></div><div class="vc-page"></div>`;
+  root.innerHTML = `<div class="vc-toolbar"><a href="#value-chain" class="vc-home">全部產業鏈</a><span class="vc-location"></span><label class="vc-search"><span>搜尋地圖</span><input type="search" autocomplete="off" placeholder="股票代號、公司或產品" aria-label="搜尋股票代號、公司或產品"></label></div><div class="vc-results" hidden></div>`;
   const input = root.querySelector('input');
   const searchResults = root.querySelector('.vc-results');
-  const page = root.querySelector('.vc-page');
+  const {map,side,dialog,viewport,bubble}=native;
+  const data={chains,byChain,companies,directory,positions};
+  const surface=createMapSurface(map,companies,selectNode);
+  let graph,params,selected='';
 
   function drawSearch() {
     const q = cleanQuery(query);
     searchResults.hidden = !q;
-    page.hidden = !!q;
     if (!q) { searchResults.replaceChildren(); return; }
     const matches = searchItems.filter(row => row.key.includes(q));
     const results = matches.slice(0, limit).map(row => `<li>${link(row.label,row.route)}<small>${escape(row.detail)}</small></li>`).join('');
@@ -93,8 +94,7 @@ export async function createValueChainView(root, siteDirectory, openQuote) {
     return directory.has(id) ? `<button type="button" data-vc-quote="${escape(id)}">查看站內個股</button>` : '';
   }
   function overview() {
-    const cards = chains.map(c => `<a class="vc-card" href="${urlFor({chain:c.id})}"><strong>${escape(c.name)}</strong><small>${c.roles.size} 個環節 · ${number(c.members.size)} 家企業</small></a>`).join('');
-    return `<h2>產業價值鏈地圖</h2><p class="vc-muted">${chains.length} 條產業鏈 · ${number(primaryCount)} 個台灣市場代號 · ${number(foreignCount)} 個海外企業名稱</p><div class="vc-catalog">${cards}</div><p class="vc-foot">${link('比對站內台股名單', {coverage:'site'})} · ${sourceLink('櫃買中心產業價值鏈資訊平台',sourceHome)} · 擷取於 ${escape(asOf)}</p>`;
+    return `<h2>全部產業鏈</h2><p>${chains.length} 條產業鏈 · ${number(primaryCount)} 個台灣市場代號 · ${number(foreignCount)} 個海外企業名稱</p><p>點選板塊看分類與連線，雙擊可看完整名單。搜尋公司可以看到它在各條產業鏈的位置。</p><p class="vc-foot">${link('比對站內台股名單',{coverage:'site'})} · ${sourceLink('櫃買中心產業價值鏈資訊平台',sourceHome)} · ${escape(asOf)}</p>`;
   }
   function toolbarChain(c) {
     return `<div class="vc-breadcrumb">${link('全部產業鏈',{})}<span>›</span>${link(c.name,{chain:c.id})}</div>`;
@@ -165,28 +165,118 @@ export async function createValueChainView(root, siteDirectory, openQuote) {
     const rows = useSite ? siteOnly.map(id=>link(id+' '+directory.get(id).name,{company:id})).join('') : companyList(mapOnly);
     return `<div class="vc-breadcrumb">${link('全部產業鏈',{})}</div><h2>站內台股名單比對</h2><p>站內 ${number(directory.size)} 個代號，與來源相符 ${number(directory.size-siteOnly.length)} 個。</p><nav class="vc-pills">${link('僅站內有收錄 · '+siteOnly.length,{coverage:'site'},useSite?'vc-selected':'')}${link('僅來源有收錄 · '+mapOnly.length,{coverage:'map'},useSite?'':'vc-selected')}</nav><h3>${useSite?'站內有行情、來源未列的代號':'來源有分類、站內行情名單未列的代號'}</h3><div class="${useSite?'vc-pills':''}">${rows}</div>`;
   }
-  function render(params) {
-    const nextKey = params.toString();
-    if (routeInitialized && nextKey===routeKey && !query) return;
-    routeInitialized=true;routeKey=nextKey;query='';input.value='';limit=36;drawSearch();
-    const id = params.get('company'), c = byChain.get(params.get('chain'));
-    const r = c?.roles.get(params.get('role')), other = byChain.get(params.get('peer'));
-    if (id) page.innerHTML=companyView(id);
-    else if (params.has('coverage')) page.innerHTML=coverage(params.get('coverage'));
-    else if (c && other && other!==c) {
+  function actions(route) {
+    const c=byChain.get(route.chain), r=c?.roles.get(route.role);
+    const links=[];
+    if (c && (!r || graph.identity.startsWith('company:') || graph.identity.startsWith('peer:'))) {
+      if (graph.identity!=='chain:'+c.id) links.push(link('開啟'+c.name+'地圖',{chain:c.id}));
+      if (r) links.push(link('在產業鏈中定位',route));
+    }
+    if (r?.children && !graph.identity.startsWith('products:'))
+      links.push(link('展開 '+r.children.length+' 個產品細項',{chain:c.id,role:r.id,products:'1'}));
+    if (r && graph.identity.startsWith('products:')) links.push(link('返回'+c.name+'地圖',{chain:c.id,role:r.id}));
+    const dest=byChain.get(r?.target || r?.relatedChain);
+    if (dest) links.push(link('前往'+dest.name+'地圖',{chain:dest.id}));
+    return links.join('');
+  }
+  function fullDetail(route) {
+    const c=byChain.get(route.chain), r=c?.roles.get(route.role), other=byChain.get(route.peer);
+    if (route.company) return companyView(route.company);
+    if (route.coverage) return coverage(route.coverage);
+    if (c && other && c!==other) {
       const ids=shared(c,other);
-      page.innerHTML=`${toolbarChain(c)}<h2>${escape(c.name)} × ${escape(other.name)}</h2><p>兩條鏈共同列入 ${ids.length} 家企業。</p>${companyList(ids)}`;
-    } else if (r) page.innerHTML=roleView(c,r,params.get('sub'));
-    else page.innerHTML=c?chainView(c):overview();
+      return `${toolbarChain(c)}<h2>${escape(c.name)} × ${escape(other.name)}</h2><p>兩條鏈共同列入 ${ids.length} 家企業。</p>${companyList(ids)}`;
+    }
+    if (r) return roleView(c,r,route.sub);
+    return c?chainView(c):overview();
+  }
+  function showDetail(k=selected) {
+    if (!graph) return;
+    if (k && k!==selected) selectNode(k);
+    const route=graph.nodes.get(k)?.route || Object.fromEntries(params);
+    const name=graph.nodes.get(k)?.name || graph.title;
+    dialog.classList.add('vc-dialog');
+    dialog.innerHTML=`<div class="sector-detail-header"><strong>${escape(name)}</strong><button type="button" data-sector-close aria-label="關閉細部關係">×</button></div><nav class="vc-pills">${actions(route)}</nav><div class="vc-detail">${fullDetail(route)}</div>`;
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop=0;
+  }
+  function closeDetail() {if (dialog.open && dialog.classList.contains('vc-dialog')) dialog.close();}
+  dialog.addEventListener('close',()=>dialog.classList.remove('vc-dialog'));
+  function chipList(ids) {
+    return ids.slice(0,8).map(id=>link((hasCode(id)?id+' ':'')+(companies[id]?.[0]||directory.get(id)?.name),{company:id})).join('');
+  }
+  function updateSide() {
+    const n=graph.nodes.get(selected), route=n?.route||Object.fromEntries(params);
+    const c=byChain.get(route.chain);
+    const location=root.querySelector('.vc-location');
+    location.textContent=graph.identity==='overview'?'':graph.title;
+    bubble.hidden=!n;
+    if (n) bubble.querySelector('strong').textContent=n.name;
+    if (params.has('coverage') && !n) {
+      side.innerHTML=coverage(params.get('coverage'));return;
+    }
+    if (!n && !c) {side.innerHTML=overview();return;}
+    const name=n?.name||graph.title,summary=n?n.caption+' · '+number(n.amount)+' '+n.unit:graph.summary;
+    const extra=n?.kind==='company'?graph.summary:n?.detail;
+    const title=n?.kind==='company'&&hasCode(route.company)?route.company+' '+name:name;
+    const members=n?.members || [...(c?.members||[])];
+    const relations=n?graph.flows.filter(e=>e.from.includes(n.key)||e.to.includes(n.key)):[];
+    const connected=relations.map(e=>{
+      const outward=e.from.includes(n.key), peers=(outward?e.to:e.from).map(k=>graph.nodes.get(k));
+      const names=peers.map(p=>`<button type="button" data-vc-pick="${escape(p.key)}">${escape(p.name)}</button>`).join('');
+      return `<li><small>${escape(e.label)} ${outward?'→':'←'}</small><div class="vc-pills">${names}</div></li>`;
+    }).join('');
+    const origin=c?sourceChain(c.id):route.company&&hasCode(route.company)?'https://ic.tpex.org.tw/company_chain.php?stk_code='+encodeURIComponent(route.company):sourceHome;
+    const peers=c&&!n?chains.filter(x=>x!==c).map(x=>[x,shared(c,x).length]).filter(([,n])=>n).sort((a,b)=>b[1]-a[1]):[];
+    side.innerHTML=`<div class="paneltop"><small>${escape(n?.kind==='company'?'公司產業位置':'產業價值鏈')}</small><h2>${escape(title)}</h2><p>${escape(summary)}</p>${extra?'<p class="vc-muted">'+escape(extra)+'</p>':''}</div>
+      <nav class="vc-pills">${actions(route)}<button type="button" data-vc-detail>查看完整細節</button>${route.company?quoteButton(route.company):''}</nav>
+      ${members.length&&n?.kind!=='company'?`<h3>收錄企業</h3><div class="vc-pills">${chipList(members)}</div>`:''}
+      ${connected?`<h3>地圖連線</h3><ul class="vc-list">${connected}</ul>`:''}
+      ${peers.length?`<details class="vc-peer"><summary>跨產業共同企業（${peers.length} 條鏈）</summary><div class="vc-pills">${peers.map(([x,n])=>link(x.name+' · '+n+' 家',{chain:c.id,peer:x.id})).join('')}</div></details>`:''}
+      ${n?.kind==='company'&&!positions.has(route.company)?'<p>站內有這檔股票的行情，本次來源尚未列出所屬環節。</p>':''}
+      <p class="vc-foot">${sourceLink('櫃買中心來源',origin)}</p>`;
+  }
+  function selectNode(k,reveal=false) {
+    if (!graph?.nodes.has(k)) return;
+    native.showSide();
+    const n=graph.nodes.get(k);
+    if (selected!==k) {
+      selected=k;
+      if (graph.identity.startsWith('chain:')) params=new URLSearchParams(n.route);
+      else if (graph.identity.startsWith('products:')) {
+        params=new URLSearchParams(n.route);params.set('products','1');
+      } else params.set('focus',k);
+      history.replaceState(history.state,'',urlFor(params));
+      surface.highlight(k);updateSide();
+    }
+    if (reveal) native.frame(surface.element(k),false);
+  }
+  function render(next) {
+    closeDetail();native.showSide();
+    query='';input.value='';limit=36;drawSearch();params=new URLSearchParams(next);
+    graph=projectMap(params,data);
+    selected=graph.nodes.has(params.get('focus'))?params.get('focus'):graph.initial;
+    const changed=surface.show(graph,selected);
+    updateSide();native.frame(surface.element(selected),changed);
   }
   input.addEventListener('input',()=>{query=input.value;limit=36;drawSearch()});
-  root.addEventListener('click',event=>{
+  function handleAction(event) {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const more=event.target.closest('[data-vc-more]');
     if (more) {limit+=60;drawSearch();return;}
+    if (event.target.closest('[data-vc-detail]')) {showDetail();return;}
+    const pick=event.target.closest('[data-vc-pick]');
+    if (pick) {selectNode(pick.dataset.vcPick,true);return;}
     const quote=event.target.closest('[data-vc-quote]');
-    if (quote) {openQuote(quote.dataset.vcQuote);return;}
+    if (quote) {closeDetail();native.showQuote(quote.dataset.vcQuote);return;}
     const a=event.target.closest('a[href^="#value-chain"]');
-    if (a && a.hash===location.hash && !event.ctrlKey && !event.metaKey) render(new URLSearchParams(a.hash.split('?')[1]));
-  });
-  return render;
+    if (a) {
+      closeDetail();
+      if (a.hash===location.hash) {event.preventDefault();render(new URLSearchParams(a.hash.split('?')[1]));}
+    }
+  }
+  for (const host of [root,side,dialog,bubble]) host.addEventListener('click',handleAction);
+  viewport.addEventListener('value-chain-detail',e=>showDetail(e.detail));
+  viewport.addEventListener('value-chain-select',e=>selectNode(e.detail));
+  return {render,layout:surface.layout,clear(){closeDetail();graph=null;selected='';surface.clear();bubble.hidden=true;side.replaceChildren();}};
 }
