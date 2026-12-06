@@ -63,5 +63,7 @@
 .ec-list li{display:flex!important;flex-wrap:wrap;gap:2px 6px;align-items:baseline;font-size:12.5px}
 .ec-list li.ec-day{font-weight:800;font-size:12.5px;border-bottom:0!important;padding:6px 0 0!important}
 .ec-list small{flex-basis:100%;line-height:1.45}.ec-place{color:var(--muted,#6b7a85);font-size:11.5px}.ec-star{color:#d99a00;font-size:11px}
-.ec-co{font-size:12px}`;document.head.append(st);
+.ec-co{font-size:12px}
+.earnings-cal-dialog .ik-news-co{min-height:0!important;height:auto!important;width:auto!important;padding:1px 7px!important;margin:0!important;font-size:12px!important;font-weight:700;line-height:1.5!important;border:0!important;border-radius:5px!important;background:rgba(22,107,105,.12)!important;color:var(--accent,#166b69)!important;box-shadow:none!important}
+.earnings-cal-dialog .mn-tags button{min-height:0!important;height:auto!important}`;document.head.append(st);
 })();
