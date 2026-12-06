@@ -3,23 +3,12 @@ on: workflow_dispatch
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node scripts/fetch-mops-detail.mjs --sample
       - run: |
-          UA="Mozilla/5.0 SectorAtlas/1.0"
-          for ep in t163sb20; do for t in sii otc; do curl -s -m 60 -A "$UA" -X POST "https://mopsov.twse.com.tw/mops/web/ajax_$ep" --data "encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y&TYPEK=$t&year=115&season=03" -o /tmp/$ep$t.html; echo "$ep $t size $(wc -c < /tmp/$ep$t.html)"; done; done
-          python3 - <<'PY'
-          import re,html
-          for t in ['sii','otc']:
-            s=open(f'/tmp/t163sb20{t}.html',encoding='utf-8',errors='ignore').read()
-            tables=re.findall(r'<table[\s\S]*?</table>',s)
-            print(t,'tables',len(tables))
-            for tb in tables[:4]:
-              rows=re.findall(r'<tr[\s\S]*?</tr>',tb)
-              cells=lambda r:[html.unescape(re.sub(r'<[^>]+>','',c)).strip() for c in re.findall(r'<t[hd][^>]*>([\s\S]*?)</t[hd]>',r)]
-              if not rows: continue
-              print('HEAD',cells(rows[0])[:30])
-              for r in rows[1:]:
-                c=cells(r)
-                if c and c[0] in ('2330','1101','3105','6488'): print('ROW',c[:30])
-          PY
+          node -e "const d=require('./dist/client/data/mops/latest.json');for(const s of ['2330.TW','3105.TWO'])console.log(s,JSON.stringify(d.rows[s]))"
+          curl -s -m 40 -A "Mozilla/5.0" -X POST "https://mopsov.twse.com.tw/mops/web/ajax_t164sb03" --data "encodeURIComponent=1&step=1&firstin=1&off=1&queryName=co_id&inpuType=co_id&TYPEK=all&isnew=false&co_id=2330&year=115&season=03" | sed 's/<[^>]*>/|/g' | tr -s ' |\n' | grep -oE "\|(存貨|短期借款|應付公司債|長期借款|租賃負債[^|]*|一年[^|]*)\|[^|]*\|[^|]*" | head -12
