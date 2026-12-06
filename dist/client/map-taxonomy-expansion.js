@@ -282,7 +282,7 @@ openSectorDetail=function(id){
     launcher.textContent='返回原分類';launcher.href='#';
     if (!styles) {
       styles=new Promise((resolve,reject)=>{
-        const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/value-chain-map.css?v=20261206b';
+        const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/value-chain-map.css?v=20261206c';
         sheet.onload=resolve;sheet.onerror=()=>{sheet.remove();styles=undefined;reject(Error('map stylesheet'));};document.head.append(sheet);
       });
     }

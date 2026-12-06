@@ -2,6 +2,7 @@
 .vc-map-surface,.vc-inspector,.vc-focus-selection {display:none}
 body.vc-map-active .vc-map-surface {display:block;position:absolute;inset:0;isolation:isolate}
 body.vc-map-active #viewport #map {width:100%!important;min-width:0!important;height:var(--vc-height,420px)!important}
+body.vc-map-active[data-desktop-navigation] #viewport #map {min-width:960px!important}
 body.vc-map-active #map>:is(#cards,#links,#lanes) {visibility:hidden!important;pointer-events:none}
 .vc-map-surface>.vc-map-links,.vc-map-surface>.vc-map-lanes,.vc-map-surface>.vc-map-cards {position:absolute;inset:0;width:100%;height:100%}
 .vc-map-links,.vc-map-lanes {pointer-events:none}
