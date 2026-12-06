@@ -20,7 +20,7 @@ function financePriceSpan(co){const ind=co?.synthetic&&co.groupId,chart=ind?docu
 function setFinanceFollow(on){financeFollowPrice=!!on;try{localStorage.setItem('atlas-finance-follow-v1',on?'1':'0')}catch{}document.querySelectorAll('.compact-finance-plot').forEach(p=>repaintFinancePlot(p))}
 const financeFollowSigs=new Map();setInterval(()=>{if(!financeFollowPrice||document.hidden||typeof tradeChartStore==='undefined')return;
  for(const root of document.querySelectorAll('.stock-terminal,.industry-kline')){const chart=root.querySelector('.trade-chart'),st=chart&&tradeChartStore.get(chart.dataset.tradeChart),sig=st?[chart.dataset.tradeChart,st.start,st.count,st.all?.length].join('|'):'',key=root.matches('.industry-kline')?'ik:'+root.dataset.industryKline:'stock';if(financeFollowSigs.get(key)===sig)continue;
-  if(typeof mobileInteractionBusy==='function'&&mobileInteractionBusy()&&!root.matches('.inspection-active'))continue;financeFollowSigs.set(key,sig);root.querySelectorAll('.compact-finance-plot').forEach(p=>repaintFinancePlot(p))}},400);
+  if(typeof mobileInteractionBusy==='function'&&mobileInteractionBusy()&&!root.matches('.inspection-active'))continue;financeFollowSigs.set(key,sig);(key==='stock'?[...document.querySelectorAll('.compact-finance-plot')].filter(p=>!p.closest('.industry-kline')):root.querySelectorAll('.compact-finance-plot')).forEach(p=>repaintFinancePlot(p))}},400);
 function financeWindow(co,key){
  const metric=financePlotKey(co,key),data=financeCardData(co,metric),n=data.rows.length,id=co.yahoo+'|'+metric;
  const periods=data.basis.startsWith('月')?24:8;
