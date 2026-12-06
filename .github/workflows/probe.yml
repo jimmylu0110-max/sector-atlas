@@ -3,12 +3,13 @@ on: workflow_dispatch
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - run: node scripts/fetch-mops-detail.mjs --sample
       - run: |
-          node -e "const d=require('./dist/client/data/mops/latest.json');for(const s of ['2330.TW','3105.TWO'])console.log(s,JSON.stringify(d.rows[s]))"
-          curl -s -m 40 -A "Mozilla/5.0" -X POST "https://mopsov.twse.com.tw/mops/web/ajax_t164sb03" --data "encodeURIComponent=1&step=1&firstin=1&off=1&queryName=co_id&inpuType=co_id&TYPEK=all&isnew=false&co_id=2330&year=115&season=03" | sed 's/<[^>]*>/|/g' | tr -s ' |\n' | grep -oE "\|(存貨|短期借款|應付公司債|長期借款|租賃負債[^|]*|一年[^|]*)\|[^|]*\|[^|]*" | head -12
+          curl -s -o /dev/null -w "curl ip=%{remote_ip} code=%{http_code}\n" -m 30 https://api.ipify.org; curl -s -m 20 https://api.ipify.org; echo
+          for i in 1 2 3; do curl -s -o /dev/null -w "curl mops %{http_code} %{time_total}\n" -m 40 -A "Mozilla/5.0" -X POST "https://mopsov.twse.com.tw/mops/web/ajax_t163sb20" --data "encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y&TYPEK=otc&year=115&season=03"; sleep 2; done
+          node -e "
+          (async()=>{for(let i=0;i<3;i++){try{const r=await fetch('https://mopsov.twse.com.tw/mops/web/ajax_t163sb20',{method:'POST',headers:{'user-agent':'Mozilla/5.0','content-type':'application/x-www-form-urlencoded'},body:'encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y&TYPEK=otc&year=115&season=03',signal:AbortSignal.timeout(40000)});console.log('node',r.status,(await r.text()).length)}catch(e){console.log('node err',e.message,e.cause?.code,e.cause?.message)}}})()"
+          node -e "fetch('https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap07_O_ci').then(r=>r.json()).then(d=>console.log('tpex bs',d.length,JSON.stringify(d[0]).slice(0,400))).catch(e=>console.log('tpex err',e.message))"
