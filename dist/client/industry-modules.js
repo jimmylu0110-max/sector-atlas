@@ -56,7 +56,7 @@
   const members=window.__ikMembers(g);window.__ikEnsure(members);const loaded=members.filter(c=>window.__ikStore.has(c.symbol)).length;
   if(!firstSeen.has(g.id))firstSeen.set(g.id,Date.now());
   if(loaded<members.length&&Date.now()-firstSeen.get(g.id)<25000){const pct=Math.round(loaded/Math.max(1,members.length)*100),out=`<div class="ik-loading"><div class="ik-loading-bar"><i style="width:${pct}%"></i></div><p>正在讀取板塊最新資料 ${loaded}/${members.length}（財報、營收、法人、集保），讀完一次顯示</p></div>`;if(host.cachedHtml!==out){host.innerHTML=out;host.cachedHtml=out}clearTimeout(host.ikWait);host.ikWait=setTimeout(paintAll,25500-(Date.now()-firstSeen.get(g.id)));return}
-  const co=build(g);patchRiver();patchInspect();
+  const co=build(g);patchRiver();patchInspect();patchFinance();
   let html='';
   try{html=withCtx(co,state,()=>{const ids=Object.keys(analysisDefinitions()).filter(id=>terminalModuleSupported(co,id)&&analysisLayout[id]&&analysisLayout[id]!=='hidden'),ordered=typeof orderedTerminalModules==='function'?orderedTerminalModules(ids):ids;
    return `<div class="terminal-left-data" data-analysis-zone="left">${ordered.map(id=>terminalModuleCard(co,id,'left')).join('')}${typeof terminalDataSettingsMarkup==='function'?terminalDataSettingsMarkup(co):''}</div>`})}catch(e){console.warn('industry modules',e);html='<p class="data-note">附圖暫時無法顯示。</p>'}
@@ -70,6 +70,7 @@
  let financeOpen=true;try{financeOpen=localStorage.getItem('atlas-ik-finance-open-v1')!=='0'}catch{}
  document.addEventListener('toggle',e=>{const d=e.target;if(d instanceof HTMLDetailsElement&&d.matches('[data-ik-finance]')){financeOpen=d.open;try{localStorage.setItem('atlas-ik-finance-open-v1',financeOpen?'1':'0')}catch{}}},true);
  let frame=0;const paintAll=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{for(const h of document.querySelectorAll('[data-ik-modules]'))paint(h)})};
+ window.__ikSynthByYahoo=synthByYahoo;
  window.__ikSynthFor=el=>{const id=el.closest('.industry-kline')?.querySelector('[data-ik-modules]')?.dataset.ikModules,g=id&&chain.find(c=>c.id===id);return g?synthOf(g):null};
  window.industryModulesMarkup=g=>`<div class="broker-chip-pane ik-modules" data-ik-modules="${esc(g.id)}"></div>`;
  window.__ikOnLoad?.(paintAll);
@@ -84,6 +85,9 @@
  {const r1=renderTradeChart;renderTradeChart=function(id){r1(id);if(tradeChartElement(id)?.closest('.industry-kline'))placePins()};const p1=renderPanel;renderPanel=function(...a){p1(...a);placePins()}}
   // 看單日：個股那些「附圖讀數跟著游標更新」的程式都只認 .stock-terminal 與分析中的公司；更新產業圖時暫時借用這兩者
  function patchInspect(){if(typeof updateInspection!=='function'||updateInspection.__ik)return;const b=updateInspection;updateInspection=function(g){const el=tradeChartElement(g.id),box=el?.closest('.industry-kline');if(!box)return b(g);const co=window.__ikSynthFor(el),state=tradeChartStore.get(g.id);if(!co||!state)return b(g);const had=box.classList.contains('stock-terminal');if(!had)box.classList.add('stock-terminal');try{return withCtx(co,state,()=>b(g))}finally{if(!had)box.classList.remove('stock-terminal')}};updateInspection.__ik=1}
+ // 財務小圖（縮放、拖曳、看單期、跟隨K線）：重畫時一樣借用產業的K線與虛擬公司
+ function ctxForPlot(plot){const box=plot?.closest?.('.industry-kline'),chart=box?.querySelector('.trade-chart'),state=chart&&tradeChartStore.get(chart.dataset.tradeChart),co=box&&window.__ikSynthFor(box.querySelector('.trade-chart')||box);return state&&co?{co,state}:null}
+ function patchFinance(){for(const n of ['repaintFinancePlot','adjustFinanceWindow','showCompactPoint']){const b=window[n];if(typeof b!=='function'||b.__ik)continue;const w=function(el,...r){const c=ctxForPlot(el);return c?withCtx(c.co,c.state,()=>b(el,...r)):b(el,...r)};w.__ik=1;window[n]=w}}
  function patchRiver(){if(typeof peRiverSvg!=='function'||peRiverSvg.__ik)return;const b=peRiverSvg;peRiverSvg=function(co,d,c){if(!co?.synthetic)return b(co,d,c);const f=peRiverForceH;peRiverForceH=300;try{return b(co,d,c)}finally{peRiverForceH=f}};peRiverSvg.__ik=1}
  wrap('companyForSymbol',base=>function(sym,...r){return synthByYahoo(sym)||base(sym,...r)});
  const st=document.createElement('style');st.textContent=`.ik-modules{margin-top:6px}
@@ -93,6 +97,7 @@
 .industry-kline>summary.ik-sum{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:6px 2px!important}
 .ik-sum-t{font-weight:800;font-size:15px}.ik-sum-q{display:inline-flex;align-items:baseline;gap:6px}.ik-sum-q strong{font-size:17px;font-variant-numeric:tabular-nums}.ik-sum-q b{font-size:13.5px}.ik-sum-q small{font-size:11.5px;color:var(--sub)}
 .industry-kline>summary .ik-sum-n{flex-basis:100%;font-size:11px!important;color:var(--sub);margin:0!important;font-weight:400}
+.industry-kline [data-open-finance-overlay]{display:none}
 .ik-loading{min-height:520px;padding:14px 4px}.ik-loading p{font-size:12.5px;color:var(--sub);margin:8px 0}.ik-loading-bar{height:5px;border-radius:3px;background:var(--soft,rgba(120,140,150,.18));overflow:hidden}.ik-loading-bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
 .broker-charts-scroll,.stock-terminal .broker-charts-scroll,.stock-terminal.expanded .broker-charts-scroll{scrollbar-width:thin!important}
 .industry-ranking:has(.industry-kline.price-pinned){overflow:clip;overflow-clip-margin:0}

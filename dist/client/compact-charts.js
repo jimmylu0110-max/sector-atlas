@@ -1,3 +1,5 @@
+/* 財務小圖找公司：也認得「板塊虛擬公司」 */
+function financeCompanyOf(y){return window.__ikSynthByYahoo?.(y)||uniqCompanies().find(c=>c.yahoo===y)}
 /* Compact, source-backed financial charts and single-session price sparklines. */
 const financeWindows=new Map();
 /* 記住使用者習慣的財務圖時間長度（依指標＋月／季分別記），換股或重開頁面都沿用 */
@@ -99,11 +101,11 @@ financialCardChart=function(co,key){return `<div class="finance-chart-title"><b>
 financeMiniChart=compactFinancePlot;
 
 function repaintFinancePlot(plot){
- const co=uniqCompanies().find(c=>c.yahoo===plot.dataset.financeSymbol);if(!co||!plot.isConnected)return;
+ const co=financeCompanyOf(plot.dataset.financeSymbol);if(!co||!plot.isConnected)return;
  const date=plot.dataset.inspectedDate;delete plot.dataset.inspectedDate;const holder=document.createElement('div');holder.innerHTML=compactFinancePlot(co,plot.dataset.financeKey);plot.innerHTML=holder.firstElementChild.innerHTML;if(date)showCompactPoint(plot.querySelector(`[data-compact-point="${date}"]`));
 }
 function adjustFinanceWindow(plot,factor,anchor=.5,shift=0){
- const co=uniqCompanies().find(c=>c.yahoo===plot.dataset.financeSymbol);if(!co)return;
+ const co=financeCompanyOf(plot.dataset.financeSymbol);if(!co)return;
  let v=financeWindow(co,plot.dataset.financeKey);
  if(v.follow){financeWindows.set(v.id,{start:v.start,count:v.count});financeFollowPrice=false;try{localStorage.setItem('atlas-finance-follow-v1','0')}catch{}document.querySelectorAll('.compact-finance-plot').forEach(p=>p!==plot&&repaintFinancePlot(p));v=financeWindow(co,plot.dataset.financeKey)}if(!v.total)return;
  const count=factor===0?v.total:Math.max(Math.min(2,v.total),Math.min(v.total,Math.round(v.count*factor)));
@@ -112,7 +114,7 @@ function adjustFinanceWindow(plot,factor,anchor=.5,shift=0){
 }
 function showCompactPoint(point){
  const plot=point?.closest('.compact-finance-plot');if(!plot)return;
- const co=uniqCompanies().find(c=>c.yahoo===plot.dataset.financeSymbol),key=plot.dataset.financeKey;
+ const co=financeCompanyOf(plot.dataset.financeSymbol),key=plot.dataset.financeKey;
  const date=point.dataset.compactPoint;if(plot.dataset.inspectedDate===date)return;plot.dataset.inspectedDate=date;
  plot.querySelector('.compact-plot-readout').innerHTML=financeMonthlyReadout(co,key,date.slice(0,7));
  const svg=plot.querySelector('svg'),x=Number(point.getAttribute('data-point-x')??(Number(point.getAttribute('x'))+Number(point.getAttribute('width'))/2));
@@ -125,7 +127,7 @@ document.addEventListener('click',e=>{
  const follow=e.target.closest('[data-finance-follow]');if(follow){setFinanceFollow(!financeFollowPrice);return}
  if(zoom){adjustFinanceWindow(zoom.closest('.compact-finance-plot'),zoom.dataset.financeZoom==='reset'?0:zoom.dataset.financeZoom==='in'?.65:1.6);return}
  if(overlay){
-  const co=uniqCompanies().find(c=>c.yahoo===overlay.dataset.overlaySymbol);if(!co)return;
+  const co=financeCompanyOf(overlay.dataset.overlaySymbol);if(!co)return;
   const key=financePlotKey(co,overlay.dataset.openFinanceOverlay);active=co.groupId;selectedCompany=co.yahoo;financePreviewMetric=key;
   if(analysisCompany()?.yahoo!==co.yahoo)renderPanel();
   activateFinancialComparison();chooseAnalysisOverlay('finance:'+key);drawMap();renderMomentumBoard();
@@ -139,7 +141,7 @@ function changeFinanceSeriesPreference(key,value,control){
  for(const plot of document.querySelectorAll('.compact-finance-plot')){
   if(key==='revenuePeriod'&&plot.dataset.financeKey!=='monthlyRevenue')continue;
   repaintFinancePlot(plot);
-  const title=plot.previousElementSibling?.querySelector('[data-open-finance-overlay]'),co=uniqCompanies().find(c=>c.yahoo===plot.dataset.financeSymbol);
+  const title=plot.previousElementSibling?.querySelector('[data-open-finance-overlay]'),co=financeCompanyOf(plot.dataset.financeSymbol);
   if(title&&co)title.disabled=!financeCardData(co,financePlotKey(co,plot.dataset.financeKey)).rows.length;
  }
  if(restore)parent?.querySelector(key==='revenuePeriod'?`[data-finance-period="${value}"]`:`[data-finance-series="${key}"]`)?.focus({preventScroll:true});
@@ -173,7 +175,7 @@ document.addEventListener('pointermove',e=>{
  e.preventDefault();e.stopPropagation();g.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  const pts=[...g.pointers.values()];
  if(pts.length===2){const distance=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y);if(g.distance&&Math.abs(distance-g.distance)>16){adjustFinanceWindow(g.plot,g.distance/distance);g.moved=true;g.distance=distance}else if(!g.distance)g.distance=distance;}
- else {const co=uniqCompanies().find(c=>c.yahoo===g.plot.dataset.financeSymbol),v=financeWindow(co,g.plot.dataset.financeKey),width=g.plot.getBoundingClientRect().width;g.dx=(g.dx||0)+e.clientX-old.x;const shift=Math.trunc(-g.dx/width*v.count);if(shift){adjustFinanceWindow(g.plot,1,.5,shift);g.dx=0;g.moved=true}}
+ else {const co=financeCompanyOf(g.plot.dataset.financeSymbol),v=financeWindow(co,g.plot.dataset.financeKey),width=g.plot.getBoundingClientRect().width;g.dx=(g.dx||0)+e.clientX-old.x;const shift=Math.trunc(-g.dx/width*v.count);if(shift){adjustFinanceWindow(g.plot,1,.5,shift);g.dx=0;g.moved=true}}
 },{passive:false,capture:true});
 function finishFinancePointer(e){const g=financeGesture;if(!g?.pointers.has(e.pointerId))return;g.pointers.delete(e.pointerId);if(g.plot.hasPointerCapture(e.pointerId))g.plot.releasePointerCapture(e.pointerId);if(g.moved)financeClickUntil=Date.now()+300;else if(e.type!=='pointercancel'&&g.point?.isConnected)showCompactPoint(g.point);if(!g.pointers.size)financeGesture=null;g.distance=null}
 document.addEventListener('pointerup',finishFinancePointer,true);document.addEventListener('pointercancel',finishFinancePointer,true);
