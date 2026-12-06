@@ -73,13 +73,19 @@
   const p0=renderPanel;renderPanel=function(...a){p0(...a);paintAll()};
   if(typeof refreshAnalysisWorkspace==='function'){const w0=refreshAnalysisWorkspace;refreshAnalysisWorkspace=function(...a){const r=w0(...a);paintAll();return r}}}
   // 釘選（固定量價）：和個股一樣，K 線固定在上方、往下捲看附圖
- let pinned=true;try{pinned=localStorage.getItem('atlas-ik-pinned-v1')!=='0'}catch{}
+ let pinned=true;try{pinned=localStorage.getItem('atlas-price-pinned-v1')!=='false'}catch{}
  const PIN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-2 6 4 5H6l4-5-2-6Z"/><path d="M12 14v7"/></svg>';
  function placePins(){for(const box of document.querySelectorAll('.industry-kline')){box.classList.toggle('price-pinned',pinned);const head=box.querySelector('.trade-chart-head');if(!head)continue;let b=head.querySelector('[data-ik-pin]');if(!b){b=document.createElement('button');b.type='button';b.dataset.ikPin='';b.className='chart-pin-button';b.innerHTML=PIN;head.append(b)}b.setAttribute('aria-pressed',String(pinned));b.title=b.ariaLabel=pinned?'取消固定量價':'固定量價'}}
- document.addEventListener('click',e=>{if(!e.target.closest?.('[data-ik-pin]'))return;pinned=!pinned;try{localStorage.setItem('atlas-ik-pinned-v1',pinned?'1':'0')}catch{}placePins()});
+ document.addEventListener('click',e=>{if(!e.target.closest?.('[data-ik-pin]'))return;pinned=!pinned;try{localStorage.setItem('atlas-price-pinned-v1',String(pinned))}catch{}if(typeof terminalPricePinned!=='undefined')terminalPricePinned=pinned;placePins();for(const id of Object.keys(tradeChartStore||{}))if(String(tradeChartStore[id]?.viewportKey||'').startsWith('industry-'))try{renderTradeChart(id)}catch{}});
  {const r1=renderTradeChart;renderTradeChart=function(id){r1(id);if(tradeChartElement(id)?.closest('.industry-kline'))placePins()};const p1=renderPanel;renderPanel=function(...a){p1(...a);placePins()}}
  const st=document.createElement('style');st.textContent=`.ik-modules{margin-top:6px}
-.industry-kline.price-pinned .ik-pane{position:sticky;top:0;z-index:5;background:var(--card,#eef1f3);border-bottom:1px solid var(--edge,rgba(120,140,150,.3));padding-bottom:4px}
+.industry-ranking:has(.industry-kline.price-pinned){overflow:clip;overflow-clip-margin:0}
+.industry-kline.price-pinned .ik-pane{position:sticky;top:0;z-index:6;background:var(--card,#eef1f3);border-bottom:1px solid var(--edge,rgba(120,140,150,.3));padding-bottom:5px;box-shadow:0 6px 10px -8px rgba(0,0,0,.35)}
+.industry-kline.price-pinned .trade-chart-help{display:none}
+.industry-kline.price-pinned .market-chart{height:clamp(180px,27svh,320px)!important;min-height:180px!important;max-height:320px!important}
+.industry-kline.price-pinned .volume-chart{height:clamp(44px,6svh,64px)!important;min-height:44px!important;max-height:64px!important}
+@media(max-width:600px),(min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse){.industry-kline.price-pinned .market-chart{height:clamp(168px,26svh,250px)!important;min-height:168px!important;max-height:250px!important}.industry-kline.price-pinned .volume-chart{height:clamp(40px,5.5svh,54px)!important;min-height:40px!important}}
+.industry-kline .trade-chart-head{padding-right:32px}.industry-kline [data-ik-pin]{position:absolute;right:2px;top:2px;width:28px;height:28px;min-height:28px;margin:0;padding:5px;border:1px solid var(--edge);border-radius:5px;background:transparent;color:var(--sub);touch-action:manipulation}.industry-kline [data-ik-pin][aria-pressed=true]{color:var(--accent);background:var(--soft);border-color:var(--accent)}.industry-kline [data-ik-pin] svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
 .industry-kline .trade-chart-head{position:relative}
 .ik-finance{margin-top:8px;border-top:1px solid var(--edge,rgba(120,140,150,.3));padding-top:6px}.ik-finance>summary{cursor:pointer;font-weight:800;font-size:13.5px}.ik-finance>summary small{font-weight:400;font-size:11px;color:var(--muted,#6b7a85);margin-left:6px}.ik-mod-progress{font-size:11.5px;color:var(--muted,#6b7a85);margin:4px 0}`;document.head.append(st);
 })();
