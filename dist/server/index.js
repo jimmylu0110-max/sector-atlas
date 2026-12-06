@@ -496,6 +496,24 @@ function parseMopsMonthly(html,y,m){
   out[cells[0]]={date,sourceDate:today,currency:'TWD',revenue:cur/1e5,mom:prev?(cur/prev-1)*100:null,yoy:last?(cur/last-1)*100:null,source:'公開資訊觀測站月營收彙總（申報即更新）'}}
  return out;
 }
+/* 財報日曆：公開資訊觀測站「法人說明會一覽」＋月營收公布進度＋季報公布進度，快取 3 小時 */
+function parseMopsConferences(html,market){
+ const out=[],clean=t=>String(t||'').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]*>/g,'').replace(/&nbsp;?/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
+ for(const tr of html.split(/<tr[\s>]/i).slice(1)){const cells=[...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(m=>clean(m[1]));if(cells.length<4)continue;const code=cells.find(c=>/^\d{4}$/.test(c));if(!code)continue;const di=cells.findIndex(c=>/^\d{2,3}\/\d{1,2}\/\d{1,2}/.test(c));if(di<0)continue;const [y,mo,d]=cells[di].match(/^(\d{2,3})\/(\d{1,2})\/(\d{1,2})/).slice(1).map(Number);const date=`${y+1911}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  const time=cells.slice(di+1).find(c=>/^\d{1,2}:\d{2}/.test(c))||'',rest=cells.slice(di+1).filter(c=>c&&c!==time&&!/^(中文|英文|無|-)$/.test(c)&&!/^https?:/.test(c));
+  out.push({code,name:cells[cells.indexOf(code)+1]||'',market,date,time:time.slice(0,5),place:(rest[0]||'').slice(0,60),summary:(rest.slice(1).sort((a,b)=>b.length-a.length)[0]||'').slice(0,160)})}
+ return out}
+async function earningsCalendar(origin,force=false){
+ const tw=new Date(Date.now()+8*3600e3),cache=caches.default,key=new Request(origin+'/earnings-calendar-cache-v1/'+tw.toISOString().slice(0,10)+'-'+Math.floor(tw.getUTCHours()/3));
+ if(!force){const hit=await cache.match(key).catch(()=>null);if(hit)return hit.json()}
+ const months=[0,1].map(k=>{const d=new Date(Date.UTC(tw.getUTCFullYear(),tw.getUTCMonth()+k,1));return [d.getUTCFullYear()-1911,d.getUTCMonth()+1]}),prev=new Date(Date.UTC(tw.getUTCFullYear(),tw.getUTCMonth()-1,1));months.unshift([prev.getUTCFullYear()-1911,prev.getUTCMonth()+1]);
+ const conferences=[],debug=[];
+ for(const [y,m] of months)for(const [typek,market] of [['sii','上市'],['otc','上櫃']]){const url=`https://mopsov.twse.com.tw/mops/web/ajax_t100sb02_1?encodeURIComponent=1&step=1&firstin=1&off=1&TYPEK=${typek}&year=${y}&month=${String(m).padStart(2,'0')}&co_id=`;let html=null;try{const r=await routedFetch(url,{signal:AbortSignal.timeout(15000),headers:{'user-agent':'Mozilla/5.0'}});if(r.ok)html=await r.text();debug.push(typek+y+'/'+m+':'+r.status+':'+(html||'').length)}catch(e){debug.push(typek+y+'/'+m+':err')}if(html)conferences.push(...parseMopsConferences(html,market))}
+ const seen=new Set(),conf=conferences.filter(c=>{const k=c.code+c.date+c.time;if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time));
+ let monthly={month:null,codes:[]};try{const mo=await mopsMonthlyMap(origin);monthly={month:mo.month||null,codes:Object.keys(mo.rows||{}).map(s=>s.replace(/\..*/,''))}}catch{}
+ let quarter={key:null,codes:[]};try{const snap=await mopsSnapshot(),rows=snap?.rows||{},latest=new Map();for(const [sym,qs] of Object.entries(rows))for(const k of Object.keys(qs||{}))latest.set(k,(latest.get(k)||0)+1);const keyQ=[...latest].sort((a,b)=>b[0].localeCompare(a[0])).find(([,n])=>n>=50)?.[0]||null;quarter={key:keyQ,codes:keyQ?Object.entries(rows).filter(([,qs])=>qs?.[keyQ]).map(([s])=>s.replace(/\..*/,'')):[]}}catch{}
+ const data={updatedAt:new Date().toISOString(),conferences:conf,monthly,quarter,debug};
+ const res=new Response(JSON.stringify(data),{headers:{'content-type':'application/json','cache-control':'public,max-age=10800'}});await cache.put(key,res.clone()).catch(()=>{});return data}
 async function mopsMonthlyMap(origin){
  const now=new Date(Date.now()+8*3600e3),d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-1,1)),y=d.getUTCFullYear(),m=d.getUTCMonth()+1;
  const cache=caches.default,key=new Request(origin+'/mops-monthly-cache-v1/'+y+'-'+m),hit=await cache.match(key).catch(()=>null);if(hit)return hit.json();
@@ -1695,6 +1713,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/margin-latest')return latestMarginResponse(request);
   if(url.pathname==='/api/margin')return marginResponse(request);
   if(url.pathname==='/api/monthly-revenue-latest')return latestMonthlyRevenueResponse(request);
+  if(url.pathname==='/api/earnings-calendar')return earningsCalendar(url.origin,url.searchParams.has('force')).then(d=>{const r=json(d);r.headers.set('cache-control','public,max-age=600');return r});
   if(url.pathname==='/api/mops-monthly-status')return mopsMonthlyMap(url.origin).then(d=>json({month:d.month,pages:d.pages,count:d.count,fetchedAt:d.fetchedAt,sample:Object.entries(d.rows||{}).slice(0,3)}));
   if(url.pathname==='/api/monthly-revenue')return monthlyRevenueResponse(request);
   if(url.pathname==='/api/ownership')return ownershipResponse(request);
