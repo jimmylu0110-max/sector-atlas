@@ -23,9 +23,10 @@
   const store=window.__ikStore,members=window.__ikMembers(g),loaded=members.filter(c=>store.has(c.symbol)),co=synthOf(g),sig=loaded.length+'|'+members.length+'|'+Math.floor(Date.now()/60000);
   if(built.get(g.id)===sig)return co;built.set(g.id,sig);
   const need=n=>Math.max(1,Math.ceil(n*.6));
-  // 季財報：同一季有資料的成員達六成才列入
-  const quarterly={};for(const f of QF){const by=new Map();let withAny=0;for(const c of loaded){const rows=store.get(c.symbol).q[f]||[];if(rows.length)withAny++;for(const r of rows){if(!Number.isFinite(r.value))continue;const k=monthEnd(r.date);const e=by.get(k)||{v:0,n:0};e.v+=r.value;e.n++;by.set(k,e)}}
-   const rows=[...by].sort().filter(([,e])=>e.n>=need(withAny)).map(([date,e])=>({date,value:e.v,currency:'TWD',source:`板塊成員加總（${e.n} 檔）`}));if(rows.length)quarterly[f]=rows}
+  // 季財報：每一季先決定「有公布營收的成員」，所有項目都只用這批成員加總；某項目在這批成員中覆蓋不到九成就不列，避免分子分母成員不一致
+  const quarterly={};{const per=new Map();let withRev=0;
+   for(const c of loaded){const q=store.get(c.symbol).q;if((q.TotalRevenue||[]).length)withRev++;for(const r of q.TotalRevenue||[]){if(!Number.isFinite(r.value))continue;const k=monthEnd(r.date);if(!per.has(k))per.set(k,new Map());per.get(k).set(c.symbol,q)}}
+   for(const [k,set] of [...per].sort()){if(set.size<need(withRev))continue;for(const f of QF){let v=0,n=0;for(const q of set.values()){const r=(q[f]||[]).find(x=>monthEnd(x.date)===k&&Number.isFinite(x.value));if(r){v+=r.value;n++}}if(n&&n>=Math.ceil(set.size*.9))(quarterly[f]??=[]).push({date:k,value:v,currency:'TWD',source:`板塊成員加總（${n}/${set.size} 檔）`})}}}
   const values={};for(const f of FLOWF){const r=quarterly[f]||[];if(r.length>=4){const last4=r.slice(-4);values[f]={asOfDate:last4[3].date,periodType:'TTM',currencyCode:'TWD',reportedValue:{raw:last4.reduce((x,y)=>x+y.value,0)}}}}
   const trailing={};for(const f of FLOWF){const r=quarterly[f]||[];const out=[];for(let i=3;i<r.length;i++)out.push({date:r[i].date,value:r[i].value+r[i-1].value+r[i-2].value+r[i-3].value,currency:'TWD'});if(out.length)trailing[f]=out}
   fundamentals[co.yahoo]={symbol:co.yahoo,quarterly,trailing,values,currency:'TWD',source:'板塊成員加總',fetchedAt:new Date().toISOString()};
@@ -62,16 +63,17 @@
    return `<div class="terminal-left-data" data-analysis-zone="left">${ordered.map(id=>terminalModuleCard(co,id,'left')).join('')}${typeof terminalDataSettingsMarkup==='function'?terminalDataSettingsMarkup(co):''}</div>`})}catch(e){console.warn('industry modules',e);html='<p class="data-note">附圖暫時無法顯示。</p>'}
   let grid='';try{if(typeof financialMetricGrid==='function')grid=withCtx(co,state,()=>financialMetricGrid(co))}catch{}
   const pe=data.get(co.yahoo)?.pe?.at(-1);
-  html+=grid?`<details class="ik-finance" data-ik-finance${financeOpen?' open':''}><summary>財務數據與估值<small>板塊成員加總（比率以加總後計算）</small></summary>${grid}${pe?`<p class="data-note">板塊本益比（成員中位數）${pe.value.toFixed(2)} 倍 · ${pe.date}；EPS、預估本益比為個股專屬指標，板塊不提供。</p>`:''}</details>`:'';
+  {const fh=document.querySelector(`[data-ik-finance-host="${CSS.escape(g.id)}"]`);if(fh){const fo=grid?`${grid}${pe?`<p class="data-note">板塊本益比（成員每日本益比中位數）${pe.value.toFixed(2)} 倍 · ${pe.date}</p>`:''}<p class="data-note ik-fin-how">計算方式：每季只取「有公布該季營收」的成員，營收、毛利、營業利益、淨利、資本支出等全部用同一批公司加總；毛利率、營益率、淨利率＝加總後的利潤 ÷ 加總後的營收；ROIC＝近四季營業利益×(1−稅率) ÷（股東權益＋有息負債−現金），同樣用加總值；月營收年增／月增只比較兩期都有資料的成員。EPS、預估本益比是「每股」指標，板塊沒有股數所以不提供；「待比較」是個股和同業比的標記，板塊不適用。</p>`:'<p class="data-note">板塊財報資料不足。</p>';if(fh.cachedHtml!==fo){fh.innerHTML=fo;fh.cachedHtml=fo}}}
   const progress=loaded<members.length?`<p class="ik-mod-progress">有 ${members.length-loaded} 檔成員資料讀取逾時，暫以 ${loaded} 檔計算</p>`:'';
   const out=progress+html;if(host.cachedHtml!==out){host.innerHTML=out;host.cachedHtml=out}
  }
  const firstSeen=new Map();
  let financeOpen=true;try{financeOpen=localStorage.getItem('atlas-ik-finance-open-v1')!=='0'}catch{}
- document.addEventListener('toggle',e=>{const d=e.target;if(d instanceof HTMLDetailsElement&&d.matches('[data-ik-finance]')){financeOpen=d.open;try{localStorage.setItem('atlas-ik-finance-open-v1',financeOpen?'1':'0')}catch{}}},true);
+ document.addEventListener('toggle',e=>{const d=e.target;if(d instanceof HTMLDetailsElement&&d.matches('[data-ik-finance-block]')){financeOpen=d.open;try{localStorage.setItem('atlas-ik-finance-open-v1',financeOpen?'1':'0')}catch{}}},true);
  let frame=0;const paintAll=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{for(const h of document.querySelectorAll('[data-ik-modules]'))paint(h)})};
  window.__ikSynthByYahoo=synthByYahoo;
  window.__ikSynthFor=el=>{const id=el.closest('.industry-kline')?.querySelector('[data-ik-modules]')?.dataset.ikModules,g=id&&chain.find(c=>c.id===id);return g?synthOf(g):null};
+ window.industryFinanceMarkup=g=>`<details class="industry-finance-block" data-ik-finance-block${financeOpen?' open':''}><summary>板塊財務數據與估值<small>成員財報加總</small></summary><div class="ik-fin-host" data-ik-finance-host="${esc(g.id)}"><p class="data-note">讀取中…</p></div></details>`;
  window.industryModulesMarkup=g=>`<div class="broker-chip-pane ik-modules" data-ik-modules="${esc(g.id)}"></div>`;
  window.__ikOnLoad?.(paintAll);
  {const r0=renderTradeChart;renderTradeChart=function(id){r0(id);if(tradeChartElement(id)?.closest('.industry-kline'))paintAll()};
@@ -93,7 +95,8 @@
  const st=document.createElement('style');st.textContent=`.ik-modules{margin-top:6px}
 .industry-kline .pe-band-tag{font-size:10px!important;line-height:1.05!important}
 .industry-kline .ik-modules{max-height:min(78svh,900px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;padding-right:2px;border-top:1px solid var(--edge);margin-top:4px;-webkit-overflow-scrolling:touch;touch-action:pan-y}
-.industry-kline.price-pinned .ik-modules{max-height:calc(100svh - var(--ik-pane-h,420px) - 24px);min-height:240px}
+.industry-kline.price-pinned .ik-frame{display:flex;flex-direction:column;height:calc(100svh - 70px);min-height:520px}.industry-kline.price-pinned .ik-frame>.ik-pane{flex:none}.industry-kline.price-pinned .ik-frame>.ik-modules{flex:1 1 0;min-height:0;max-height:none}
+.industry-finance-block{margin-top:8px;border:1px solid var(--edge);border-radius:8px;padding:6px 8px;background:var(--card)}.industry-finance-block>summary{cursor:pointer;font-weight:800;font-size:14.5px}.industry-finance-block>summary small{font-weight:400;font-size:11px;color:var(--sub);margin-left:6px}.ik-fin-how{font-size:11.5px;line-height:1.55;color:var(--sub)}
 .industry-kline>summary.ik-sum{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:6px 2px!important}
 .ik-sum-t{font-weight:800;font-size:15px}.ik-sum-q{display:inline-flex;align-items:baseline;gap:6px}.ik-sum-q strong{font-size:17px;font-variant-numeric:tabular-nums}.ik-sum-q b{font-size:13.5px}.ik-sum-q small{font-size:11.5px;color:var(--sub)}
 .industry-kline>summary .ik-sum-n{flex-basis:100%;font-size:11px!important;color:var(--sub);margin:0!important;font-weight:400}
@@ -101,7 +104,7 @@
 .ik-loading{min-height:520px;padding:14px 4px}.ik-loading p{font-size:12.5px;color:var(--sub);margin:8px 0}.ik-loading-bar{height:5px;border-radius:3px;background:var(--soft,rgba(120,140,150,.18));overflow:hidden}.ik-loading-bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
 .broker-charts-scroll,.stock-terminal .broker-charts-scroll,.stock-terminal.expanded .broker-charts-scroll{scrollbar-width:thin!important}
 .industry-ranking:has(.industry-kline.price-pinned){overflow:clip;overflow-clip-margin:0}
-.industry-kline.price-pinned .ik-pane{position:sticky;top:var(--ik-stick,0px);padding-top:4px;z-index:6;background:var(--card,#eef1f3);border-bottom:1px solid var(--edge,rgba(120,140,150,.3));padding-bottom:5px;box-shadow:0 6px 10px -8px rgba(0,0,0,.35)}
+.industry-kline.price-pinned .ik-pane{position:relative;padding-top:4px;z-index:6;background:var(--card,#eef1f3);border-bottom:1px solid var(--edge,rgba(120,140,150,.3));padding-bottom:5px;box-shadow:0 6px 10px -8px rgba(0,0,0,.35)}
 .industry-kline.price-pinned .trade-chart-help{display:none}
 .industry-kline.price-pinned .market-chart{height:clamp(180px,27svh,320px)!important;min-height:180px!important;max-height:320px!important}
 .industry-kline.price-pinned .volume-chart{height:clamp(44px,6svh,64px)!important;min-height:44px!important;max-height:64px!important}
