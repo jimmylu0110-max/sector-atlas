@@ -7,16 +7,19 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 SectorAtlas/1.0"
-          for api in "https://openapi.twse.com.tw/v1/swagger.json" "https://www.tpex.org.tw/openapi/swagger.json"; do
-          echo "== $api"
-          curl -s -m 60 -A "$UA" "$api" | python3 -c "
-          import sys,json;d=json.load(sys.stdin)
-          for p,v in d.get('paths',{}).items():
-            s=json.dumps(v,ensure_ascii=False)
-            if any(k in s for k in ['資產負債','現金流','現金流量','資產']): print(p, v.get('get',{}).get('summary',''))"
-          done
-          echo "== sample t187ap07_L_ci"; curl -s -m 60 -A "$UA" "https://openapi.twse.com.tw/v1/opendata/t187ap07_L_ci" | python3 -c "import sys,json;d=json.load(sys.stdin);print(len(d));print(json.dumps(d[0],ensure_ascii=False)[:1500])"
-          echo "== MOPS cashflow single t164sb05 2330"
-          curl -s -m 40 -A "$UA" -X POST "https://mopsov.twse.com.tw/mops/web/ajax_t164sb05" --data "encodeURIComponent=1&step=1&firstin=1&off=1&queryName=co_id&inpuType=co_id&TYPEK=all&isnew=false&co_id=2330&year=115&season=03" | sed 's/<[^>]*>/ /g' | tr -s ' \n' | grep -o "取得不動產、廠房及設備[^0-9-]*[-0-9,]*[^0-9-]*[-0-9,]*" | head -3
-          echo "== MOPS bulk t163sb20 (現金流量彙總?)"
-          for ep in t163sb20 t163sb05; do curl -s -m 60 -A "$UA" -X POST "https://mopsov.twse.com.tw/mops/web/ajax_$ep" --data "encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y&TYPEK=sii&year=115&season=03" -o /tmp/$ep.html; echo "$ep size $(wc -c < /tmp/$ep.html)"; sed 's/<[^>]*>/ /g' /tmp/$ep.html | tr -s ' \n' | head -c 600; echo; done
+          for ep in t163sb20; do for t in sii otc; do curl -s -m 60 -A "$UA" -X POST "https://mopsov.twse.com.tw/mops/web/ajax_$ep" --data "encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y&TYPEK=$t&year=115&season=03" -o /tmp/$ep$t.html; echo "$ep $t size $(wc -c < /tmp/$ep$t.html)"; done; done
+          python3 - <<'PY'
+          import re,html
+          for t in ['sii','otc']:
+            s=open(f'/tmp/t163sb20{t}.html',encoding='utf-8',errors='ignore').read()
+            tables=re.findall(r'<table[\s\S]*?</table>',s)
+            print(t,'tables',len(tables))
+            for tb in tables[:4]:
+              rows=re.findall(r'<tr[\s\S]*?</tr>',tb)
+              cells=lambda r:[html.unescape(re.sub(r'<[^>]+>','',c)).strip() for c in re.findall(r'<t[hd][^>]*>([\s\S]*?)</t[hd]>',r)]
+              if not rows: continue
+              print('HEAD',cells(rows[0])[:30])
+              for r in rows[1:]:
+                c=cells(r)
+                if c and c[0] in ('2330','1101','3105','6488'): print('ROW',c[:30])
+          PY
