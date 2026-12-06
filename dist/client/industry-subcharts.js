@@ -9,9 +9,15 @@
  const W=900,L=16,R=76,PW=W-L-R;
  const j=async u=>{try{const r=await fetch(u,{signal:AbortSignal.timeout(40000)});return r.ok?await r.json():null}catch{return null}};
  async function loadMember(co){const [f,m,fl,o]=await Promise.all([j('/api/fundamentals?symbol='+encodeURIComponent(co.yahoo)),j('/api/monthly-revenue?symbol='+co.symbol),j('/flows-history/'+co.symbol+'.json'),j('/data/ownership-series/'+co.symbol+'.json')]);
-  store.set(co.symbol,{q:f?.quarterly||{},m:m?.rows||[],fl:fl?.unit==='shares'?fl.rows||[]:[],o:o?.series||[],at:Date.now()})}
- function pump(){while(running<4&&queue.length){const co=queue.shift();running++;loadMember(co).finally(()=>{running--;active.delete(co.symbol);schedule();pump()})}}
- function ensure(members){for(const co of members)if(!store.has(co.symbol)&&!active.has(co.symbol)){active.add(co.symbol);queue.push(co)}pump()}
+  const rec={q:f?.quarterly||{},m:m?.rows||[],fl:fl?.unit==='shares'?fl.rows||[]:[],o:o?.series||[],at:Date.now()};store.set(co.symbol,rec);if(f||m)idbPut(co.symbol,rec)}
+ // 本機快取（IndexedDB）：兩小時內下載過的成員資料直接使用，打開產業時一次顯示完整附圖
+ const FRESH=2*3600e3;let dbp=null;
+ const db=()=>dbp||(dbp=new Promise(res=>{try{const r=indexedDB.open('atlas-ik-members',1);r.onupgradeneeded=()=>r.result.createObjectStore('m');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch{res(null)}}));
+ function idbPut(k,v){db().then(d=>{try{d?.transaction('m','readwrite').objectStore('m').put(v,k)}catch{}})}
+ function idbGetMany(keys){return db().then(d=>new Promise(res=>{const out=new Map();if(!d||!keys.length)return res(out);try{const st=d.transaction('m').objectStore('m');let left=keys.length;for(const k of keys){const q=st.get(k);q.onsuccess=()=>{if(q.result)out.set(k,q.result);if(!--left)res(out)};q.onerror=()=>{if(!--left)res(out)}}}catch{res(out)}}))}
+ function pump(){while(running<10&&queue.length){const co=queue.shift();running++;loadMember(co).finally(()=>{running--;active.delete(co.symbol);schedule();pump()})}}
+ function ensure(members){const fresh=[];for(const co of members)if(!store.has(co.symbol)&&!active.has(co.symbol)){active.add(co.symbol);fresh.push(co)}if(!fresh.length)return;
+  idbGetMany(fresh.map(c=>c.symbol)).then(hit=>{let any=false;for(const co of fresh){const r=hit.get(co.symbol);if(r&&Date.now()-r.at<FRESH){store.set(co.symbol,r);active.delete(co.symbol);any=true}else queue.push(co)}if(any){clearTimeout(repaintTimer);paintAll();window.__ikAfter?.()}pump()})}
  let repaintTimer=0;function schedule(){clearTimeout(repaintTimer);repaintTimer=setTimeout(()=>{paintAll();window.__ikAfter?.()},350)}
  const membersOf=g=>(typeof visibleCompanies==='function'?visibleCompanies(g):parseCompanies(g)).filter(c=>c.market==='TW');
  // ── 彙總 ──
