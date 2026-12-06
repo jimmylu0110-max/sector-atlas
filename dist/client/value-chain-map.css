@@ -29,7 +29,9 @@ body.vc-map-active #map>:is(#cards,#links,#lanes) {visibility:hidden!important;p
 .vc-map-active .workspace>:is(.map-ranking-strip,.industry-classification-basis,.atlas-scorebar) {display:none!important}
 .vc-map-active #viewport>.map-focus-selection:not(.vc-focus-selection) {display:none!important}
 body.map-focus.vc-map-active .vc-focus-selection:not([hidden]) {display:flex}
-body[data-desktop-navigation][data-desktop-destination=map].vc-map-active:not(.vc-show-quote):not(.map-only):not(.map-focus) .vc-inspector {display:block;position:sticky;top:0;align-self:start;grid-column:-2/-1;grid-row:1;max-height:100dvh;overflow:auto;box-sizing:border-box}
+body[data-desktop-navigation][data-desktop-destination=map].vc-map-active:not(.vc-show-quote):not(.map-focus) .vc-inspector {display:block;position:sticky;top:0;align-self:start;grid-column:-2/-1;grid-row:1;max-height:100dvh;overflow:auto;box-sizing:border-box}
+body[data-desktop-navigation][data-desktop-destination=map].vc-map-active.map-only:not(.map-focus) main {grid-template-columns:minmax(0,var(--workspace-share,.6fr)) 16px minmax(0,var(--panel-share,.4fr))!important}
+body[data-desktop-navigation][data-desktop-destination=map].vc-map-active.map-only:not(.map-focus) .pane-splitter {display:grid}
 body[data-desktop-navigation][data-desktop-destination=map].vc-map-active:not(.vc-show-quote) #panel {display:none!important}
 .vc-inspector {padding:clamp(12px,1.7vw,24px);min-width:0;border-left:1px solid var(--edge);background:var(--panel);color:var(--ink)}
 .vc-inspector h2,.vc-detail h2 {margin:8px 0;font-size:clamp(1.25rem,2.2vw,1.8rem)}

@@ -242,6 +242,9 @@ openSectorDetail=function(id){
       view?.layout();
       if (reset) {
         const width=map.offsetWidth;
+        // The price map can be wider than this graph. Start resize tracking at
+        // the new width so its first observer callback cannot move the camera.
+        lastVisibleMapGeometry={width:viewport.clientWidth,height:viewport.clientHeight,mapWidth:map.clientWidth};
         mapZoom=zoomChoice??preferredMapZoom??Math.max(.12,Math.min(1,(viewport.clientWidth-14)/width));
         mapPanX=Math.min(0,(viewport.clientWidth-width)/2);mapPanY=0;
         applyMapTransform();
@@ -266,7 +269,7 @@ openSectorDetail=function(id){
     launcher.textContent='完整產業鏈地圖';
     launcher.href='#value-chain';
     if (menu.value.startsWith(prefix)) menu.value=industryFamily;
-    if (camera) {mapZoom=camera.zoom;mapPanX=camera.x;mapPanY=camera.y;camera=null;applyMapTransform();}
+    if (camera) {mapZoom=camera.zoom;mapPanX=camera.x;mapPanY=camera.y;camera=null;lastVisibleMapGeometry=null;applyMapTransform();}
     requestAnimationFrame(()=>{if (!activeView && viewport.clientWidth && typeof ensureMapSurface==='function') ensureMapSurface();});
   }
   async function follow() {
@@ -279,13 +282,13 @@ openSectorDetail=function(id){
     launcher.textContent='返回原分類';launcher.href='#';
     if (!styles) {
       styles=new Promise((resolve,reject)=>{
-        const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/value-chain-map.css?v=20261206a';
+        const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/value-chain-map.css?v=20261206b';
         sheet.onload=resolve;sheet.onerror=()=>{sheet.remove();styles=undefined;reject(Error('map stylesheet'));};document.head.append(sheet);
       });
     }
     if (!ready) {
       container.textContent='正在載入產業地圖…';
-      ready=Promise.all([styles,import('/value-chain-view.js?v=20261206a')]).then(([,module])=>
+      ready=Promise.all([styles,import('/value-chain-view.js?v=20261206b')]).then(([,module])=>
         module.createValueChainView(container,officialStockIdentity,{map,viewport,side,bubble,dialog:sectorDialog,showQuote,showSide,frame}));
     }
     try {

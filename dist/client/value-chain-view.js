@@ -216,8 +216,8 @@ export async function createValueChainView(root, siteDirectory, native) {
       side.innerHTML=coverage(params.get('coverage'));return;
     }
     if (!n && !c) {side.innerHTML=overview();return;}
-    const name=n?.name||graph.title,summary=n?n.caption+' · '+number(n.amount)+' '+n.unit:graph.summary;
-    const extra=n?.kind==='company'?graph.summary:n?.detail;
+    const name=n?.name||graph.title,summary=n&&n.kind!=='company'?n.caption+' · '+number(n.amount)+' '+n.unit:graph.summary;
+    const extra=n?.detail;
     const title=n?.kind==='company'&&hasCode(route.company)?route.company+' '+name:name;
     const members=n?.members || [...(c?.members||[])];
     const relations=n?graph.flows.filter(e=>e.from.includes(n.key)||e.to.includes(n.key)):[];
