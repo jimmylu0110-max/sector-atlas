@@ -27,7 +27,8 @@
   const quarterly={};for(const f of QF){const by=new Map();let withAny=0;for(const c of loaded){const rows=store.get(c.symbol).q[f]||[];if(rows.length)withAny++;for(const r of rows){if(!Number.isFinite(r.value))continue;const k=monthEnd(r.date);const e=by.get(k)||{v:0,n:0};e.v+=r.value;e.n++;by.set(k,e)}}
    const rows=[...by].sort().filter(([,e])=>e.n>=need(withAny)).map(([date,e])=>({date,value:e.v,currency:'TWD',source:`板塊成員加總（${e.n} 檔）`}));if(rows.length)quarterly[f]=rows}
   const values={};for(const f of FLOWF){const r=quarterly[f]||[];if(r.length>=4){const last4=r.slice(-4);values[f]={asOfDate:last4[3].date,periodType:'TTM',currencyCode:'TWD',reportedValue:{raw:last4.reduce((x,y)=>x+y.value,0)}}}}
-  fundamentals[co.yahoo]={symbol:co.yahoo,quarterly,trailing:values,values,currency:'TWD',source:'板塊成員加總',fetchedAt:new Date().toISOString()};
+  const trailing={};for(const f of FLOWF){const r=quarterly[f]||[];const out=[];for(let i=3;i<r.length;i++)out.push({date:r[i].date,value:r[i].value+r[i-1].value+r[i-2].value+r[i-3].value,currency:'TWD'});if(out.length)trailing[f]=out}
+  fundamentals[co.yahoo]={symbol:co.yahoo,quarterly,trailing,values,currency:'TWD',source:'板塊成員加總',fetchedAt:new Date().toISOString()};
   // 月營收：加總；年增、月增只用兩期都有資料的成員計算
   {const by=new Map();for(const c of loaded)for(const r of store.get(c.symbol).m){if(!r?.date||!Number.isFinite(r.revenue))continue;const k=r.date.slice(0,7);if(!by.has(k))by.set(k,new Map());by.get(k).set(c.symbol,r.revenue)}
    const keys=[...by.keys()].sort(),withAny=loaded.filter(c=>store.get(c.symbol).m.length).length;
