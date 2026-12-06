@@ -219,6 +219,40 @@ openSectorDetail=function(id){
   try {autoOpen=!localStorage.getItem('atlas-industry-family-v1');} catch {}
   const isRoute = () => /^#value-chain(?:\?|$)/.test(location.hash);
   const params = () => new URLSearchParams(location.hash.split('?')[1]);
+  const loadModule=()=>import('/value-chain-view.js?v=20261206d');
+  const renderStock=renderCompany;
+  renderCompany=function(co,...args) {
+    const result=renderStock.call(this,co,...args);
+    const locationBox=panel.querySelector('.industry-location');
+    if (!locationBox || co.market!=='TW' || !officialStockIdentity.has(co.symbol)) return result;
+    const note=locationBox.querySelector('small');
+    if (!note || note.querySelector('[data-vc-company-map]')?.dataset.vcCompanyMap===co.symbol) return result;
+    locationBox.querySelector('[data-vc-memberships]')?.remove();
+    const link=document.createElement('a');
+    link.href='#value-chain?company='+encodeURIComponent(co.symbol);
+    link.dataset.vcCompanyMap=co.symbol;link.textContent='查看'+co.name+'的產業地圖';
+    note.replaceChildren(link);
+    loadModule().then(module=>module.companyMapSummary(co.symbol)).then(({names,count})=>{
+      if (!link.isConnected) return;
+      if (!count) {link.textContent='櫃買中心本次名單未列 · 查看名單比對';link.href='#value-chain?coverage=site';return;}
+      const membership=document.createElement('span');
+      membership.dataset.vcMemberships=co.symbol;
+      membership.textContent=names.join('、');locationBox.querySelector('b').after(membership);
+      const primary=membership.nextElementSibling;
+      if (primary?.tagName==='SPAN' && co.groupId.startsWith('official-')) {
+        const home=chain.find(g=>g.id===co.groupId);
+        if (home) primary.textContent='站內主分類 · '+home.name;
+      }
+      link.textContent='查看 '+names.length+' 條產業鏈、'+count+' 個位置';
+    }).catch(()=>{ /* The map link remains usable on a later attempt. */ });
+    return result;
+  };
+  panel.addEventListener('click',event=>{
+    const a=event.target.closest('[data-vc-company-map]');
+    if (a && a.hash===location.hash && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+      event.preventDefault();follow();
+    }
+  });
   function goMap() {
     const nav = [...document.querySelectorAll('[data-desktop-destination="map"],[data-mobile-destination="map"]')].find(button=>button.getClientRects().length && button.tagName==='BUTTON');
     if (nav && nav.getAttribute('aria-pressed')!=='true') nav.click();
@@ -288,7 +322,7 @@ openSectorDetail=function(id){
     }
     if (!ready) {
       container.textContent='正在載入產業地圖…';
-      ready=Promise.all([styles,import('/value-chain-view.js?v=20261206b')]).then(([,module])=>
+      ready=Promise.all([styles,loadModule()]).then(([,module])=>
         module.createValueChainView(container,officialStockIdentity,{map,viewport,side,bubble,dialog:sectorDialog,showQuote,showSide,frame}));
     }
     try {

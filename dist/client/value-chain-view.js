@@ -23,7 +23,7 @@ const groupBy = (items, key) => {
   return result;
 };
 
-export async function createValueChainView(root, siteDirectory, native) {
+async function readIndex() {
   const response = await fetch('/value-chain-data.json?v=6418edc8e052');
   if (!response.ok) throw new Error('industry data ' + response.status);
   const {chains, companies, asOf} = await response.json();
@@ -51,6 +51,21 @@ export async function createValueChainView(root, siteDirectory, native) {
       }
     }
   }
+  return {chains,companies,asOf,byChain,positions,topics:searchItems};
+}
+let indexRequest;
+function getIndex() {
+  if (!indexRequest) indexRequest=readIndex().catch(error=>{indexRequest=undefined;throw error;});
+  return indexRequest;
+}
+export async function companyMapSummary(symbol) {
+  const {byChain,positions}=await getIndex();
+  const entries=positions.get(symbol)||[];
+  const ids=[...new Set(entries.map(p=>p.chain))];
+  return {names:ids.map(id=>byChain.get(id).name),count:entries.length};
+}
+export async function createValueChainView(root, siteDirectory, native) {
+  const {chains,companies,asOf,byChain,positions,topics}=await getIndex();
   const directory = siteDirectory || new Map();
   const companyEntries = [];
   for (const [id,[name,market]] of Object.entries(companies)) {
@@ -64,7 +79,7 @@ export async function createValueChainView(root, siteDirectory, native) {
     const label = id + ' ' + directory.get(id).name;
     companyEntries.push({label, detail:'站內股票 · 來源名單未列', route:{company:id}, key:cleanQuery(label)});
   }
-  searchItems.unshift(...companyEntries);
+  const searchItems=[...companyEntries,...topics];
   const primaryCount = Object.keys(companies).filter(hasCode).length;
   const foreignCount = Object.keys(companies).length - primaryCount;
   let query = '';
