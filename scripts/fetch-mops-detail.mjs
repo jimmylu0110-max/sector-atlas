@@ -41,7 +41,7 @@ console.log('after cashflow summary',changed);
 const DEBT=['短期借款','應付短期票券','一年或一營業週期內到期長期負債','一年內到期長期負債','長期借款','應付公司債','租賃負債－流動','租賃負債－非流動'];
 function firstValue(cells){for(const c of cells.slice(1)){const v=num(c);if(v!==null)return v}return null}
 function parseBalance(h){const rows=rowsOf(h);let inv=null,debt=0,hits=0;const seen=new Set();for(const c of rows){const l=c[0];if(!l)continue;if(inv===null&&l==='存貨')inv=firstValue(c);const d=DEBT.find(x=>l===x);if(d&&!seen.has(d)){seen.add(d);const v=firstValue(c);if(v!==null){debt+=v;hits++}}}return {inv,debt:hits?debt:(rows.length>20?0:null)}}
-function parseCash(h){for(const c of rowsOf(h))if(c[0]?.startsWith('取得不動產、廠房及設備'))return firstValue(c);return rowsOf(h).length>20?0:null}
+function parseCash(h){const flat=h.replace(/<[^>]+>/g,'|').replace(/&nbsp;/g,' ').replace(/[\s\u3000]+/g,'');const m=flat.match(/取得不動產、廠房及設備[^|]*\|+(\(?-?[\d,]+\)?)/);if(m)return num(m[1]);return /營業活動之淨現金/.test(flat)?0:null}
 const key=quarters.at(-1);
 let todo=Object.entries(store.rows).filter(([sym,qs])=>qs[key]&&['ci','mim'].includes(qs[key].type)&&(qs[key].capex===undefined||qs[key].inv===undefined||qs[key].debt===undefined)).map(([sym])=>sym);
 if(sample)todo=['2330.TW','1101.TW','3105.TWO','6488.TWO'].filter(s=>store.rows[s]?.[key]);
