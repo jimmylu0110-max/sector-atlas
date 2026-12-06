@@ -7,6 +7,7 @@
  let open=true,maOn={5:true,20:true,60:false};
  try{open=localStorage.getItem(OPEN_KEY)!=='0';const m=JSON.parse(localStorage.getItem(MA_KEY)||'null');if(m)maOn={...maOn,...m}}catch{}
  const signed=v=>v===null||!Number.isFinite(v)?'—':`${v>=0?'+':''}${v.toFixed(2)}%`;
+ window.__ikSeries=g=>series(g);
  function series(group){
   const sig=group.id+'|'+Math.floor(Date.now()/60000)+'|'+(typeof rankingBatchPublished!=='undefined'?String(rankingBatchPublished):'');
   const hit=cache.get(group.id);if(hit&&hit.sig===sig)return hit.data;
@@ -34,7 +35,7 @@
   return `<details class="industry-kline" data-industry-kline="${esc(group.id)}"${open?' open':''}><summary>產業走勢 K 線與附圖<small>成員等權指數（起點 100，含權息調整）· ${data.members} 檔 · 量＝成交金額</small></summary>
    <div class="broker-quote-strip ik-strip"><div class="broker-quote-current"><strong>${last.c.toFixed(2)}</strong><b class="${chg>=0?'positive':'negative'}">${chg>=0?'+':''}${chg.toFixed(2)}% 今日</b><small>${last.date} · ${esc(group.name)} 等權指數</small></div></div>
 
-   <div class="broker-price-pane ik-pane">${priceChart(bars,group.name+' 等權指數',false,'industry-'+group.id,ikInterval)}</div>${typeof industrySubchartsMarkup==='function'?industrySubchartsMarkup(group):''}</details>${typeof industryNewsMarkup==='function'?`<details class="industry-news-block" data-industry-news-block${newsOpen?' open':''}><summary>板塊重要新聞</summary>${industryNewsMarkup(group)}</details>`:''}`;
+   <div class="broker-price-pane ik-pane">${priceChart(bars,group.name+' 等權指數',false,'industry-'+group.id,ikInterval)}</div>${typeof industryModulesMarkup==='function'?industryModulesMarkup(group):typeof industrySubchartsMarkup==='function'?industrySubchartsMarkup(group):''}</details>${typeof industryNewsMarkup==='function'?`<details class="industry-news-block" data-industry-news-block${newsOpen?' open':''}><summary>板塊重要新聞</summary>${industryNewsMarkup(group)}</details>`:''}`;
  };
  // 產業指數的「量」是成交金額：把個股圖的「成交量 … 股」改成「成交金額 … 億」
  if(typeof tradeChartInner==='function'){const baseInner=tradeChartInner,yi=n=>(Number(String(n).replace(/,/g,''))/1e8).toFixed(1)+' 億';tradeChartInner=function(state){let h=baseInner(state);if(!String(state?.viewportKey||'').startsWith('industry-'))return h;const first=state.all[state.start],last=state.all[Math.min(state.all.length-1,state.start+state.count-1)],rv=state.count>1&&first?.c>0&&last?.c>0?(last.c/first.c-1)*100:null;if(rv!==null)h=h.replace(/(<span class="(?:positive|negative|neutral)">漲跌[^<]*<\/span>)/,`$1<span class="stock-range-return ${rv>=0?'positive':'negative'}" title="${first.date}～${last.date}：畫面第一根收盤到最後一根收盤">區間 ${rv>=0?'+':''}${rv.toFixed(2)}%</span>`);return true?h.replace('<div class="trade-chart-actions">',`<div class="trade-chart-actions"><span class="stock-k-periods ik-periods">${[['day','日'],['week','週'],['month','月']].map(([k,t])=>`<button type="button" data-ik-interval="${k}" aria-pressed="${ikInterval===k}" class="${ikInterval===k?'active':''}">${t}K</button>`).join('')}</span>`).replace(/成交量 ([\d,.]+) 股/g,(m,n)=>'成交金額 '+yi(n)).replace(/(量MA(?:5|10)) ([\d,.]+)/g,(m,k,n)=>k+' '+yi(n)):h}}
@@ -61,7 +62,7 @@
 .industry-kline .ik-periods button.active,.industry-kline .ik-periods button[aria-pressed=true]{background:var(--accent,#166b69);border-color:var(--accent,#166b69);color:#fff}`;document.head.append(st);
 
  // 看單日的十字線、收盤價橫線、價格標籤等樣式：把個股 K 線（.stock-terminal）的圖表樣式複製一份給產業 K 線，外觀與操作一致
- function cloneChartCss(){try{const want=/trade-chart|crosshair|inspection|market-chart|volume-|chart-summary|ma-axis|stock-k-periods|trade-chart-actions|plot-label|svg-label|cursor-price|sync-cross/,out=[];
+ function cloneChartCss(){try{const want=/trade-chart|crosshair|inspection|market-chart|volume-|chart-summary|ma-axis|stock-k-periods|trade-chart-actions|plot-label|svg-label|cursor-price|sync-cross|terminal-data-module|terminal-module|terminal-chip|synced-chip|chip-chart|finance-mini|pe-river|chip-summary|terminal-left-data|data-settings|broker-chip-pane|paired-chip|analysis-chart|chart-grid/,out=[];
   const walk=(rules,wrap)=>{for(const r of rules){if(r.cssRules&&r.media){walk(r.cssRules,`@media ${r.media.mediaText}`);continue}if(!r.selectorText||!r.selectorText.includes('.stock-terminal'))continue;const parts=r.selectorText.split(',').map(x=>x.trim()).filter(x=>x.includes('.stock-terminal')&&want.test(x)&&!/\.stock-terminal[.\[]/.test(x));if(!parts.length)continue;const sel=parts.map(x=>x.replace(/\.stock-terminal/g,'.industry-kline')).join(',');const css=`${sel}{${r.style.cssText}}`;out.push(wrap?`${wrap}{${css}}`:css)}};
   for(const sh of document.styleSheets){let rules;try{rules=sh.cssRules}catch{continue}if(rules)walk(rules,'')}
   const tag=document.getElementById('ik-cloned-css')||Object.assign(document.createElement('style'),{id:'ik-cloned-css'});tag.textContent=out.join('\n');document.head.append(tag)}catch{}}

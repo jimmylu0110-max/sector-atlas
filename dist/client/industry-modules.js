@@ -1,0 +1,69 @@
+/* 產業 K 線下方附圖：直接使用「個股」那一套附圖卡片（財務指標卡、營收／EPS／毛利率、外資、投信、法人合計、大戶持股、MACD、KD、本益比河流圖…），
+   外觀、收合、拖曳排序、數據顯示設定、看單日同步都和個股相同。
+   做法：替每個板塊建立一個「虛擬公司」，把成員的財報、月營收、法人、集保資料加總（比例類取平均、本益比取中位數）放進同樣的資料欄位，
+   畫卡片的那一刻把「目前分析的公司與K線」暫時指向這個虛擬公司與產業K線。 */
+(()=>{
+ if(typeof terminalModuleCard!=='function'||typeof analysisDefinitions!=='function')return;
+ const synths=new Map(),SUPPORTED=/^(finance:|chips:(over400|over1000|change400|change1000|trust|foreign|institutions|macd|kd|periver)$)/;
+ const synthOf=g=>{let s=synths.get(g.id);if(!s){s={symbol:'IND_'+g.id,yahoo:'IND:'+g.id,name:g.name,market:'TW',exchange:'TWSE',synthetic:true,groupId:g.id,groupName:g.name};synths.set(g.id,s)}return s};
+ const synthByYahoo=y=>[...synths.values()].find(s=>s.yahoo===y);
+ const data=new Map();// yahoo -> {bars,flows:{foreign:Map,trust:Map},pe:[]}
+ // ── 讓既有程式把虛擬公司當成一般公司 ──
+ const wrap=(name,fn)=>{const base=window[name];if(typeof base!=='function')return;window[name]=fn(base)};
+ wrap('quoteFor',base=>function(co,...r){if(co?.synthetic){const d=data.get(co.yahoo),b=d?.bars||[],last=b.at(-1);return {symbol:co.yahoo,bars:b,price:last?.c,previousClose:b.at(-2)?.c,currency:'TWD',date:last?.date}}return base.call(this,co,...r)});
+ wrap('companyFlow',base=>function(co,key){if(co?.synthetic){const m=data.get(co.yahoo)?.flows?.[key];return m?[...m].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,value])=>({date,value})):[]}return base(co,key)});
+ wrap('dailyPeSamples',base=>function(co){if(co?.synthetic)return data.get(co.yahoo)?.pe||[];return base(co)});
+ for(const n of ['loadFundamentals','loadMonthlyRevenue','loadDailyPeHistory','loadExtendedCompanyFlows','loadMarginHistory','loadScoreHistory','loadForecastValuation','loadWarmPriceHistory','loadCompanyNews','loadNewsPanelData','loadFinancialSeed'])wrap(n,base=>function(c,...r){if(c?.synthetic)return Promise.resolve();return base.call(this,c,...r)});
+ wrap('terminalModuleSupported',base=>function(co,id){if(co?.synthetic){if(!SUPPORTED.test(id))return false;if(id==='chips:periver')return (data.get(co.yahoo)?.pe||[]).length>=60;return true}return base(co,id)});
+ // ── 彙總成員資料 ──
+ const QF=['TotalRevenue','GrossProfit','OperatingIncome','NetIncome','OperatingCashFlow','CapitalExpenditure','CashAndCashEquivalents','TotalDebt','Inventory','StockholdersEquity'];
+ const monthEnd=d=>{const y=+d.slice(0,4),m=+d.slice(5,7);return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)};
+ let built=new Map();
+ function build(g){
+  const store=window.__ikStore,members=window.__ikMembers(g),loaded=members.filter(c=>store.has(c.symbol)),co=synthOf(g),sig=loaded.length+'|'+members.length+'|'+Math.floor(Date.now()/60000);
+  if(built.get(g.id)===sig)return co;built.set(g.id,sig);
+  const need=n=>Math.max(1,Math.ceil(n*.6));
+  // 季財報：同一季有資料的成員達六成才列入
+  const quarterly={};for(const f of QF){const by=new Map();let withAny=0;for(const c of loaded){const rows=store.get(c.symbol).q[f]||[];if(rows.length)withAny++;for(const r of rows){if(!Number.isFinite(r.value))continue;const k=monthEnd(r.date);const e=by.get(k)||{v:0,n:0};e.v+=r.value;e.n++;by.set(k,e)}}
+   const rows=[...by].sort().filter(([,e])=>e.n>=need(withAny)).map(([date,e])=>({date,value:e.v,currency:'TWD',source:`板塊成員加總（${e.n} 檔）`}));if(rows.length)quarterly[f]=rows}
+  fundamentals[co.yahoo]={symbol:co.yahoo,quarterly,trailing:{},values:{},currency:'TWD',source:'板塊成員加總',fetchedAt:new Date().toISOString()};
+  // 月營收：加總；年增、月增只用兩期都有資料的成員計算
+  {const by=new Map();for(const c of loaded)for(const r of store.get(c.symbol).m){if(!r?.date||!Number.isFinite(r.revenue))continue;const k=r.date.slice(0,7);if(!by.has(k))by.set(k,new Map());by.get(k).set(c.symbol,r.revenue)}
+   const keys=[...by.keys()].sort(),withAny=loaded.filter(c=>store.get(c.symbol).m.length).length;
+   const comp=(a,b)=>{if(!a||!b)return null;let x=0,y=0;for(const [s,v] of a)if(b.has(s)){x+=v;y+=b.get(s)}return y>0?(x/y-1)*100:null};
+   monthlyRevenueCache[co.symbol]=keys.filter(k=>by.get(k).size>=need(withAny)).map(k=>{const cur=by.get(k),py=by.get((+k.slice(0,4)-1)+k.slice(4)),pm=by.get(keys[keys.indexOf(k)-1]);return {date:monthEnd(k+'-01'),revenue:[...cur.values()].reduce((s,v)=>s+v,0),yoy:comp(cur,py),mom:comp(cur,pm),currency:'TWD',source:`板塊成員加總（${cur.size} 檔）`}})}
+  // 集保大戶：平均
+  {const by=new Map();for(const c of loaded)for(const r of store.get(c.symbol).o){const e=by.get(r.date)||{a:0,an:0,b:0,bn:0};if(Number.isFinite(r.over400)){e.a+=r.over400;e.an++}if(Number.isFinite(r.over1000)){e.b+=r.over1000;e.bn++}by.set(r.date,e)}
+   const withAny=loaded.filter(c=>store.get(c.symbol).o.length).length;if(typeof ownership==='object'){ownership.series??={};ownership.series[co.symbol]=[...by].sort().filter(([,e])=>e.an>=need(withAny)).map(([date,e])=>({date,over400:e.a/e.an,over1000:e.bn?e.b/e.bn:null}))}}
+  // 法人：外資、投信每日買賣超股數加總（舊檔＋網頁已載入的近期資料）
+  const flows={foreign:new Map(),trust:new Map()};
+  for(const c of loaded){const rows={foreign:new Map(),trust:new Map()};for(const r of store.get(c.symbol).fl){const d=r[0].slice(0,4)+'-'+r[0].slice(4,6)+'-'+r[0].slice(6);rows.foreign.set(d,Number(r[1])||0);rows.trust.set(d,Number(r[2])||0)}
+   for(const key of ['foreign','trust']){try{for(const x of window.companyFlow(c,key))if(x.value!==null)rows[key].set(x.date,x.value||0)}catch{}for(const [d,v] of rows[key])flows[key].set(d,(flows[key].get(d)||0)+v)}}
+  // 本益比：成員每日本益比中位數
+  const perDay=new Map();for(const c of loaded){const eps=[...(store.get(c.symbol).q.DilutedEPS||[])].filter(r=>Number.isFinite(r.value)).sort((a,b)=>a.date.localeCompare(b.date));if(eps.length<4)continue;const ttm=[];for(let i=3;i<eps.length;i++)ttm.push({date:eps[i].date,v:eps.slice(i-3,i+1).reduce((s,r)=>s+r.value,0)});
+   let k=-1;for(const b of quoteFor(c)?.bars||[]){while(k+1<ttm.length&&ttm[k+1].date<=b.date)k++;if(k<0||!(ttm[k].v>0)||!(b.c>0)||(Date.parse(b.date)-Date.parse(ttm[k].date))/864e5>200)continue;const pe=b.c/ttm[k].v;if(pe>300)continue;if(!perDay.has(b.date))perDay.set(b.date,[]);perDay.get(b.date).push(pe)}}
+  const idx=window.__ikSeries?.(g)?.bars||[],close=new Map(idx.map(b=>[b.date,b.c]));
+  const pe=[...perDay].filter(([,a])=>a.length>=3).sort().map(([date,a])=>{a.sort((x,y)=>x-y);const m=a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2;return {date,value:m,price:close.get(date),basis:'daily'}});
+  data.set(co.yahoo,{bars:idx.map(b=>({date:b.date,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v,referencePrice:b.prev})),flows,pe});
+  return co;
+ }
+ // ── 畫卡片（暫時把「分析中的公司與K線」指向板塊） ──
+ function withCtx(co,state,fn){const s0=analysisState,c0=analysisCompany;window.analysisState=()=>state;window.analysisCompany=()=>co;try{return fn()}finally{window.analysisState=s0;window.analysisCompany=c0}}
+ function paint(host){
+  const g=chain.find(c=>c.id===host.dataset.ikModules),chart=host.closest('.industry-kline')?.querySelector('.trade-chart'),state=chart&&tradeChartStore.get(chart.dataset.tradeChart);if(!g||!state||!window.__ikStore)return;
+  const members=window.__ikMembers(g);window.__ikEnsure(members);const co=build(g),loaded=members.filter(c=>window.__ikStore.has(c.symbol)).length;
+  let html='';
+  try{html=withCtx(co,state,()=>{const ids=Object.keys(analysisDefinitions()).filter(id=>terminalModuleSupported(co,id)&&analysisLayout[id]&&analysisLayout[id]!=='hidden'),ordered=typeof orderedTerminalModules==='function'?orderedTerminalModules(ids):ids;
+   return `<div class="terminal-left-data" data-analysis-zone="left">${ordered.map(id=>terminalModuleCard(co,id,'left')).join('')}${typeof terminalDataSettingsMarkup==='function'?terminalDataSettingsMarkup(co):''}</div>`})}catch(e){console.warn('industry modules',e);html='<p class="data-note">附圖暫時無法顯示。</p>'}
+  const progress=loaded<members.length?`<p class="ik-mod-progress">載入成員資料 ${loaded}/${members.length}（財報、營收、法人、集保），數字會陸續補齊</p>`:'';
+  const out=progress+html;if(host.cachedHtml!==out){host.innerHTML=out;host.cachedHtml=out}
+ }
+ let frame=0;const paintAll=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{for(const h of document.querySelectorAll('[data-ik-modules]'))paint(h)})};
+ window.industryModulesMarkup=g=>`<div class="broker-chip-pane ik-modules" data-ik-modules="${esc(g.id)}"></div>`;
+ window.__ikOnLoad?.(paintAll);
+ {const r0=renderTradeChart;renderTradeChart=function(id){r0(id);if(tradeChartElement(id)?.closest('.industry-kline'))paintAll()};
+  const u0=updateInspection;updateInspection=function(g){u0(g);if(tradeChartElement(g.id)?.closest('.industry-kline'))paintAll()};
+  const p0=renderPanel;renderPanel=function(...a){p0(...a);paintAll()};
+  if(typeof refreshAnalysisWorkspace==='function'){const w0=refreshAnalysisWorkspace;refreshAnalysisWorkspace=function(...a){const r=w0(...a);paintAll();return r}}}
+ const st=document.createElement('style');st.textContent=`.ik-modules{margin-top:6px}.ik-mod-progress{font-size:11.5px;color:var(--muted,#6b7a85);margin:4px 0}`;document.head.append(st);
+})();

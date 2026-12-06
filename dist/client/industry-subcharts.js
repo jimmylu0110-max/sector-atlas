@@ -12,7 +12,7 @@
   store.set(co.symbol,{q:f?.quarterly||{},m:m?.rows||[],fl:fl?.unit==='shares'?fl.rows||[]:[],o:o?.series||[],at:Date.now()})}
  function pump(){while(running<4&&queue.length){const co=queue.shift();running++;loadMember(co).finally(()=>{running--;active.delete(co.symbol);schedule();pump()})}}
  function ensure(members){for(const co of members)if(!store.has(co.symbol)&&!active.has(co.symbol)){active.add(co.symbol);queue.push(co)}pump()}
- let repaintTimer=0;function schedule(){clearTimeout(repaintTimer);repaintTimer=setTimeout(paintAll,350)}
+ let repaintTimer=0;function schedule(){clearTimeout(repaintTimer);repaintTimer=setTimeout(()=>{paintAll();window.__ikAfter?.()},350)}
  const membersOf=g=>(typeof visibleCompanies==='function'?visibleCompanies(g):parseCompanies(g)).filter(c=>c.market==='TW');
  // ── 彙總 ──
  const aggCache=new Map();
@@ -77,6 +77,7 @@
   host.innerHTML=tools+MODS.filter(([k])=>on[k]).map(([k])=>moduleHtml(g,state,k)).join('');
  }
  function paintAll(){for(const h of document.querySelectorAll('[data-ik-subs]'))paint(h)}
+ window.__ikStore=store;window.__ikEnsure=ensure;window.__ikMembers=membersOf;window.__ikOnLoad=fn=>{const prev=window.__ikAfter;window.__ikAfter=()=>{prev?.();fn()}};
  window.industrySubchartsMarkup=g=>`<div class="ik-subs" data-ik-subs="${esc(g.id)}"></div>`;
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-ik-sub-toggle]');if(!b)return;const k=b.dataset.ikSubToggle;on[k]=!on[k];try{localStorage.setItem(KEY,JSON.stringify(on))}catch{}paintAll()});
  // 與 K 線同步：重畫、看單日、面板重畫
