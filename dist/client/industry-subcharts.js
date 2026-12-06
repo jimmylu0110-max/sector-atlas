@@ -8,7 +8,7 @@
  const store=new Map(),queue=[],active=new Set();let running=0;
  const W=900,L=16,R=76,PW=W-L-R;
  const j=async u=>{try{const r=await fetch(u,{signal:AbortSignal.timeout(40000)});return r.ok?await r.json():null}catch{return null}};
- async function loadMember(co){const [f,m,fl,o]=await Promise.all([j('/api/fundamentals?symbol='+encodeURIComponent(co.yahoo)),j('/api/monthly-revenue?symbol='+co.symbol),j('/flows-history/'+co.symbol+'.json'),j('/data/ownership-series/'+co.symbol+'.json')]);
+ async function loadMember(co){const [f,m,fl,o]=await Promise.all([j('/api/fundamentals?symbol='+encodeURIComponent(co.yahoo)),j('/api/monthly-revenue?symbol='+co.symbol),j('/api/flows-history?symbol='+co.symbol),j('/data/ownership-series/'+co.symbol+'.json')]);
   const rec={q:f?.quarterly||{},m:m?.rows||[],fl:fl?.unit==='shares'?fl.rows||[]:[],o:o?.series||[],at:Date.now()};store.set(co.symbol,rec);if(f||m)idbPut(co.symbol,rec)}
  // 本機快取（IndexedDB）：兩小時內下載過的成員資料直接使用，打開產業時一次顯示完整附圖
  const FRESH=2*3600e3;let dbp=null;

@@ -19,9 +19,11 @@ for(const [url,suffix,type] of sources){
   const ni=pick(r,[/^淨利（淨?損）歸屬於母公司業主$/,/^淨利（損）歸屬於母公司業主$/,/歸屬於母公司業主/,/^本期淨利（淨損）$/,/^本期稅後淨利（淨損）$/]);
   const row={eps:pick(r,[/基本每股盈餘/]),ni:ni===null?null:ni*1000,type};
   if(type==='ci'||type==='mim'){const rev=pick(r,[/^營業收入$/,/^收益$/]),op=pick(r,[/^營業利益（損失）$/]);row.rev=rev===null?null:rev*1000;row.op=op===null?null:op*1000}
+  {const pre=pick(r,[/^稅前淨利（淨損）$/,/繼續營業單位稅前淨利/,/稅前淨利/]),tax=pick(r,[/^所得稅費用（利益）$/,/所得稅費用/]);if(pre!==null)row.pre=pre*1000;if(tax!==null)row.tax=tax*1000}
   if(row.eps===null&&row.ni===null)continue;seen++;
   const sym=code+suffix,key=(y+1911)+'Q'+q;const prev=store.rows[sym]?.[key];
-  if(!prev||JSON.stringify(prev)!==JSON.stringify(row)){(store.rows[sym]??={})[key]=row;added++}
+  // 保留細項抓取（fetch-mops-detail）寫入的資產負債、現金流欄位
+  const merged={...(prev||{}),...row};if(!prev||JSON.stringify(prev)!==JSON.stringify(merged)){(store.rows[sym]??={})[key]=merged;added++}
  }
  console.log(url.split('/').pop(),data.length);
 }

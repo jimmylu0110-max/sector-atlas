@@ -253,12 +253,14 @@ function fillQuarterlyEps(quarterly){
 }
 async function mergeMopsQuarterly(symbol,quarterly,trailing,values){
  const snap=await mopsSnapshot(),rows=snap?.rows?.[symbol];if(!rows)return;
- const qEnd=(y,q)=>`${y}-${['03-31','06-30','09-30','12-31'][q-1]}`,fields={rev:'TotalRevenue',op:'OperatingIncome',ni:'NetIncome',eps:'DilutedEPS'};
+ const qEnd=(y,q)=>`${y}-${['03-31','06-30','09-30','12-31'][q-1]}`,fields={rev:'TotalRevenue',op:'OperatingIncome',ni:'NetIncome',eps:'DilutedEPS',pre:'PretaxIncome',tax:'TaxProvision',ocf:'OperatingCashFlow',capex:'CapitalExpenditure'},points={eq:'StockholdersEquity',cash:'CashAndCashEquivalents',debt:'TotalDebt',inv:'Inventory'};
  for(const key of Object.keys(rows).sort()){const m=/^(\d{4})Q([1-4])$/.exec(key);if(!m)continue;const y=+m[1],q=+m[2],date=qEnd(y,q),cur=rows[key];
   for(const [k,f] of Object.entries(fields)){if(!valid(cur[k]))continue;if((quarterly[f]||[]).some(x=>x.date===date))continue;
    let prior=0;if(q>1){const pk=`${y}Q${q-1}`;if(valid(rows[pk]?.[k]))prior=rows[pk][k];else{const dates=[1,2,3].slice(0,q-1).map(i=>qEnd(y,i)),vals=dates.map(d=>(quarterly[f]||[]).find(x=>x.date===d)?.value);if(vals.some(v=>!valid(v)))continue;prior=vals.reduce((a,b)=>a+b,0)}}
-   (quarterly[f]??=[]).push({date,value:cur[k]-prior,currency:'TWD',source:'公開資訊觀測站（累計值換算單季）'});}
+   (quarterly[f]??=[]).push({date,value:cur[k]-prior,currency:'TWD',source:'公開資訊觀測站（累計值換算單季）'});quarterly[f].sort((a,b)=>a.date.localeCompare(b.date));}
  }
+ // 資產負債（時點值，不需換算）：Yahoo 還沒有這一季時用官方值
+ for(const key of Object.keys(rows).sort()){const m=/^(\d{4})Q([1-4])$/.exec(key);if(!m)continue;const date=qEnd(+m[1],+m[2]),cur=rows[key];for(const [k,f] of Object.entries(points)){if(!valid(cur[k]))continue;if((quarterly[f]||[]).some(x=>x.date===date))continue;(quarterly[f]??=[]).push({date,value:cur[k],currency:'TWD',source:'公開資訊觀測站'});quarterly[f].sort((a,b)=>a.date.localeCompare(b.date))}}
  // 中間季度缺時：近四季＝今年累計＋去年全年－去年同期累計（例如銀行、金控 Yahoo 缺季）。
  const latestKey=Object.keys(rows).filter(k=>/^\d{4}Q[1-4]$/.test(k)).sort().at(-1);
  if(latestKey){const y=+latestKey.slice(0,4),q=+latestKey.slice(5),end=qEnd(y,q),cur=rows[latestKey];
@@ -514,6 +516,14 @@ async function earningsCalendar(origin,force=false){
  let quarter={key:null,codes:[]};try{const snap=await mopsSnapshot(),rows=snap?.rows||{},latest=new Map();for(const [sym,qs] of Object.entries(rows))for(const k of Object.keys(qs||{}))latest.set(k,(latest.get(k)||0)+1);const keyQ=[...latest].sort((a,b)=>b[0].localeCompare(a[0])).find(([,n])=>n>=50)?.[0]||null;quarter={key:keyQ,codes:keyQ?Object.entries(rows).filter(([,qs])=>qs?.[keyQ]).map(([s])=>s.replace(/\..*/,'')):[]}}catch{}
  const data={updatedAt:new Date().toISOString(),conferences:conf,monthly,quarter,sources:['https://mopsov.twse.com.tw/mops/web/t100sb02_1'],debug};
  const res=new Response(JSON.stringify(data),{headers:{'content-type':'application/json','cache-control':'public,max-age=10800'}});await cache.put(key,res.clone()).catch(()=>{});return data}
+/* 法人買賣超歷史：靜態歷史檔＋每日延伸檔（data/flows-recent.json）合併回傳，讓歷史永遠接到最新交易日 */
+let flowsRecentCache=null;
+async function flowsRecent(){if(flowsRecentCache&&Date.now()-flowsRecentCache.at<600000)return flowsRecentCache.data;let data=null;try{const r=await liveEnvRef?.ASSETS?.fetch(new Request('https://assets.local/data/flows-recent.json'));if(r?.ok)data=await r.json()}catch{}flowsRecentCache={at:Date.now(),data};return data}
+async function flowsHistoryResponse(request){
+ const code=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4}$/.test(code))return json({error:'invalid symbol'},400);
+ let base={symbol:code,unit:'shares',rows:[]};try{const r=await liveEnvRef?.ASSETS?.fetch(new Request('https://assets.local/flows-history/'+code+'.json'));if(r?.ok)base=await r.json()}catch{}
+ const recent=await flowsRecent(),add=recent?.rows?.[code]||[],by=new Map((base.rows||[]).map(r=>[r[0]+'|'+r[3],r]));for(const r of add)by.set(r[0]+'|'+r[3],r);
+ const rows=[...by.values()].sort((a,b)=>a[0].localeCompare(b[0]));const res=json({symbol:code,unit:'shares',source:base.source||'TWSE T86 / TPEx 三大法人',rows,through:rows.at(-1)?.[0]||null});res.headers.set('cache-control','public,max-age=1800');return res}
 async function mopsMonthlyMap(origin){
  const now=new Date(Date.now()+8*3600e3),d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-1,1)),y=d.getUTCFullYear(),m=d.getUTCMonth()+1;
  const cache=caches.default,key=new Request(origin+'/mops-monthly-cache-v1/'+y+'-'+m),hit=await cache.match(key).catch(()=>null);if(hit)return hit.json();
@@ -1645,7 +1655,7 @@ async function liveSnapshotResponse(request,env){
 }
 // GitHub 的定時排程常延誤數小時：改由 Cloudflare 排程（準時）在收盤後「叫醒」GitHub 工作。
 // 需要 Cloudflare 秘密變數 GH_DISPATCH_TOKEN（GitHub 細部權限金鑰，只允許本專案 Actions 讀寫）；沒設就不做事。
-const GH_DISPATCH_SLOTS=[['15:45','data-watchdog'],['16:05','data-watchdog'],['17:05','data-watchdog'],['18:05','data-watchdog'],['19:05','data-watchdog'],['20:05','data-watchdog'],['21:40','market-days'],['21:45','pe-days'],['22:30','data-watchdog'],['18:35','mops-financials','daily'],['22:35','mops-financials','daily'],['08:20','news','daily'],['14:20','news','daily'],['20:20','news','daily']];
+const GH_DISPATCH_SLOTS=[['13:35','mops-financials','daily'],['15:45','data-watchdog'],['16:05','data-watchdog'],['17:05','data-watchdog'],['18:05','data-watchdog'],['19:05','data-watchdog'],['20:05','data-watchdog'],['21:40','market-days'],['21:45','pe-days'],['22:30','data-watchdog'],['18:35','mops-financials','daily'],['22:35','mops-financials','daily'],['08:20','news','daily'],['14:20','news','daily'],['20:20','news','daily']];
 async function dispatchGithubJobs(event,env){
  if(!env.GH_DISPATCH_TOKEN)return;
  const t=new Date((event.scheduledTime||Date.now())+8*3600e3),dow=t.getUTCDay(),weekend=dow===0||dow===6;
@@ -1713,6 +1723,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/margin-latest')return latestMarginResponse(request);
   if(url.pathname==='/api/margin')return marginResponse(request);
   if(url.pathname==='/api/monthly-revenue-latest')return latestMonthlyRevenueResponse(request);
+  if(url.pathname==='/api/flows-history')return flowsHistoryResponse(request);
   if(url.pathname==='/api/earnings-calendar')return earningsCalendar(url.origin,url.searchParams.has('force')).then(d=>{const r=json(d);r.headers.set('cache-control','public,max-age=600');return r});
   if(url.pathname==='/api/mops-monthly-status')return mopsMonthlyMap(url.origin).then(d=>json({month:d.month,pages:d.pages,count:d.count,fetchedAt:d.fetchedAt,sample:Object.entries(d.rows||{}).slice(0,3)}));
   if(url.pathname==='/api/monthly-revenue')return monthlyRevenueResponse(request);

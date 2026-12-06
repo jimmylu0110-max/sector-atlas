@@ -9,17 +9,20 @@ concurrency: {group: mops-financials, cancel-in-progress: false}
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: node scripts/fetch-mops-financials.mjs
+      - name: 官方資產負債與現金流細項（每次最多 40 分鐘，只抓已申報但還沒抓過的公司）
+        run: node scripts/fetch-mops-detail.mjs --minutes=40
+        continue-on-error: true
       - name: Commit if changed
         run: |
           git config user.name "mops bot"
           git config user.email "bot@users.noreply.github.com"
           git add dist/client/data/mops
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
-          git commit -m "官方季度財報（公開資訊觀測站）$(date -u +%F)"
+          git commit -m "官方季度財報與資產負債、現金流（公開資訊觀測站）$(date -u +%F)"
           for i in 1 2 3 4 5; do git pull --rebase -q && git push && break; sleep 8; done
