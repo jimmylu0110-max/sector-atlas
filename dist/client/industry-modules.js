@@ -90,6 +90,9 @@
 .industry-kline .pe-band-tag{font-size:10px!important;line-height:1.05!important}
 .industry-kline .ik-modules{max-height:min(78svh,900px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;padding-right:2px;border-top:1px solid var(--edge);margin-top:4px;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .industry-kline.price-pinned .ik-modules{max-height:calc(100svh - var(--ik-pane-h,420px) - 24px);min-height:240px}
+.industry-kline>summary.ik-sum{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:6px 2px!important}
+.ik-sum-t{font-weight:800;font-size:15px}.ik-sum-q{display:inline-flex;align-items:baseline;gap:6px}.ik-sum-q strong{font-size:17px;font-variant-numeric:tabular-nums}.ik-sum-q b{font-size:13.5px}.ik-sum-q small{font-size:11.5px;color:var(--sub)}
+.industry-kline>summary .ik-sum-n{flex-basis:100%;font-size:11px!important;color:var(--sub);margin:0!important;font-weight:400}
 .ik-loading{min-height:520px;padding:14px 4px}.ik-loading p{font-size:12.5px;color:var(--sub);margin:8px 0}.ik-loading-bar{height:5px;border-radius:3px;background:var(--soft,rgba(120,140,150,.18));overflow:hidden}.ik-loading-bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
 .broker-charts-scroll,.stock-terminal .broker-charts-scroll,.stock-terminal.expanded .broker-charts-scroll{scrollbar-width:thin!important}
 .industry-ranking:has(.industry-kline.price-pinned){overflow:clip;overflow-clip-margin:0}

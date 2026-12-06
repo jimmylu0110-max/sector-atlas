@@ -32,8 +32,7 @@
  window.industryKlineMarkup=function(group){
   if(!group||group.foreignSector||typeof priceChart!=='function')return '';const data=series(group);if(!data)return '';
   const bars=data.bars.map(b=>({date:b.date,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v,referencePrice:b.prev})),L=bars.length-1,last=bars[L],chg=(last.c/last.referencePrice-1)*100;
-  return `<details class="industry-kline" data-industry-kline="${esc(group.id)}"${open?' open':''}><summary>產業走勢 K 線與附圖<small>成員等權指數（起點 100，含權息調整）· ${data.members} 檔 · 量＝成交金額</small></summary>
-   <div class="broker-quote-strip ik-strip"><div class="broker-quote-current"><strong>${last.c.toFixed(2)}</strong><b class="${chg>=0?'positive':'negative'}">${chg>=0?'+':''}${chg.toFixed(2)}% 今日</b><small>${last.date} · ${esc(group.name)} 等權指數</small></div></div>
+  return `<details class="industry-kline" data-industry-kline="${esc(group.id)}"${open?' open':''}><summary class="ik-sum"><span class="ik-sum-t">產業走勢 K 線與附圖</span><span class="ik-sum-q"><strong>${last.c.toFixed(2)}</strong><b class="${chg>=0?'positive':'negative'}">${chg>=0?'+':''}${chg.toFixed(2)}%</b><small>${last.date.slice(5)}</small></span><small class="ik-sum-n" title="成員等權指數（起點 100，含權息調整）；量＝成交金額">等權指數 · ${data.members} 檔 · 量＝成交金額</small></summary>
 
    <div class="broker-price-pane ik-pane">${priceChart(bars,group.name+' 等權指數',false,'industry-'+group.id,ikInterval)}</div>${typeof industryModulesMarkup==='function'?industryModulesMarkup(group):typeof industrySubchartsMarkup==='function'?industrySubchartsMarkup(group):''}</details>${typeof industryNewsMarkup==='function'?`<details class="industry-news-block" data-industry-news-block${newsOpen?' open':''}><summary>板塊重要新聞</summary>${industryNewsMarkup(group)}</details>`:''}`;
  };
