@@ -25,14 +25,16 @@
   cache.set(group.id,{sig,data});return data;
  }
  // 圖表直接用個股 K 線同一套元件（同樣的 K 棒樣式、均線、十字線、縮放、拖曳與週期切換）
+ let newsOpen=true;try{newsOpen=localStorage.getItem('atlas-industry-news-open-v1')!=='0'}catch{}
+ document.addEventListener('toggle',e=>{const d=e.target;if(d instanceof HTMLDetailsElement&&d.matches('[data-industry-news-block]')){newsOpen=d.open;try{localStorage.setItem('atlas-industry-news-open-v1',newsOpen?'1':'0')}catch{}}},true);
  let ikInterval='day';try{const v=localStorage.getItem('atlas-industry-kline-interval-v1');if(['day','week','month'].includes(v))ikInterval=v}catch{}
  window.industryKlineMarkup=function(group){
   if(!group||group.foreignSector||typeof priceChart!=='function')return '';const data=series(group);if(!data)return '';
   const bars=data.bars.map(b=>({date:b.date,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v,referencePrice:b.prev})),L=bars.length-1,last=bars[L],chg=(last.c/last.referencePrice-1)*100;
-  return `<details class="industry-kline" data-industry-kline="${esc(group.id)}"${open?' open':''}><summary>產業走勢 K 線<small>成員等權指數（起點 100，含權息調整）· ${data.members} 檔 · 量＝成交金額</small></summary>
+  return `<details class="industry-kline" data-industry-kline="${esc(group.id)}"${open?' open':''}><summary>產業走勢 K 線與附圖<small>成員等權指數（起點 100，含權息調整）· ${data.members} 檔 · 量＝成交金額</small></summary>
    <div class="broker-quote-strip ik-strip"><div class="broker-quote-current"><strong>${last.c.toFixed(2)}</strong><b class="${chg>=0?'positive':'negative'}">${chg>=0?'+':''}${chg.toFixed(2)}% 今日</b><small>${last.date} · ${esc(group.name)} 等權指數</small></div></div>
 
-   <div class="broker-price-pane ik-pane">${priceChart(bars,group.name+' 等權指數',false,'industry-'+group.id,ikInterval)}</div>${typeof industryNewsMarkup==='function'?industryNewsMarkup(group):''}</details>`;
+   <div class="broker-price-pane ik-pane">${priceChart(bars,group.name+' 等權指數',false,'industry-'+group.id,ikInterval)}</div>${typeof industrySubchartsMarkup==='function'?industrySubchartsMarkup(group):''}</details>${typeof industryNewsMarkup==='function'?`<details class="industry-news-block" data-industry-news-block${newsOpen?' open':''}><summary>板塊重要新聞</summary>${industryNewsMarkup(group)}</details>`:''}`;
  };
  // 產業指數的「量」是成交金額：把個股圖的「成交量 … 股」改成「成交金額 … 億」
  if(typeof tradeChartInner==='function'){const baseInner=tradeChartInner,yi=n=>(Number(String(n).replace(/,/g,''))/1e8).toFixed(1)+' 億';tradeChartInner=function(state){let h=baseInner(state);if(!String(state?.viewportKey||'').startsWith('industry-'))return h;const first=state.all[state.start],last=state.all[Math.min(state.all.length-1,state.start+state.count-1)],rv=state.count>1&&first?.c>0&&last?.c>0?(last.c/first.c-1)*100:null;if(rv!==null)h=h.replace(/(<span class="(?:positive|negative|neutral)">漲跌[^<]*<\/span>)/,`$1<span class="stock-range-return ${rv>=0?'positive':'negative'}" title="${first.date}～${last.date}：畫面第一根收盤到最後一根收盤">區間 ${rv>=0?'+':''}${rv.toFixed(2)}%</span>`);return true?h.replace('<div class="trade-chart-actions">',`<div class="trade-chart-actions"><span class="stock-k-periods ik-periods">${[['day','日'],['week','週'],['month','月']].map(([k,t])=>`<button type="button" data-ik-interval="${k}" aria-pressed="${ikInterval===k}" class="${ikInterval===k?'active':''}">${t}K</button>`).join('')}</span>`).replace(/成交量 ([\d,.]+) 股/g,(m,n)=>'成交金額 '+yi(n)).replace(/(量MA(?:5|10)) ([\d,.]+)/g,(m,k,n)=>k+' '+yi(n)):h}}
@@ -48,10 +50,20 @@
 .industry-kline{margin:6px 0 10px;border:1px solid var(--edge,rgba(120,140,150,.3));border-radius:10px;padding:6px 10px;background:var(--card,rgba(255,255,255,.4))}
 .industry-kline summary{cursor:pointer;font-weight:800;font-size:14px;color:var(--text,inherit);display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;list-style:revert}
 .industry-kline summary small{font-weight:400;font-size:11px;color:var(--muted,#6b7a85)}
+.industry-news-block{margin:0 0 10px;border:1px solid var(--edge,rgba(120,140,150,.3));border-radius:10px;padding:6px 10px;background:var(--card,rgba(255,255,255,.4))}
+.industry-news-block>summary{cursor:pointer;font-weight:800;font-size:14px;color:var(--text,inherit)}
+.industry-news-block .ik-news{border-top:0;margin-top:4px}.industry-news-block .ik-news h4{display:none}
 .industry-kline .ik-strip{margin:6px 0 2px;padding:4px 8px}.industry-kline .ik-strip strong{font-size:20px}
 .industry-kline .trade-chart-actions{gap:4px;flex-wrap:wrap}
 .industry-kline .trade-chart-actions button{font-size:12px;padding:3px 9px;min-height:0;min-width:0;line-height:1.3;border-radius:7px}
 .industry-kline .ik-periods{display:inline-flex;gap:3px;margin-right:auto}
 @media (max-width:480px){.industry-kline .trade-chart-actions{gap:3px;flex-wrap:nowrap}.industry-kline .trade-chart-actions button{font-size:11px;padding:2px 6px}.industry-kline .ik-periods{gap:2px}}
 .industry-kline .ik-periods button.active,.industry-kline .ik-periods button[aria-pressed=true]{background:var(--accent,#166b69);border-color:var(--accent,#166b69);color:#fff}`;document.head.append(st);
+
+ // 看單日的十字線、收盤價橫線、價格標籤等樣式：把個股 K 線（.stock-terminal）的圖表樣式複製一份給產業 K 線，外觀與操作一致
+ function cloneChartCss(){try{const want=/trade-chart|crosshair|inspection|market-chart|volume-|chart-summary|ma-axis|stock-k-periods|trade-chart-actions|plot-label|svg-label|cursor-price|sync-cross/,out=[];
+  const walk=(rules,wrap)=>{for(const r of rules){if(r.cssRules&&r.media){walk(r.cssRules,`@media ${r.media.mediaText}`);continue}if(!r.selectorText||!r.selectorText.includes('.stock-terminal'))continue;const parts=r.selectorText.split(',').map(x=>x.trim()).filter(x=>x.includes('.stock-terminal')&&want.test(x)&&!/\.stock-terminal[.\[]/.test(x));if(!parts.length)continue;const sel=parts.map(x=>x.replace(/\.stock-terminal/g,'.industry-kline')).join(',');const css=`${sel}{${r.style.cssText}}`;out.push(wrap?`${wrap}{${css}}`:css)}};
+  for(const sh of document.styleSheets){let rules;try{rules=sh.cssRules}catch{continue}if(rules)walk(rules,'')}
+  const tag=document.getElementById('ik-cloned-css')||Object.assign(document.createElement('style'),{id:'ik-cloned-css'});tag.textContent=out.join('\n');document.head.append(tag)}catch{}}
+ setTimeout(cloneChartCss,1200);
 })();
