@@ -109,10 +109,10 @@
   for(const type of ['click','change','toggle','pointerup','pointercancel'])window.addEventListener(type,e=>{let hit=inIk(e.target);if(type.startsWith('pointer')){try{hit=terminalOrderDrag&&inIk(terminalOrderDrag.settings)}catch{hit=null}}if(!hit)return;swapIn();setTimeout(swapOut,0)},true);
   window.addEventListener('toggle',e=>{if(e.target?.matches?.('.industry-kline .terminal-add-data'))ik.addOpen=e.target.open},true);
  }
- function patchRiver(){if(typeof peRiverSvg!=='function'||peRiverSvg.__ik)return;const b=peRiverSvg;peRiverSvg=function(co,d,c){if(!co?.synthetic)return b(co,d,c);const f=peRiverForceH;peRiverForceH=300;try{return b(co,d,c)}finally{peRiverForceH=f}};peRiverSvg.__ik=1}
+ function patchRiver(){if(typeof peRiverSvg!=='function'||peRiverSvg.__ik)return;const b=peRiverSvg;peRiverSvg=function(co,d,c){if(!co?.synthetic)return b(co,d,c);const f=peRiverForceH;peRiverForceH=250;try{return b(co,d,c)}finally{peRiverForceH=f}};peRiverSvg.__ik=1}
  wrap('companyForSymbol',base=>function(sym,...r){return synthByYahoo(sym)||base(sym,...r)});
  const st=document.createElement('style');st.textContent=`.ik-modules{margin-top:6px}
-.industry-kline .pe-band-tag{font-size:10px!important;line-height:1.05!important}
+.industry-kline .pe-band-tag{font-size:9.5px!important;line-height:1!important}
 .industry-kline .ik-modules{max-height:min(78svh,900px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;padding-right:2px;border-top:1px solid var(--edge);margin-top:4px;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .industry-kline.price-pinned .ik-frame{display:flex;flex-direction:column;height:calc(100svh - 70px);min-height:520px}.industry-kline.price-pinned .ik-frame>.ik-pane{flex:none}.industry-kline.price-pinned .ik-frame>.ik-modules{flex:1 1 0;min-height:0;max-height:none}
 .industry-finance-block{margin-top:8px;border:1px solid var(--edge);border-radius:8px;padding:6px 8px;background:var(--card)}.industry-finance-block>summary{cursor:pointer;font-weight:800;font-size:14.5px}.industry-finance-block>summary small{font-weight:400;font-size:11px;color:var(--sub);margin-left:6px}.industry-finance-block .finance-peer-position,.industry-finance-block .finance-peer-legend,.industry-finance-block .valuation-metrics>div:nth-child(2){display:none!important}
