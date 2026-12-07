@@ -255,6 +255,8 @@ renderCompany=function(co){const q=quoteFor(co),c=chain.find(c=>c.id===co.groupI
 renderAll=function(){originalRenderAll();renderResearch()};
 let quoteSweepBusy=false;
 loadQuotes=async function(){if(quoteSweepBusy||document.hidden)return;quoteSweepBusy=true;try{
+ // 先等每日底稿（全市場日 K）載入，才知道哪些股票已是最新、不必重抓（最多等 10 秒）
+ for(let w=0;w<40&&typeof marketUniverseCoverage!=='undefined'&&marketUniverseCoverage?.stage!=='full';w++)await new Promise(r=>setTimeout(r,250));
  $('#dataStatus').textContent='正在取得日期對齊行情…';$('#refresh').classList.add('spinning');let symbols=typeof monitoredQuoteSymbols==='function'?monitoredQuoteSymbols():uniqCompanies().filter(c=>!c.groupId.startsWith('official-')).map(c=>c.yahoo);let received=0;
  // 收盤後與假日：每日底稿已是最新收盤的股票不必再抓（盤中照常更新）
  {const tw=new Date(Date.now()+8*3600e3),mins=tw.getUTCHours()*60+tw.getUTCMinutes(),open=tw.getUTCDay()%6!==0&&mins>=8*60+30&&mins<=14*60+10;if(!open){const latest=Object.values(quotes).filter(q=>/\.TWO?$/.test(q?.symbol||'')).map(q=>q.date||'').sort().at(-1)||'';if(latest)symbols=symbols.filter(s=>!/\.TWO?$/.test(s)||!(quotes[s]?.date>=latest&&!quotes[s]?.partial&&(quotes[s]?.bars?.length||0)>=65))}}
