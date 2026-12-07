@@ -196,6 +196,11 @@ openSectorDetail=function(id){
   group.append(new Option('全部產業鏈', prefix));
   for (const [id,name] of families) group.append(new Option(name, prefix+id));
   menu.append(group);
+  const topicMenuValue=prefix+'topics';
+  const topicGroup=document.createElement('optgroup');
+  topicGroup.label='參考站題材';
+  topicGroup.append(new Option('AI 智慧產業地圖題材',topicMenuValue));
+  menu.append(topicGroup);
   const launcher = document.createElement('a');
   launcher.href = '#value-chain';
   launcher.className = 'vc-launch';
@@ -203,7 +208,7 @@ openSectorDetail=function(id){
   bar.prepend(launcher);
   const container = document.createElement('section');
   container.className = 'vc-controls';
-  container.setAttribute('aria-label','櫃買中心完整產業鏈');
+  container.setAttribute('aria-label','產業鏈與題材地圖');
   container.hidden = true;
   viewport.before(container);
   const side=document.createElement('aside'), bubble=document.createElement('div');
@@ -219,7 +224,7 @@ openSectorDetail=function(id){
   try {autoOpen=!localStorage.getItem('atlas-industry-family-v1');} catch {}
   const isRoute = () => /^#value-chain(?:\?|$)/.test(location.hash);
   const params = () => new URLSearchParams(location.hash.split('?')[1]);
-  const loadModule=()=>import('/value-chain-view.js?v=20261206d');
+  const loadModule=()=>import('/value-chain-view.js?v=20261207topics1');
   const renderStock=renderCompany;
   renderCompany=function(co,...args) {
     const result=renderStock.call(this,co,...args);
@@ -232,9 +237,9 @@ openSectorDetail=function(id){
     link.href='#value-chain?company='+encodeURIComponent(co.symbol);
     link.dataset.vcCompanyMap=co.symbol;link.textContent='查看'+co.name+'的產業地圖';
     note.replaceChildren(link);
-    loadModule().then(module=>module.companyMapSummary(co.symbol)).then(({names,count})=>{
+    loadModule().then(module=>module.companyMapSummary(co.symbol,officialStockIdentity,referenceIndustryTopics)).then(({names,count})=>{
       if (!link.isConnected) return;
-      if (!count) {link.textContent='櫃買中心本次名單未列 · 查看名單比對';link.href='#value-chain?coverage=site';return;}
+      if (!count) {link.textContent='本次地圖未列 · 查看名單比對';link.href='#value-chain?coverage=site';return;}
       const membership=document.createElement('span');
       membership.dataset.vcMemberships=co.symbol;
       membership.textContent=names.join('、');locationBox.querySelector('b').after(membership);
@@ -311,7 +316,7 @@ openSectorDetail=function(id){
     if (!activeView) camera={zoom:mapZoom,x:mapPanX,y:mapPanY};
     goMap();
     const route = params(), id = route.get('chain');
-    menu.value=prefix+(families.some(([key])=>key===id)?id:'');
+    menu.value=route.get('topics')==='ai'||id?.startsWith('ai-')?topicMenuValue:prefix+(families.some(([key])=>key===id)?id:'');
     activeView=true;container.hidden=false;workspace.classList.add('vc-showing');
     launcher.textContent='返回原分類';launcher.href='#';
     if (!styles) {
@@ -323,7 +328,7 @@ openSectorDetail=function(id){
     if (!ready) {
       container.textContent='正在載入產業地圖…';
       ready=Promise.all([styles,loadModule()]).then(([,module])=>
-        module.createValueChainView(container,officialStockIdentity,{map,viewport,side,bubble,dialog:sectorDialog,showQuote,showSide,frame}));
+        module.createValueChainView(container,officialStockIdentity,{map,viewport,side,bubble,dialog:sectorDialog,showQuote,showSide,frame},referenceIndustryTopics));
     }
     try {
       view=await ready;
@@ -350,7 +355,7 @@ openSectorDetail=function(id){
     if (menu.value.startsWith(prefix)) {
       event.stopPropagation();
       const id=menu.value.slice(prefix.length);
-      const next='#value-chain'+(id?'?chain='+encodeURIComponent(id):'');
+      const next=id==='topics'?'#value-chain?topics=ai':'#value-chain'+(id?'?chain='+encodeURIComponent(id):'');
       if (location.hash===next) follow(); else location.hash=next;
     } else {autoOpen=false;if (activeView) leave();}
   });

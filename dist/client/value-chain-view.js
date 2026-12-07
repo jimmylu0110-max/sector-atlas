@@ -1,6 +1,8 @@
-import {projectMap,createMapSurface} from './value-chain-canvas.js?v=20261206a';
+import {projectMap,createMapSurface} from './value-chain-canvas.js?v=20261207topics1';
+import {makeReferenceChains,disclosedSupply} from './value-chain-topics.js?v=20261207topics1';
 const sourceHome = 'https://ic.tpex.org.tw/index.php';
 const sourceChain = id => 'https://ic.tpex.org.tw/introduce.php?ic=' + encodeURIComponent(id);
+const referenceHome = 'https://aistockmap.com/';
 const hasCode = id => /^\d{4}$/.test(id);
 const number = n => n.toLocaleString('zh-TW');
 const collator = new Intl.Collator('zh-TW', {numeric: true});
@@ -23,10 +25,11 @@ const groupBy = (items, key) => {
   return result;
 };
 
-async function readIndex() {
+async function readIndex(directory,referenceRows) {
   const response = await fetch('/value-chain-data.json?v=6418edc8e052');
   if (!response.ok) throw new Error('industry data ' + response.status);
-  const {chains, companies, asOf} = await response.json();
+  const {chains:official, companies, asOf} = await response.json();
+  const chains = [...official,...makeReferenceChains(referenceRows,official,companies,directory)];
   const byChain = new Map(chains.map(c => [c.id, c]));
   const positions = new Map();
   const searchItems = [];
@@ -34,7 +37,7 @@ async function readIndex() {
   for (const c of chains) {
     c.roles = new Map();
     c.members = new Set();
-    addSearch(c.name, '產業鏈', {chain:c.id}, c.name);
+    addSearch(c.name, c.topic?'參考站題材 · '+c.family:'產業鏈', {chain:c.id}, c.name+(c.family||''));
     for (const stage of c.stages) {
       for (const role of stage.roles) {
         role.stage = stage.name;
@@ -51,22 +54,24 @@ async function readIndex() {
       }
     }
   }
-  return {chains,companies,asOf,byChain,positions,topics:searchItems};
+  const disclosures=[disclosedSupply].filter(d=>companies[d.from] && companies[d.to]);
+  return {chains,companies,asOf,byChain,positions,topics:searchItems,disclosures};
 }
 let indexRequest;
-function getIndex() {
-  if (!indexRequest) indexRequest=readIndex().catch(error=>{indexRequest=undefined;throw error;});
+function getIndex(directory=new Map(),referenceRows=[]) {
+  if (!indexRequest) indexRequest=readIndex(directory,referenceRows).catch(error=>{indexRequest=undefined;throw error;});
   return indexRequest;
 }
-export async function companyMapSummary(symbol) {
-  const {byChain,positions}=await getIndex();
+export async function companyMapSummary(symbol,directory,referenceRows) {
+  const {byChain,positions}=await getIndex(directory,referenceRows);
   const entries=positions.get(symbol)||[];
   const ids=[...new Set(entries.map(p=>p.chain))];
   return {names:ids.map(id=>byChain.get(id).name),count:entries.length};
 }
-export async function createValueChainView(root, siteDirectory, native) {
-  const {chains,companies,asOf,byChain,positions,topics}=await getIndex();
+export async function createValueChainView(root, siteDirectory, native,referenceRows) {
   const directory = siteDirectory || new Map();
+  const {chains,companies,asOf,byChain,positions,topics,disclosures}=await getIndex(directory,referenceRows);
+  const referenceChains=chains.filter(c=>c.topic);
   const companyEntries = [];
   for (const [id,[name,market]] of Object.entries(companies)) {
     const label = hasCode(id) ? id + ' ' + name : name;
@@ -84,11 +89,11 @@ export async function createValueChainView(root, siteDirectory, native) {
   const foreignCount = Object.keys(companies).length - primaryCount;
   let query = '';
   let limit = 36;
-  root.innerHTML = `<div class="vc-toolbar"><a href="#value-chain" class="vc-home">全部產業鏈</a><span class="vc-location"></span><label class="vc-search"><span>搜尋地圖</span><input type="search" autocomplete="off" placeholder="股票代號、公司或產品" aria-label="搜尋股票代號、公司或產品"></label></div><div class="vc-results" hidden></div>`;
+  root.innerHTML = `<div class="vc-toolbar"><a href="#value-chain" class="vc-home">全部產業鏈</a>${link('參考站題材',{topics:'ai'},'vc-home')}<span class="vc-location"></span><label class="vc-search"><span>搜尋地圖</span><input type="search" autocomplete="off" placeholder="股票代號、公司或產品" aria-label="搜尋股票代號、公司或產品"></label></div><div class="vc-results" hidden></div>`;
   const input = root.querySelector('input');
   const searchResults = root.querySelector('.vc-results');
   const {map,side,dialog,viewport,bubble}=native;
-  const data={chains,byChain,companies,directory,positions};
+  const data={chains,byChain,companies,directory,positions,disclosures};
   const surface=createMapSurface(map,companies,selectNode);
   let graph,params,selected='';
 
@@ -108,18 +113,40 @@ export async function createValueChainView(root, siteDirectory, native) {
   function quoteButton(id) {
     return directory.has(id) ? `<button type="button" data-vc-quote="${escape(id)}">查看站內個股</button>` : '';
   }
-  function overview() {
-    return `<h2>全部產業鏈</h2><p>${chains.length} 條產業鏈 · ${number(primaryCount)} 個台灣市場代號 · ${number(foreignCount)} 個海外企業名稱</p><p>點選板塊看分類與連線，雙擊可看完整名單。搜尋公司可以看到它在各條產業鏈的位置。</p><p class="vc-foot">${link('比對站內台股名單',{coverage:'site'})} · ${sourceLink('櫃買中心產業價值鏈資訊平台',sourceHome)} · ${escape(asOf)}</p>`;
+  function overview(onlyTopics=false) {
+    if (onlyTopics) return `<h2>參考站題材</h2><p>${referenceChains.length} 個題材 · ${number(new Set(referenceChains.flatMap(c=>[...c.members])).size)} 家企業</p><p>點選題材可查看產品、公司與環節流向。各題材附有來源與查閱日期。</p><p class="vc-foot">${sourceLink('AI 智慧產業地圖',referenceHome)} · ${link('全部產業鏈',{})}</p>`;
+    return `<h2>全部產業鏈</h2><p>${chains.length-referenceChains.length} 條櫃買中心產業鏈 · ${link(referenceChains.length+' 個參考站題材',{topics:'ai'})} · ${number(primaryCount)} 個台灣市場代號 · ${number(foreignCount)} 個海外企業名稱</p><p>點選板塊看分類與連線，雙擊可看完整名單。搜尋公司可以看到它在各條產業鏈的位置。</p><p class="vc-foot">${link('比對站內台股名單',{coverage:'site'})} · ${sourceLink('櫃買中心',sourceHome)}（${escape(asOf)}） · ${sourceLink('AI 智慧產業地圖',referenceHome)}</p>`;
   }
   function toolbarChain(c) {
-    return `<div class="vc-breadcrumb">${link('全部產業鏈',{})}<span>›</span>${link(c.name,{chain:c.id})}</div>`;
+    return `<div class="vc-breadcrumb">${link('全部產業鏈',{})}<span>›</span>${c.topic?link('參考站題材',{topics:'ai'})+' › ':''}${link(c.name,{chain:c.id})}</div>`;
+  }
+  function chainSources(c,role) {
+    if (!c.topic) return sourceLink('櫃買中心分類與名單',sourceChain(c.id));
+    const refs=[sourceLink('AI 智慧產業地圖 · 題材參考',c.source)+'（查閱 '+escape(c.checked)+'）'];
+    for (const [title,href] of role?.evidence || []) refs.push(sourceLink(title,href));
+    return refs.join(' · ');
+  }
+  function supplyDetails(entries) {
+    if (!entries.length) return '';
+    return '<section><h3>公司公告的供應關係</h3><ul class="vc-list">'+entries.map(d=>
+      '<li>'+link(companies[d.from][0],{company:d.from})+' → '+link(companies[d.to][0],{company:d.to})+
+      '<div>'+escape(d.product)+'</div><small>'+escape(d.date)+' · '+sourceLink('合作公告',d.source)+'</small></li>'
+    ).join('')+'</ul></section>';
+  }
+  function relatedTopics(c) {
+    if (c.topic) {
+      const parent=byChain.get(c.parent);
+      return parent?'<p>'+link('所屬產業鏈 · '+parent.name,{chain:parent.id})+'</p>':'';
+    }
+    const list=referenceChains.filter(t=>t.parent===c.id);
+    return list.length?'<h3>相關題材</h3><nav class="vc-pills">'+list.map(t=>link(t.name,{chain:t.id})).join('')+'</nav>':'';
   }
   function roleLink(c,id) {
     return link(c.roles.get(id).name,{chain:c.id,role:id});
   }
   function renderConnections(c, id) {
     const rows = [];
-    for (const [key, label] of [['connections','圖上連線'],['inputs','產品投入']]) {
+    for (const [key, label] of [['connections',c.topic?'產品或製程流向':'圖上連線'],['inputs','產品投入']]) {
       for (const [from,to] of c[key] || []) {
         if (id && !from.includes(id) && !to.includes(id)) continue;
         rows.push(`<li><div>${from.map(k=>roleLink(c,k)).join('、')}</div><span class="vc-arrow" aria-label="流向">→</span><div>${to.map(k=>roleLink(c,k)).join('、')}</div><small>${label}</small></li>`);
@@ -144,7 +171,7 @@ export async function createValueChainView(root, siteDirectory, native) {
     const stageLine = c.stages.length > 1 ? `<p class="vc-path" aria-label="產業階段">${c.stages.map(s=>escape(s.name)).join(directional(c) ? '　→　' : '　／　')}</p>` : '';
     const overlaps = chains.filter(x=>x!==c).map(x=>[x,shared(c,x).length]).filter(([,n])=>n).sort((a,b)=>b[1]-a[1]||collator.compare(a[0].name,b[0].name));
     const peers = overlaps.length ? `<details class="vc-peer"><summary>跨產業共同企業（${overlaps.length} 條鏈）</summary><div class="vc-pills">${overlaps.map(([x,n])=>link(x.name+' · '+n+' 家',{chain:c.id,peer:x.id})).join('')}</div></details>` : '';
-    return `${toolbarChain(c)}<h2>${escape(c.name)}</h2><p class="vc-muted">${c.roles.size} 個環節 · ${number(c.members.size)} 家具名企業 · ${sourceLink('查看來源',sourceChain(c.id))}</p>${stageLine}<div class="vc-stages">${stages}</div>${renderConnections(c)}${peers}`;
+    return `${toolbarChain(c)}<h2>${escape(c.name)}</h2><p class="vc-muted">${c.roles.size} 個環節 · ${number(c.members.size)} 家具名企業 · ${chainSources(c)}</p>${stageLine}<div class="vc-stages">${stages}</div>${renderConnections(c)}${supplyDetails(disclosures.filter(d=>d.chain===c.id))}${relatedTopics(c)}${peers}`;
   }
   function roleView(c,r,sub) {
     const selected = r.children?.find(l=>l.id===sub);
@@ -156,7 +183,7 @@ export async function createValueChainView(root, siteDirectory, native) {
     const adjacent = directional(c) ? [stageIndex-1,stageIndex+1].filter(i=>c.stages[i]).map(i=>`<details class="vc-peer"><summary>${i<stageIndex?'前一階段':'下一階段'} · ${escape(c.stages[i].name)}</summary><div class="vc-pills">${c.stages[i].roles.map(x=>roleLink(c,x.id)).join('')}</div></details>`).join('') : '';
     const hasRoster = !!(r.members || r.children);
     const roster = ids.length ? companyList(ids) : hasRoster ? '<p class="vc-muted">來源尚未列出公司。</p>' : '';
-    return `${toolbarChain(c)}<p class="vc-muted">${escape(r.stage)}${r.group?' · '+escape(r.group):''}</p><h2>${escape(r.name)}</h2>${targetLink}${children}${hasRoster?'<h3>'+escape(selected?.name || '所屬企業')+' · '+new Set(ids).size+' 家</h3>':''}${roster}${renderConnections(c,r.id)}${adjacent}<p class="vc-foot">${sourceLink('櫃買中心分類與名單',sourceChain(c.id))}</p>`;
+    return `${toolbarChain(c)}<p class="vc-muted">${escape(r.stage)}${r.group?' · '+escape(r.group):''}</p><h2>${escape(r.name)}</h2>${targetLink}${children}${hasRoster?'<h3>'+escape(selected?.name || '所屬企業')+' · '+new Set(ids).size+' 家</h3>':''}${roster}${renderConnections(c,r.id)}${adjacent}<p class="vc-foot">${chainSources(c,r)}</p>`;
   }
   function companyView(id) {
     const row = companies[id];
@@ -173,7 +200,18 @@ export async function createValueChainView(root, siteDirectory, native) {
       }).join('')}</ul></section>`;
     }).join('');
     const total = positions.get(id)?.length || 0;
-    return `<div class="vc-breadcrumb">${link('全部產業鏈',{})}</div><h2>${escape(name)} ${hasCode(id)?'<small>'+escape(id)+'</small>':''}</h2><p class="vc-muted">${escape(row?.[1] || '站內股票')} · ${grouped.size} 條產業鏈 · ${total} 個位置</p>${quoteButton(id)}${sections || '<p>這個代號在站內行情名單中，本次來源名單尚未列出所屬環節。</p>'}<p class="vc-foot">${hasCode(id)?sourceLink('官方個體公司所屬產業鏈','https://ic.tpex.org.tw/company_chain.php?stk_code='+encodeURIComponent(id)):sourceLink('分類來源',sourceHome)}</p>`;
+    return `<div class="vc-breadcrumb">${link('全部產業鏈',{})}</div><h2>${escape(name)} ${hasCode(id)?'<small>'+escape(id)+'</small>':''}</h2><p class="vc-muted">${escape(row?.[1] || '站內股票')} · ${grouped.size} 條產業鏈與題材 · ${total} 個位置</p>${quoteButton(id)}${supplyDetails(disclosures.filter(d=>d.from===id || d.to===id))}${sections || '<p>這個代號在站內行情名單中，本次來源名單尚未列出所屬環節。</p>'}<p class="vc-foot">${companySources(id)}</p>`;
+  }
+  function companySources(id) {
+    const entries=positions.get(id)||[];
+    const sources=[];
+    if (hasCode(id) && entries.some(p=>!byChain.get(p.chain).topic))
+      sources.push(sourceLink('櫃買中心 · 公司產業鏈','https://ic.tpex.org.tw/company_chain.php?stk_code='+encodeURIComponent(id)));
+    if (hasCode(id)) {
+      sources.push(sourceLink('到 AI 智慧產業地圖查 '+id,referenceHome+'c/'+encodeURIComponent(id)+'/'));
+      sources.push(sourceLink('參考站台股目錄',referenceHome+'directory/tw/'));
+    }
+    return sources.join(' · ');
   }
   function coverage(mode) {
     const useSite = mode !== 'map';
@@ -183,6 +221,8 @@ export async function createValueChainView(root, siteDirectory, native) {
   function actions(route) {
     const c=byChain.get(route.chain), r=c?.roles.get(route.role);
     const links=[];
+    if (route.company && params.get('company')!==route.company)
+      links.push(link('開啟'+(companies[route.company]?.[0]||'公司')+'的地圖',{company:route.company}));
     if (c && (!r || graph.identity.startsWith('company:') || graph.identity.startsWith('peer:'))) {
       if (graph.identity!=='chain:'+c.id) links.push(link('開啟'+c.name+'地圖',{chain:c.id}));
       if (r) links.push(link('在產業鏈中定位',route));
@@ -203,7 +243,7 @@ export async function createValueChainView(root, siteDirectory, native) {
       return `${toolbarChain(c)}<h2>${escape(c.name)} × ${escape(other.name)}</h2><p>兩條鏈共同列入 ${ids.length} 家企業。</p>${companyList(ids)}`;
     }
     if (r) return roleView(c,r,route.sub);
-    return c?chainView(c):overview();
+    return c?chainView(c):overview(route.topics==='ai');
   }
   function showDetail(k=selected) {
     if (!graph) return;
@@ -224,14 +264,17 @@ export async function createValueChainView(root, siteDirectory, native) {
     const n=graph.nodes.get(selected), route=n?.route||Object.fromEntries(params);
     const c=byChain.get(route.chain);
     const location=root.querySelector('.vc-location');
-    location.textContent=graph.identity==='overview'?'':graph.title;
+    location.textContent=graph.identity==='overview'||graph.identity==='topics'?'':graph.title;
     bubble.hidden=!n;
     if (n) bubble.querySelector('strong').textContent=n.name;
     if (params.has('coverage') && !n) {
       side.innerHTML=coverage(params.get('coverage'));return;
     }
-    if (!n && !c) {side.innerHTML=overview();return;}
-    const name=n?.name||graph.title,summary=n&&n.kind!=='company'?n.caption+' · '+number(n.amount)+' '+n.unit:graph.summary;
+    if (!n && !c) {side.innerHTML=overview(graph.identity==='topics');return;}
+    const name=n?.name||graph.title;
+    const companyRoles=route.company?positions.get(route.company)||[]:null;
+    const summary=companyRoles?new Set(companyRoles.map(p=>p.chain)).size+' 條產業鏈與題材 · '+companyRoles.length+' 個位置':
+      n?n.caption+' · '+number(n.amount)+' '+n.unit:graph.summary;
     const extra=n?.detail;
     const title=n?.kind==='company'&&hasCode(route.company)?route.company+' '+name:name;
     const members=n?.members || [...(c?.members||[])];
@@ -241,15 +284,17 @@ export async function createValueChainView(root, siteDirectory, native) {
       const names=peers.map(p=>`<button type="button" data-vc-pick="${escape(p.key)}">${escape(p.name)}</button>`).join('');
       return `<li><small>${escape(e.label)} ${outward?'→':'←'}</small><div class="vc-pills">${names}</div></li>`;
     }).join('');
-    const origin=c?sourceChain(c.id):route.company&&hasCode(route.company)?'https://ic.tpex.org.tw/company_chain.php?stk_code='+encodeURIComponent(route.company):sourceHome;
+    const origin=c?chainSources(c,c.roles.get(route.role)):route.company?companySources(route.company):'';
     const peers=c&&!n?chains.filter(x=>x!==c).map(x=>[x,shared(c,x).length]).filter(([,n])=>n).sort((a,b)=>b[1]-a[1]):[];
     side.innerHTML=`<div class="paneltop"><small>${escape(n?.kind==='company'?'公司產業位置':'產業價值鏈')}</small><h2>${escape(title)}</h2><p>${escape(summary)}</p>${extra?'<p class="vc-muted">'+escape(extra)+'</p>':''}</div>
       <nav class="vc-pills">${actions(route)}<button type="button" data-vc-detail>查看完整細節</button>${route.company?quoteButton(route.company):''}</nav>
       ${members.length&&n?.kind!=='company'?`<h3>收錄企業</h3><div class="vc-pills">${chipList(members)}</div>`:''}
       ${connected?`<h3>地圖連線</h3><ul class="vc-list">${connected}</ul>`:''}
+      ${c && (!n || n.kind==='chain')?relatedTopics(c):''}
+      ${route.company?supplyDetails(disclosures.filter(d=>d.from===route.company||d.to===route.company)):c && (!n || n.kind==='chain')?supplyDetails(disclosures.filter(d=>d.chain===c.id)):''}
       ${peers.length?`<details class="vc-peer"><summary>跨產業共同企業（${peers.length} 條鏈）</summary><div class="vc-pills">${peers.map(([x,n])=>link(x.name+' · '+n+' 家',{chain:c.id,peer:x.id})).join('')}</div></details>`:''}
       ${n?.kind==='company'&&!positions.has(route.company)?'<p>站內有這檔股票的行情，本次來源尚未列出所屬環節。</p>':''}
-      <p class="vc-foot">${sourceLink('櫃買中心來源',origin)}</p>`;
+      ${origin?'<p class="vc-foot">'+origin+'</p>':''}`;
   }
   function selectNode(k,reveal=false) {
     if (!graph?.nodes.has(k)) return;

@@ -7,7 +7,7 @@ const group = (name, nodes) => ({name,nodes});
 const flow = (from,to,label,kind='flow') => ({from,to,label,kind});
 
 export function projectMap(params, data) {
-  const {chains,byChain,positions,companies,directory} = data;
+  const {chains,byChain,positions,companies,directory,disclosures=[]} = data;
   const c = byChain.get(params.get('chain')), role = c?.roles.get(params.get('role'));
   const other = byChain.get(params.get('peer')), id = params.get('company');
   const modelImage = name => /晶圓|半導體$|光罩/.test(name) ? 'wafer.svg' : /IC設計|處理器|系統單晶片|IC模組/.test(name) ? 'soc.svg' : '';
@@ -45,6 +45,15 @@ export function projectMap(params, data) {
       lanes.push(group(chain.name,[parent,...children]));
       flows.push(flow([company.key],[parent.key],'公司歸屬','member'));
     }
+    const partners=new Map();
+    for (const d of disclosures.filter(d=>d.from===id || d.to===id)) {
+      const peer=d.from===id?d.to:d.from;
+      if (!companies[peer]) continue;
+      const partner=node({company:peer},companies[peer][0],'company',[peer],companies[peer][1],d.product,1,'家公司');
+      partners.set(peer,partner);
+      flows.push(flow([d.from===id?company.key:partner.key],[d.to===id?company.key:partner.key],d.product+' · 公告供應'));
+    }
+    if (partners.size) lanes.splice(1,0,group('公司公告的供應關係',[...partners.values()]));
     return makeGraph('company:'+id,label,lanes,flows,company.key,parts.size+' 條產業鏈 · '+entries.length+' 個位置');
   }
   if (c && other && other!==c) {
@@ -62,20 +71,33 @@ export function projectMap(params, data) {
   if (c) {
     const lanes=c.stages.map(s=>group(s.name,s.roles.map(r=>roleNode(c,r))));
     const roleKey=id=>key({chain:c.id,role:id});
-    const flows=[['connections','圖上連線'],['inputs','產品投入']].flatMap(([type,label])=>
+    const flows=[['connections',c.topic?'產品或製程流向':'圖上連線'],['inputs','產品投入']].flatMap(([type,label])=>
       (c[type]||[]).map(([from,to])=>flow(from.map(roleKey),to.map(roleKey),label)));
     const graph=makeGraph('chain:'+c.id,c.name,lanes,flows,role?roleKey(role.id):'',c.roles.size+' 個環節 · '+fmt(c.members.size)+' 家具名企業');
     graph.stagePath=c.stages.length>1 && c.stages.every(s=>/^[上中下]游/.test(s.name));
     return graph;
   }
-  const nodes=chains.map(chainNode), refs=new Map();
-  for (const x of chains) for (const r of x.roles.values()) {
+  const onlyTopics=params.get('topics')==='ai';
+  const visible=onlyTopics?chains.filter(x=>x.topic):chains;
+  const shown=new Set(visible.map(x=>x.id)), refs=new Map();
+  for (const x of visible) for (const r of x.roles.values()) {
     const to=r.target||r.relatedChain;
-    if (!to || x.id===to) continue;
+    if (!shown.has(to) || x.id===to) continue;
     const a=key({chain:x.id}), b=key({chain:to}), pair=a+'|'+b;
     if (!refs.has(pair)) refs.set(pair,flow([a],[b],r.name+' · 延伸產業鏈','reference'));
   }
-  return makeGraph('overview','全部產業鏈',[group('櫃買中心產業價值鏈',nodes)],[...refs.values()],'',chains.length+' 條產業鏈');
+  const lanes=new Map();
+  for (const x of visible) {
+    const lane=x.topic?(onlyTopics?x.family:'AI 智慧產業地圖參考題材'):'櫃買中心產業價值鏈';
+    if (!lanes.has(lane)) lanes.set(lane,[]);
+    lanes.get(lane).push(chainNode(x));
+    if (x.topic && shown.has(x.parent)) {
+      const parent=key({chain:x.parent}), child=key({chain:x.id});
+      refs.set(parent+'|'+child,flow([parent],[child],'延伸題材','reference'));
+    }
+  }
+  return makeGraph(onlyTopics?'topics':'overview',onlyTopics?'參考站題材':'全部產業鏈',
+    [...lanes].map(([name,nodes])=>group(name,nodes)),[...refs.values()],'',visible.length+(onlyTopics?' 個題材':' 條產業鏈與題材'));
 }
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
