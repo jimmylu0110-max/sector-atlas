@@ -23,7 +23,7 @@
   if(snap?.html&&snapFresh(snap.t)&&typeof rankingBatchPublished!=='undefined'&&!rankingBatchPublished.size){
    momentumBoard.innerHTML=snap.html;momentumBoard.__rows=null;holding=true;momentumBoard.classList.add('board-from-snapshot');
    const at=new Date(snap.t).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
-   const note=document.createElement('div');note.className='board-snapshot-note';note.textContent=`先顯示上次的排名（${at}）・最新資料計算中，算完會自動更新`;
+   const note=document.createElement('div');note.className='board-snapshot-note';note.textContent=`${at} 算好的排名，之後沒有新資料進來・背景確認中`;
    momentumBoard.querySelector('.momentum-head')?.after(note);
   }
  }catch{}
