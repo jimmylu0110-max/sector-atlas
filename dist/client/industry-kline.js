@@ -8,13 +8,19 @@
  try{open=localStorage.getItem(OPEN_KEY)!=='0';const m=JSON.parse(localStorage.getItem(MA_KEY)||'null');if(m)maOn={...maOn,...m}}catch{}
  const signed=v=>v===null||!Number.isFinite(v)?'—':`${v>=0?'+':''}${v.toFixed(2)}%`;
  window.__ikSeries=g=>series(g);
+ // 長期歷史：成員的兩年日 K（data/long/代號.json，官方收盤），打開產業時才下載，併進行情後重算指數
+ let longVer=0;const longDone=new Set(),longPending=new Set();
+ function ensureLong(group){const cos=(typeof visibleCompanies==='function'?visibleCompanies(group):parseCompanies(group)).filter(c=>/\.(TW|TWO)$/.test(c.yahoo)&&!longDone.has(c.yahoo)&&!longPending.has(c.yahoo));if(!cos.length)return;
+  let left=cos.length,i=0;const next=async()=>{while(i<cos.length){const co=cos[i++];longPending.add(co.yahoo);try{const r=await fetch('/data/long/'+co.symbol+'.json');if(r.ok){const d=await r.json(),bars=(d.bars||[]).map(b=>({date:b[0],o:b[1],h:b[2],l:b[3],c:b[4],v:b[5],referencePrice:b[6]})).filter(b=>b.c>0);if(bars.length)mergeQuoteObservation(co.yahoo,{symbol:co.yahoo,currency:'TWD',date:bars.at(-1).date,asOf:0,price:bars.at(-1).c,bars})}}catch{}finally{longPending.delete(co.yahoo);longDone.add(co.yahoo);if(--left===0){longVer++;cache.clear();try{if(typeof active!=='undefined'&&active&&typeof renderPanel==='function')renderPanel()}catch{}}}}};
+  for(let k=0;k<6;k++)next()}
  function series(group){
-  const sig=group.id+'|'+Math.floor(Date.now()/60000)+'|'+(typeof rankingBatchPublished!=='undefined'?String(rankingBatchPublished):'');
+  ensureLong(group);
+  const sig=group.id+'|'+longVer+'|'+Math.floor(Date.now()/60000)+'|'+(typeof rankingBatchPublished!=='undefined'?String(rankingBatchPublished):'');
   const hit=cache.get(group.id);if(hit&&hit.sig===sig)return hit.data;
   const members=(typeof visibleCompanies==='function'?visibleCompanies(group):parseCompanies(group)).map(co=>quoteFor(co)?.bars).filter(b=>b&&b.length>25);
   let data=null;
   if(members.length>=2){
-   const maps=members.map(b=>{const m=new Map();for(let i=1;i<b.length;i++){const p=b[i-1],x=b[i];if((Date.parse(x.date)-Date.parse(p.date))/864e5>12)continue;const pc=p.adj??p.c,f=x.c?((x.adj??x.c)/x.c):1;if(!(pc>0)||!(x.c>0))continue;m.set(x.date,{o:(x.o*f)/pc-1,h:(x.h*f)/pc-1,l:(x.l*f)/pc-1,c:(x.c*f)/pc-1,v:(x.v||0)*x.c})}return m});
+   const maps=members.map(b=>{const m=new Map();for(let i=1;i<b.length;i++){const p=b[i-1],x=b[i];if((Date.parse(x.date)-Date.parse(p.date))/864e5>12)continue;const pc=x.referencePrice>0&&!(x.adj>0)?x.referencePrice:(p.adj??p.c),f=x.c?((x.adj??x.c)/x.c):1;if(!(pc>0)||!(x.c>0))continue;m.set(x.date,{o:(x.o*f)/pc-1,h:(x.h*f)/pc-1,l:(x.l*f)/pc-1,c:(x.c*f)/pc-1,v:(x.v||0)*x.c})}return m});
    const dates=[...new Set(members.flatMap(b=>b.map(x=>x.date)))].sort();
    let level=100;const out=[];
    for(const d of dates){const rs=maps.map(m=>m.get(d)).filter(Boolean);if(rs.length<Math.max(2,members.length*.5))continue;
