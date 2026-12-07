@@ -255,8 +255,10 @@ renderCompany=function(co){const q=quoteFor(co),c=chain.find(c=>c.id===co.groupI
 renderAll=function(){originalRenderAll();renderResearch()};
 let quoteSweepBusy=false;
 loadQuotes=async function(){if(quoteSweepBusy||document.hidden)return;quoteSweepBusy=true;try{
- $('#dataStatus').textContent='正在取得日期對齊行情…';$('#refresh').classList.add('spinning');const symbols=typeof monitoredQuoteSymbols==='function'?monitoredQuoteSymbols():uniqCompanies().filter(c=>!c.groupId.startsWith('official-')).map(c=>c.yahoo);let received=0;
- try{for(let i=0;i<symbols.length;i+=12){const r=await fetch('/api/quotes?symbols='+encodeURIComponent(symbols.slice(i,i+12).join(',')));if(!r.ok)continue;const d=await r.json();mergeQuoteObservations(d.quotes);received+=Object.keys(d.quotes||{}).length;$('#dataStatus').textContent=`${received}/${symbols.length} 檔 · 日線資料`;drawMap();renderRanks();renderResearch();if(active)renderPanel()}
+ $('#dataStatus').textContent='正在取得日期對齊行情…';$('#refresh').classList.add('spinning');let symbols=typeof monitoredQuoteSymbols==='function'?monitoredQuoteSymbols():uniqCompanies().filter(c=>!c.groupId.startsWith('official-')).map(c=>c.yahoo);let received=0;
+ // 收盤後與假日：每日底稿已是最新收盤的股票不必再抓（盤中照常更新）
+ {const tw=new Date(Date.now()+8*3600e3),mins=tw.getUTCHours()*60+tw.getUTCMinutes(),open=tw.getUTCDay()%6!==0&&mins>=8*60+30&&mins<=14*60+10;if(!open){const latest=Object.values(quotes).filter(q=>/\.TWO?$/.test(q?.symbol||'')).map(q=>q.date||'').sort().at(-1)||'';if(latest)symbols=symbols.filter(s=>!/\.TWO?$/.test(s)||!(quotes[s]?.date>=latest&&!quotes[s]?.partial&&(quotes[s]?.bars?.length||0)>=65))}}
+ try{for(let i=0;i<symbols.length;i+=12){const r=await fetch('/api/quotes?recent=130&symbols='+encodeURIComponent(symbols.slice(i,i+12).join(',')));if(!r.ok)continue;const d=await r.json();mergeQuoteObservations(d.quotes);received+=Object.keys(d.quotes||{}).length;$('#dataStatus').textContent=`${received}/${symbols.length} 檔 · 日線資料`;if((i/12)%5===4){drawMap();renderRanks();renderResearch();if(active)renderPanel()}}
  $('#dataStatus').textContent=`${received}/${symbols.length} 檔新取得 · ${Object.keys(quotes).length-received} 檔保留先前資料`;lastUpdate=Date.now();
  }catch{$('#dataStatus').textContent='行情連線失敗 · 已取得資料保留'}finally{$('#refresh').classList.remove('spinning');renderAll()}
  }finally{quoteSweepBusy=false}

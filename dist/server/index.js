@@ -72,8 +72,11 @@ async function fetchSpark(symbols){
 async function quoteResponse(request){
   const url=new URL(request.url),symbols=[...new Set((url.searchParams.get('symbols')||'').split(',').map(s=>s.trim().toUpperCase()).filter(s=>/^[A-Z0-9.^=-]{1,16}$/.test(s)))].slice(0,12);
   if(!symbols.length)return json({error:'symbols required'},400);
-  const cache=caches.default,key=new Request(`${url.origin}/api/quotes-v5-cache?symbols=${symbols.join(',')}`),cached=await cacheRead(cache,key);if(cached)return cached;
-  const response=json({quotes:await fetchSpark(symbols),source:'Yahoo Finance public market data',fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public, max-age=60');return cacheWrite(cache,key,response);
+  // recent=N：只回最近 N 根日 K（排行只需要約一百根；個股圖表要完整歷史時不帶這個參數）
+  const recent=Math.max(0,Math.min(400,Number(url.searchParams.get('recent'))||0));
+  const cache=caches.default,key=new Request(`${url.origin}/api/quotes-v5-cache?symbols=${symbols.join(',')}${recent?'&recent='+recent:''}`),cached=await cacheRead(cache,key);if(cached)return cached;
+  let quotesOut=await fetchSpark(symbols);if(recent>=20)quotesOut=Object.fromEntries(Object.entries(quotesOut||{}).map(([k,q])=>[k,q?.bars?.length>recent?{...q,bars:q.bars.slice(-recent),series:(q.series||[]).slice(-recent)}:q]));
+  const response=json({quotes:quotesOut,source:'Yahoo Finance public market data',fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public, max-age=60');return cacheWrite(cache,key,response);
 }
 function normalizeIntraday(symbol,response,now=Date.now()){
  const meta=response?.meta||{},quote=response?.indicators?.quote?.[0]||{},timestamps=response?.timestamp||[],tz=meta.exchangeTimezoneName||(/\.(TW|TWO)$/.test(symbol)?'Asia/Taipei':'America/New_York'),open=/\.(TW|TWO)$/.test(symbol)?9*60:9*60+30;
