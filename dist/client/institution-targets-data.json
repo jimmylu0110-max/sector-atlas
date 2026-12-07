@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-04",
+  "checkedAt": "2026-12-07",
   "targets": {
     "2330.TW": [
       {
@@ -210,6 +210,21 @@
         "action": "首次／未標示",
         "previous": null,
         "headline": "台達電漲停原因找到了！小摩「看好這項合作」喊加碼：目標價2150元",
+        "auto": true
+      }
+    ],
+    "2408.TW": [
+      {
+        "institution": "高盛",
+        "price": 399,
+        "date": "2026-12-07",
+        "source": "https://news.google.com/rss/articles/CBMiV0FVX3lxTFBIc2lBMWVYWGZJZThrWjNVN280a29tTHBRQTNUdUpLWTlvNVFZU2Rsd1o5dTBPb19rZjVmTnB2U1hXaUQxRlJpaTk0UWRMYUlSNko0b2NKVQ?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": null,
+        "headline": "本益比3.5倍！ 南亞科目標價僅399元 高盛全說了",
         "auto": true
       }
     ]
