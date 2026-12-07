@@ -1,0 +1,24 @@
+name: long-history
+# 一次性（或手動）回補全市場兩年日 K，供產業指數與個股長期 K 線使用
+on:
+  workflow_dispatch:
+    inputs:
+      from: {description: '起始日 YYYY-MM-DD', default: '2024-11-01'}
+      to: {description: '結束日（空白＝今天）', default: ''}
+permissions: {contents: write}
+concurrency: {group: market-data-write, cancel-in-progress: false}
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node scripts/backfill-long-history.mjs "${{ inputs.from }}" ${{ inputs.to }}
+      - run: |
+          git config user.name "long-history bot"; git config user.email "actions@users.noreply.github.com"
+          git add dist/client/data/long
+          git diff --cached --quiet && exit 0
+          git commit -m "全市場兩年日 K 歷史回補" -q
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 10; done
