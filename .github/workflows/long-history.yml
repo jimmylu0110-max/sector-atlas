@@ -2,6 +2,8 @@ name: long-history
 # 一次性（或手動）回補全市場兩年日 K，分三段依序跑、每段各自存檔，避免一次跑太久被中斷
 on:
   workflow_dispatch:
+    inputs:
+      ranges: {description: 'JSON 例如 [["2026-08-01","2026-10-12"]]（空白＝預設三段）', default: ''}
 permissions: {contents: write}
 jobs:
   backfill:
@@ -11,7 +13,7 @@ jobs:
       max-parallel: 1
       fail-fast: false
       matrix:
-        range: [['2024-11-01','2025-05-31'],['2025-06-01','2025-12-31'],['2026-01-01','2026-07-31']]
+        range: ${{ fromJSON(inputs.ranges || '[["2024-11-01","2025-05-31"],["2025-06-01","2025-12-31"],["2026-01-01","2026-07-31"]]') }}
     steps:
       - uses: actions/checkout@v4
         with: {ref: main}
