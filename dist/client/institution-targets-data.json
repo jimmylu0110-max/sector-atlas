@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-07",
+  "checkedAt": "2026-12-08",
   "targets": {
     "2330.TW": [
       {
@@ -214,6 +214,19 @@
       }
     ],
     "2408.TW": [
+      {
+        "institution": "高盛",
+        "price": 398,
+        "date": "2026-12-08",
+        "source": "https://news.google.com/rss/articles/CBMibEFVX3lxTE1NeWhVb0QtX0R3RElkaHJIU2hjTW15TWpCc1BuT3ZFOS1GdEM2LXBoQnJJTFIwUzNocGlnNDFPVzhYRGEzNkZ1Rlp2ZWdqRHBMY2xTRHRueC1rdFMwT0xYbVQtRHJlMkhHejN4QQ?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": 399,
+        "headline": "南亞科 11 月營收續創新高！高盛估明年首季季增 19%，目標價 398 元",
+        "auto": true
+      },
       {
         "institution": "高盛",
         "price": 399,
