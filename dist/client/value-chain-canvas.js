@@ -112,6 +112,12 @@ function cardMarkup(n,x,i,companies,top) {
     '<span class="node-reps">'+(reps?'<small>收錄</small>'+esc(reps):esc(n.detail))+'</span><span class="node-meta">'+esc(n.caption)+'</span></button>';
 }
 
+function networkCard(n,x,top) {
+  const market=n.markets.length?n.markets.join('／'):'產業環節';
+  return '<button type="button" class="vc-network-node" data-vc-node="'+esc(n.key)+'" aria-pressed="false" style="top:'+top+'px;left:'+x+'px">'+
+    '<small>'+esc(market)+'</small><b>'+esc(n.name)+'</b></button>';
+}
+
 export function createMapSurface(map, companies, onClick) {
   const surface=document.createElement('div');
   surface.className='vc-map-surface';
@@ -135,7 +141,7 @@ export function createMapSurface(map, companies, onClick) {
     const groups=graph.flows.map((edge,i)=>{
       const src=edge.from.map(k=>box.get(k)), dst=edge.to.map(k=>box.get(k));
       const start=center(src), end=center(dst), mid={x:(start.x+end.x)/2,y:(start.y+end.y)/2};
-      const makePath=(a,b,arrow)=>'<path d="'+path(a,b)+'"'+(arrow?' marker-end="url(#vc-arrow)"':'')+'/>';
+      const makePath=(a,b,arrow)=>'<path d="'+path(a,b)+'"'+(arrow&&(!graph.network||edge.kind==='flow')?' marker-end="url(#vc-arrow)"':'')+'/>';
       let paths;
       if (src.length>1 && dst.length>1) {
         // The source connects two sets. A junction keeps the group intact.
@@ -157,22 +163,36 @@ export function createMapSurface(map, companies, onClick) {
       const hot=edge.from.includes(selection)||edge.to.includes(selection);
       if (hot) [...edge.from,...edge.to].forEach(k=>near.add(k));
       edgeElements[i]?.classList.toggle('hot',hot);
+      if (graph.network) {
+        edgeElements[i]?.classList.toggle('incoming',hot&&edge.to.includes(selection));
+        edgeElements[i]?.classList.toggle('outgoing',hot&&edge.from.includes(selection));
+      }
     });
     svg.classList.toggle('has-selection',!!selection);
     for (const [k,el] of elements) {
       el.classList.toggle('selected',k===selection);
-      el.classList.toggle('dim',!!selection && near.size>1 && !near.has(k));
+      el.classList.toggle('dim',!!selection && (graph.network||near.size>1) && !near.has(k));
       el.setAttribute('aria-pressed',String(k===selection));
     }
   }
   function layout(force=false) {
     if (!graph || !map.parentElement.clientWidth) return;
-    const w=map.clientWidth, columns=w<720?2:w<900?3:4;
+    const network=!!graph.network;
+    const maxLane=network?Math.max(1,...graph.lanes.map(l=>l.nodes.length)):0;
+    const netCols=network?(graph.network==='ai'?maxLane:Math.min(8,maxLane)):0;
+    if (network) map.style.setProperty('--vc-network-width',(netCols*176+28)+'px');
+    const w=map.clientWidth, columns=network?netCols:w<720?2:w<900?3:4;
     if (!force && width===w && cols===columns) return;
     width=w;cols=columns;
     surface.style.setProperty('--vc-cols',columns);
-    let y=12, markup='',bands='',index=0;
+    let y=network?22:12, markup='',bands='',index=0;
     for (const [laneIndex,lane] of graph.lanes.entries()) {
+      if (network) {
+        const cells=Math.min(columns,lane.nodes.length), spacing=Math.min(225,(w-28)/cells);
+        bands+='<div class="vc-network-band" style="top:'+y+'px"><span>'+esc(lane.name)+'</span></div>';
+        lane.nodes.forEach((n,i)=>{markup+=networkCard(n,Math.round(14+(i%columns)*spacing),y+32+Math.floor(i/columns)*83);});
+        y+=Math.ceil(lane.nodes.length/columns)*83+46;continue;
+      }
       const span=Math.ceil(lane.nodes.length/columns)*172+22;
       if(graph.stagePath && laneIndex<graph.lanes.length-1) bands+='<div class="vc-stage-rail" style="top:'+y+'px;height:'+span+'px" title="產業階段"></div>';
       bands+='<div class="lane" style="top:'+y+'px"><span>'+esc(lane.name)+'</span></div>';
@@ -194,8 +214,14 @@ export function createMapSurface(map, companies, onClick) {
     if (hit) onClick(hit.dataset.vcNode);
   });
   return {
-    show(g,sel) {const changed=g.identity!==graph?.identity;graph=g;selection=sel||'';layout(changed);highlight(selection);return changed;},
+    show(g,sel) {
+      const changed=g.identity!==graph?.identity;graph=g;selection=sel||'';
+      map.classList.toggle('vc-industry-network',!!g.network);
+      document.body.classList.toggle('vc-network-active',!!g.network);
+      if (!g.network) map.style.removeProperty('--vc-network-width');
+      layout(changed);highlight(selection);return changed;
+    },
     layout,highlight,element:k=>elements.get(k),
-    clear(){graph=null;width=cols=0;selection='';lastSelection=undefined;elements.clear();edgeElements=[];cards.replaceChildren();lanes.replaceChildren();svg.replaceChildren();map.style.removeProperty('--vc-height');}
+    clear(){graph=null;width=cols=0;selection='';lastSelection=undefined;elements.clear();edgeElements=[];cards.replaceChildren();lanes.replaceChildren();svg.replaceChildren();map.style.removeProperty('--vc-height');map.style.removeProperty('--vc-network-width');map.classList.remove('vc-industry-network');document.body.classList.remove('vc-network-active');}
   };
 }

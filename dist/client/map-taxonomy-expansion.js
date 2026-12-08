@@ -202,9 +202,12 @@ openSectorDetail=function(id){
   topicGroup.append(new Option('AI 智慧產業地圖題材',topicMenuValue));
   menu.append(topicGroup);
   const launcher = document.createElement('a');
-  launcher.href = '#value-chain';
+  let lastNetwork=industryFamily;
+  const networkUrl=id=>'#value-chain?network='+encodeURIComponent(id);
+  const entryUrl=()=>networkUrl(lastNetwork)+(lastNetwork==='ai'?'&focus=dc-advanced-packaging':'');
+  launcher.href = entryUrl();
   launcher.className = 'vc-launch';
-  launcher.textContent = '完整產業鏈地圖';
+  launcher.textContent = '產業關係圖';
   bar.prepend(launcher);
   const container = document.createElement('section');
   container.className = 'vc-controls';
@@ -218,13 +221,36 @@ openSectorDetail=function(id){
   bubble.addEventListener('pointerdown',event=>event.stopPropagation());
   viewport.append(bubble);
   const map=document.getElementById('map'), panel=document.getElementById('panel');
-  const placeSide=()=>{if (mobileMap.matches) viewport.after(side);else panel.after(side);};
+  const rail=document.createElement('div');
+  rail.className='vc-network-scroll';rail.tabIndex=0;
+  rail.setAttribute('role','region');rail.setAttribute('aria-label','左右捲動產業關係圖');
+  rail.append(document.createElement('div'));viewport.after(rail);
+  const placeSide=()=>{if (mobileMap.matches) rail.after(side);else panel.after(side);};
   placeSide();
-  let ready, view, activeView=false, styles, camera, frameId=0, autoOpen=true, zoomChoice;
-  try {autoOpen=!localStorage.getItem('atlas-industry-family-v1');} catch {}
+  let ready, view, activeView=false, styles, camera, frameId=0, zoomChoice, networkZoom;
+  let syncedScroll=0;
   const isRoute = () => /^#value-chain(?:\?|$)/.test(location.hash);
   const params = () => new URLSearchParams(location.hash.split('?')[1]);
-  const loadModule=()=>import('/value-chain-view.js?v=20261207topics1');
+  const loadModule=()=>import('/value-chain-view.js?v=20261208net1');
+  const networkShown=()=>activeView && map.classList.contains('vc-industry-network');
+  const networkOrigin=()=>map.offsetLeft+(1-mapZoom)*map.offsetWidth/2;
+  const baseTransform=applyMapTransform;
+  applyMapTransform=function(...args) {
+    const result=baseTransform(...args);
+    if (networkShown()) {
+      map.style.transform='translate('+mapPanX+'px,'+mapPanY+'px) scale('+mapZoom+')';
+      const span=Math.ceil(map.offsetWidth*mapZoom);
+      if (rail.firstChild.style.width!==span+'px') rail.firstChild.style.width=span+'px';
+      const target=Math.min(Math.max(0,span-rail.clientWidth),Math.max(0,-mapPanX-networkOrigin()));
+      if (Math.abs(rail.scrollLeft-target)>1) rail.scrollLeft=target;
+      syncedScroll=rail.scrollLeft;
+    }
+    return result;
+  };
+  rail.addEventListener('scroll',()=>{
+    if (!networkShown()||Math.abs(rail.scrollLeft-syncedScroll)<1) return;
+    mapPanX=-rail.scrollLeft-networkOrigin();applyMapTransform();
+  });
   const renderStock=renderCompany;
   renderCompany=function(co,...args) {
     const result=renderStock.call(this,co,...args);
@@ -284,8 +310,13 @@ openSectorDetail=function(id){
         // The price map can be wider than this graph. Start resize tracking at
         // the new width so its first observer callback cannot move the camera.
         lastVisibleMapGeometry={width:viewport.clientWidth,height:viewport.clientHeight,mapWidth:map.clientWidth};
-        mapZoom=zoomChoice??preferredMapZoom??Math.max(.12,Math.min(1,(viewport.clientWidth-14)/width));
-        mapPanX=Math.min(0,(viewport.clientWidth-width)/2);mapPanY=0;
+        if (networkShown()) {
+          mapZoom=networkZoom??Math.min(1,Math.max(.8,(viewport.clientHeight-55)/Math.max(1,map.offsetHeight)));
+          mapPanX=-networkOrigin();mapPanY=0;
+        } else {
+          mapZoom=zoomChoice??preferredMapZoom??Math.max(.12,Math.min(1,(viewport.clientWidth-14)/width));
+          mapPanX=Math.min(0,(viewport.clientWidth-width)/2);mapPanY=0;
+        }
         applyMapTransform();
       }
       if (!element?.isConnected) return;
@@ -299,15 +330,14 @@ openSectorDetail=function(id){
   }
   // Zoom gestures on source maps do not overwrite a saved camera on the price map.
   const rememberNativeZoom=rememberMapZoom;
-  rememberMapZoom=function(...args){if(activeView){zoomChoice=mapZoom;return;}return rememberNativeZoom(...args);};
+  rememberMapZoom=function(...args){if(networkShown()){networkZoom=mapZoom;return;}if(activeView){zoomChoice=mapZoom;return;}return rememberNativeZoom(...args);};
   new ResizeObserver(()=>{if(activeView && view) view.layout();}).observe(viewport);
   function closeView() {
     if (!activeView) return;
     activeView=false;cancelAnimationFrame(frameId);view?.clear();side.hidden=true;container.hidden=true;
     workspace.classList.remove('vc-showing');document.body.classList.remove('vc-map-active','vc-show-quote');
-    launcher.textContent='完整產業鏈地圖';
-    launcher.href='#value-chain';
-    if (menu.value.startsWith(prefix)) menu.value=industryFamily;
+    launcher.textContent='產業關係圖';
+    launcher.href=entryUrl();menu.value=industryFamily;
     if (camera) {mapZoom=camera.zoom;mapPanX=camera.x;mapPanY=camera.y;camera=null;lastVisibleMapGeometry=null;applyMapTransform();}
     requestAnimationFrame(()=>{if (!activeView && viewport.clientWidth && typeof ensureMapSurface==='function') ensureMapSurface();});
   }
@@ -315,20 +345,22 @@ openSectorDetail=function(id){
     if (!isRoute()) {closeView();return;}
     if (!activeView) camera={zoom:mapZoom,x:mapPanX,y:mapPanY};
     goMap();
-    const route = params(), id = route.get('chain');
-    menu.value=route.get('topics')==='ai'||id?.startsWith('ai-')?topicMenuValue:prefix+(families.some(([key])=>key===id)?id:'');
+    const route = params(), id = route.get('chain'), network=route.get('network');
+    if(network) lastNetwork=industryFamilies.some(([key])=>key===network)?network:'ai';
+    menu.value=network?lastNetwork:route.get('topics')==='ai'||id?.startsWith('ai-')?topicMenuValue:prefix+(families.some(([key])=>key===id)?id:'');
     activeView=true;container.hidden=false;workspace.classList.add('vc-showing');
-    launcher.textContent='返回原分類';launcher.href='#';
+    launcher.textContent='強度地圖';launcher.href='#strength-map';
     if (!styles) {
       styles=new Promise((resolve,reject)=>{
-        const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/value-chain-map.css?v=20261206c';
+        const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/value-chain-map.css?v=20261208net1';
         sheet.onload=resolve;sheet.onerror=()=>{sheet.remove();styles=undefined;reject(Error('map stylesheet'));};document.head.append(sheet);
       });
     }
     if (!ready) {
       container.textContent='正在載入產業地圖…';
       ready=Promise.all([styles,loadModule()]).then(([,module])=>
-        module.createValueChainView(container,officialStockIdentity,{map,viewport,side,bubble,dialog:sectorDialog,showQuote,showSide,frame},referenceIndustryTopics));
+        module.createValueChainView(container,officialStockIdentity,{map,viewport,side,bubble,dialog:sectorDialog,showQuote,showSide,frame,
+          networks:{families:industryFamilies,groups:chain,aiIds:dcMapIds,edges,members:parseCompanies,evidence:productFlowEvidence,markets:dcCountryNames}},referenceIndustryTopics));
     }
     try {
       view=await ready;
@@ -343,25 +375,20 @@ openSectorDetail=function(id){
       retry.onclick=follow;container.append(retry);
     }
   }
-  function leave() {
-    if (isRoute()) history.replaceState(history.state,'',location.pathname+location.search);
-    closeView();
-  }
-  launcher.addEventListener('click',event=>{
-    if (event.ctrlKey||event.metaKey||event.shiftKey||event.altKey) return;
-    if (activeView) {event.preventDefault();autoOpen=false;leave();}
-  });
   menu.addEventListener('change',event=>{
     if (menu.value.startsWith(prefix)) {
       event.stopPropagation();
       const id=menu.value.slice(prefix.length);
       const next=id==='topics'?'#value-chain?topics=ai':'#value-chain'+(id?'?chain='+encodeURIComponent(id):'');
       if (location.hash===next) follow(); else location.hash=next;
-    } else {autoOpen=false;if (activeView) leave();}
+    } else if (activeView && industryFamilies.some(([key])=>key===menu.value)) {
+      event.stopPropagation();const next=networkUrl(menu.value);
+      if (next===location.hash) follow();else location.hash=next;
+    }
   });
   document.addEventListener('click',event=>{
-    if (autoOpen && !location.hash && !activeView &&
-        event.target.closest('button[data-desktop-destination="map"],button[data-mobile-destination="map"]')) location.hash='value-chain';
+    if (!activeView && !isRoute() &&
+        event.target.closest('button[data-desktop-destination="map"],button[data-mobile-destination="map"]')) location.hash=entryUrl();
   });
   window.addEventListener('hashchange',follow);
   mobileMap.addEventListener('change', event => {
@@ -371,8 +398,11 @@ openSectorDetail=function(id){
       if (activeView && isRoute()) goMap();
     });
   });
-  if (isRoute()) {
-    if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',follow,{once:true});
-    else follow();
+  function start() {
+    if (isRoute()) {follow();return;}
+    const destination=mobileMap.matches?document.body.dataset.mobileDestination:document.body.dataset.desktopDestination;
+    if (!location.hash && destination==='map') location.hash=entryUrl();
   }
+  if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
 })();
