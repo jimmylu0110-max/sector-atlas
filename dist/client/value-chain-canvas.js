@@ -147,11 +147,21 @@ export function createMapSurface(map, companies, onClick) {
         // The source connects two sets. A junction keeps the group intact.
         paths=src.map(r=>makePath(anchor(r,mid,true),mid,false)).join('')+dst.map(r=>makePath(mid,anchor(r,mid,false),true)).join('')+
           '<circle cx="'+mid.x+'" cy="'+mid.y+'" r="3"/>';
-      } else paths=src.flatMap(a=>dst.map(b=>makePath(anchor(a,b,true),anchor(b,a,false),true))).join('');
+      } else paths=src.flatMap(a=>dst.map(b=>{
+        if (graph.network && matching(a,b) && Math.abs(a.x-b.x)>a.w*1.55) {
+          // Long links use the gap below a band rather than crossing other cards.
+          const direction=Math.sign(b.x-a.x), x=a.x+22*direction, end=b.x-22*direction;
+          const y=a.y+a.h/2, bend=y+20+i%3*5;
+          return '<path d="M'+x+' '+y+' C'+x+' '+bend+' '+end+' '+bend+' '+end+' '+y+'"'+
+            (edge.kind==='flow'?' marker-end="url(#vc-arrow)"':'')+'/>';
+        }
+        return makePath(anchor(a,b,true),anchor(b,a,false),true);
+      })).join('');
       return '<g data-vc-edge="'+i+'" class="vc-edge '+edge.kind+'"><title>'+esc(edge.label)+'</title>'+paths+
         '<text x="'+mid.x+'" y="'+(mid.y-6)+'" text-anchor="middle">'+esc(edge.label)+'</text></g>';
     });
-    svg.innerHTML='<defs><marker id="vc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="context-stroke"/></marker></defs>'+groups.join('');
+    const marker=(id,color)=>'<marker id="'+id+'" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" style="fill:'+color+';stroke:none"/></marker>';
+    svg.innerHTML='<defs>'+marker('vc-arrow','context-stroke')+(graph.network?marker('vc-net-in','var(--accent,#31af8b)')+marker('vc-net-out','#c78628'):'')+'</defs>'+groups.join('');
     edgeElements=[...svg.querySelectorAll('[data-vc-edge]')];
   }
   function highlight(key,force=false) {
@@ -185,13 +195,13 @@ export function createMapSurface(map, companies, onClick) {
     if (!force && width===w && cols===columns) return;
     width=w;cols=columns;
     surface.style.setProperty('--vc-cols',columns);
-    let y=network?22:12, markup='',bands='',index=0;
+    let y=network?10:12, markup='',bands='',index=0;
     for (const [laneIndex,lane] of graph.lanes.entries()) {
       if (network) {
         const cells=Math.min(columns,lane.nodes.length), spacing=Math.min(225,(w-28)/cells);
         bands+='<div class="vc-network-band" style="top:'+y+'px"><span>'+esc(lane.name)+'</span></div>';
-        lane.nodes.forEach((n,i)=>{markup+=networkCard(n,Math.round(14+(i%columns)*spacing),y+32+Math.floor(i/columns)*83);});
-        y+=Math.ceil(lane.nodes.length/columns)*83+46;continue;
+        lane.nodes.forEach((n,i)=>{markup+=networkCard(n,Math.round(14+(i%columns)*spacing),y+25+Math.floor(i/columns)*77);});
+        y+=Math.ceil(lane.nodes.length/columns)*77+32;continue;
       }
       const span=Math.ceil(lane.nodes.length/columns)*172+22;
       if(graph.stagePath && laneIndex<graph.lanes.length-1) bands+='<div class="vc-stage-rail" style="top:'+y+'px;height:'+span+'px" title="產業階段"></div>';

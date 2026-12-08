@@ -231,7 +231,7 @@ openSectorDetail=function(id){
   let syncedScroll=0;
   const isRoute = () => /^#value-chain(?:\?|$)/.test(location.hash);
   const params = () => new URLSearchParams(location.hash.split('?')[1]);
-  const loadModule=()=>import('/value-chain-view.js?v=20261208net1');
+  const loadModule=()=>import('/value-chain-view.js?v=20261208net2');
   const networkShown=()=>activeView && map.classList.contains('vc-industry-network');
   const networkOrigin=()=>map.offsetLeft+(1-mapZoom)*map.offsetWidth/2;
   const baseTransform=applyMapTransform;
@@ -244,6 +244,7 @@ openSectorDetail=function(id){
       const target=Math.min(Math.max(0,span-rail.clientWidth),Math.max(0,-mapPanX-networkOrigin()));
       if (Math.abs(rail.scrollLeft-target)>1) rail.scrollLeft=target;
       syncedScroll=rail.scrollLeft;
+      map.style.setProperty('--vc-band-offset',Math.round(target/mapZoom)+'px');
     }
     return result;
   };
@@ -300,18 +301,27 @@ openSectorDetail=function(id){
     renderAll();
   }
   function showSide() {document.body.classList.remove('vc-show-quote');}
+  function sizeNetworkViewport() {
+    if (!networkShown() || mapFocus) return;
+    const buttons=document.querySelectorAll('button[data-desktop-destination="map"],button[data-mobile-destination="map"]');
+    const bottom=[...buttons].map(button=>button.getBoundingClientRect())
+      .filter(rect=>rect.height && rect.top>innerHeight/2).reduce((limit,rect)=>Math.min(limit,rect.top),innerHeight);
+    const top=Math.max(0,viewport.getBoundingClientRect().top);
+    viewport.style.setProperty('--vc-network-window',Math.round(Math.max(270,Math.min(740,bottom-top-19)))+'px');
+  }
   function frame(element,reset) {
     cancelAnimationFrame(frameId);
     frameId=requestAnimationFrame(()=>{
       if (!activeView || !viewport.clientWidth) return;
-      view?.layout();
+      sizeNetworkViewport();view?.layout();
       if (reset) {
         const width=map.offsetWidth;
         // The price map can be wider than this graph. Start resize tracking at
         // the new width so its first observer callback cannot move the camera.
         lastVisibleMapGeometry={width:viewport.clientWidth,height:viewport.clientHeight,mapWidth:map.clientWidth};
         if (networkShown()) {
-          mapZoom=networkZoom??Math.min(1,Math.max(.8,(viewport.clientHeight-55)/Math.max(1,map.offsetHeight)));
+          const toolsHeight=viewport.querySelector('.map-tools').offsetHeight;
+          mapZoom=networkZoom??Math.min(1,Math.max(.78,(viewport.clientHeight-toolsHeight-7)/Math.max(1,map.offsetHeight)));
           mapPanX=-networkOrigin();mapPanY=0;
         } else {
           mapZoom=zoomChoice??preferredMapZoom??Math.max(.12,Math.min(1,(viewport.clientWidth-14)/width));
@@ -332,6 +342,7 @@ openSectorDetail=function(id){
   const rememberNativeZoom=rememberMapZoom;
   rememberMapZoom=function(...args){if(networkShown()){networkZoom=mapZoom;return;}if(activeView){zoomChoice=mapZoom;return;}return rememberNativeZoom(...args);};
   new ResizeObserver(()=>{if(activeView && view) view.layout();}).observe(viewport);
+  window.addEventListener('resize',()=>{if(networkShown()) frame(map.querySelector('.vc-network-node.selected'),true);});
   function closeView() {
     if (!activeView) return;
     activeView=false;cancelAnimationFrame(frameId);view?.clear();side.hidden=true;container.hidden=true;
@@ -352,7 +363,7 @@ openSectorDetail=function(id){
     launcher.textContent='強度地圖';launcher.href='#strength-map';
     if (!styles) {
       styles=new Promise((resolve,reject)=>{
-        const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/value-chain-map.css?v=20261208net1';
+        const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/value-chain-map.css?v=20261208net2';
         sheet.onload=resolve;sheet.onerror=()=>{sheet.remove();styles=undefined;reject(Error('map stylesheet'));};document.head.append(sheet);
       });
     }

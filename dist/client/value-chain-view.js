@@ -1,6 +1,6 @@
-import {projectMap,createMapSurface} from './value-chain-canvas.js?v=20261208net1';
+import {projectMap,createMapSurface} from './value-chain-canvas.js?v=20261208net2';
 import {makeReferenceChains,disclosedSupply} from './value-chain-topics.js?v=20261207topics1';
-import {createIndustryNetworks} from './industry-network.js?v=20261208net1';
+import {createIndustryNetworks} from './industry-network.js?v=20261208net2';
 const sourceHome = 'https://ic.tpex.org.tw/index.php';
 const sourceChain = id => 'https://ic.tpex.org.tw/introduce.php?ic=' + encodeURIComponent(id);
 const referenceHome = 'https://aistockmap.com/';
@@ -93,6 +93,9 @@ export async function createValueChainView(root, siteDirectory, native,reference
   let limit = 36;
   root.innerHTML = `<nav class="vc-network-nav" aria-label="切換產業關係圖">${networks.navigation.map(f=>`<a data-network-tab="${escape(f.id)}" href="${escape(urlFor({network:f.id}))}">${escape(f.name)}</a>`).join('')}</nav><div class="vc-toolbar"><a href="#value-chain" class="vc-home">全部產業鏈</a>${link('參考站題材',{topics:'ai'},'vc-home')}<span class="vc-location"></span><label class="vc-search"><span>搜尋地圖</span><input type="search" autocomplete="off" placeholder="股票代號、公司或產品" aria-label="搜尋股票代號、公司或產品"></label></div><div class="vc-results" hidden></div>`;
   const input = root.querySelector('input');
+  const strengthLink=document.createElement('a');
+  strengthLink.href='#strength-map';strengthLink.className='vc-home vc-network-strength';
+  strengthLink.textContent='強度地圖';root.querySelector('.vc-toolbar').prepend(strengthLink);
   const searchResults = root.querySelector('.vc-results');
   const {map,side,dialog,viewport,bubble}=native;
   const data={chains,byChain,companies,directory,positions,disclosures};
