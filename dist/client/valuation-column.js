@@ -19,6 +19,7 @@
  function cell(co){
   if(co.market!=='TW')return `<td class="val-col"><span class="vc-line vc-muted">海外不適用</span></td>`;
   const i=info(co);if(!i)return `<td class="val-col" title="虧損、資料不足或剛上市，官方未提供本益比"><span class="vc-line vc-muted">本益比 —</span><small class="vc-line vc-muted">虧損或資料不足</small></td>`;
+  if(i.cur>100)return `<td class="val-col" title="本益比 ${x(i.cur)} 倍：近四季獲利很低，本益比失真，不判斷高低"><span class="vc-line">${x(i.cur)}倍 <b class="vc-tag v-mid">失真</b></span><small class="vc-line vc-muted">獲利偏低，不比較</small></td>`;
   const t=tier(i.pct),ft=tier(i.fwdPct);
   const title=`目前本益比 ${x(i.cur)} 倍，在近三年 ${i.n} 個交易日中位於第 ${Math.round(i.pct)} 百分位（0＝最便宜、100＝最貴）。歷史 P20 ${x(i.dec[1])}、P50 ${x(i.dec[4])}、P80 ${x(i.dec[7])} 倍。`+(i.fwd?` 預估本益比 ${x(i.fwd.pe)} 倍（${i.fwd.year?String(i.fwd.year).slice(0,4)+' 年':''}分析師預估 EPS），相當於歷史第 ${Math.round(i.fwdPct)} 百分位。`:' 沒有預估 EPS 資料。');
   return `<td class="val-col" title="${esc(title)}"><span class="vc-line">${x(i.cur)}倍 <b class="vc-tag ${t[1]}">${t[0]}</b> <small>${Math.round(i.pct)}%</small></span><small class="vc-line">${i.fwd?`預估 ${x(i.fwd.pe)}倍 <b class="vc-tag ${ft[1]}">${ft[0]}</b>`:'<span class="vc-muted">預估 —</span>'}</small></td>`;
@@ -26,7 +27,11 @@
  rankingColumns.push(['valuation','估值']);
  setTimeout(()=>{try{if(typeof rankDefaultOrder!=='undefined'&&!rankDefaultOrder.includes('valuation')){const i=rankDefaultOrder.indexOf('reportStatus');rankDefaultOrder.splice(i>=0?i+1:rankDefaultOrder.length,0,'valuation')}if(typeof rankOptions!=='undefined'&&!rankOptions.order.includes('valuation')){const i=rankOptions.order.indexOf('reportStatus');rankOptions.order.splice(i>=0?i+1:rankOptions.order.length,0,'valuation');try{const saved=JSON.parse(localStorage.getItem('atlas-ranking-fields-v1')||'null');if(saved?.hidden?.includes('valuation')&&!rankOptions.hidden.includes('valuation'))rankOptions.hidden.push('valuation');const so=saved?.order?.indexOf('valuation');if(so>=0){rankOptions.order=rankOptions.order.filter(k=>k!=='valuation');rankOptions.order.splice(Math.min(so,rankOptions.order.length),0,'valuation')}}catch{}if(typeof renderMomentumBoard==='function')renderMomentumBoard()}}catch{}},0);
  // 排序：依目前本益比百分位（低到高＝便宜到貴）
- const baseSort=rankingSortValue;rankingSortValue=function(co,key,item={}){if(key==='valuation'){const i=co.market==='TW'?info(co):null;return i&&Number.isFinite(i.pct)?i.pct:null}return baseSort(co,key,item)};
+ const baseSort=rankingSortValue;rankingSortValue=function(co,key,item={}){if(key==='valuation'){const i=co.market==='TW'?info(co):null;if(!i||!Number.isFinite(i.pct)||i.cur>100)return null;return i.pct+Math.min(0.99,i.cur/(i.dec[4]||i.cur)/10)}return baseSort(co,key,item)};
+ // 依估值排序時：只重排目前這份排行（例如動能前 100 名）裡的股票，不要變成全市場本益比排行
+ if(typeof sortRankingRows==='function'){const baseRows=sortRankingRows;sortRankingRows=function(rows,scope,defaultSort){const st=typeof rankingSortStates!=='undefined'?rankingSortStates.get(scope):null;if(st?.key!=='valuation')return baseRows(rows,scope,defaultSort);
+  rows.sort(defaultSort);const keep=Math.min(rows.length,100),head=rows.slice(0,keep),tail=rows.slice(keep),mul=st.dir==='asc'?1:-1,val=new Map(head.map(r=>[r.co.yahoo,rankingSortValue(r.co,'valuation',r)]));
+  head.sort((a,b)=>{const av=val.get(a.co.yahoo),bv=val.get(b.co.yahoo);if(av==null&&bv==null)return 0;if(av==null)return 1;if(bv==null)return -1;return (av-bv)*mul});rows.length=0;rows.push(...head,...tail);return rows}}
  const baseCells=rankingCells;rankingCells=function(co){return baseCells(co)+cell(co)};
  const st=document.createElement('style');st.textContent=`
 td.val-col{max-width:11em;min-width:0;overflow:hidden;font-size:12px}
