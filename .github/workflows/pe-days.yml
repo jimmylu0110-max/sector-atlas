@@ -17,11 +17,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: node scripts/fetch-pe-days.mjs ${{ inputs.days || '5' }}
+      - run: node scripts/build-pe-stats.mjs
       - name: Commit if changed
         run: |
           git config user.name "pe-days bot"
           git config user.email "bot@users.noreply.github.com"
-          git add dist/client/data/pe
+          git add dist/client/data/pe dist/client/data/pe-stats.json
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "官方個股日本益比 $(date -u +%F)"
           for i in 1 2 3 4 5; do git pull --rebase -q && git push && break; sleep 8; done
