@@ -230,6 +230,19 @@
       {
         "institution": "高盛",
         "price": 398,
+        "date": "2026-12-09",
+        "source": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE90UjhiN3h1bUZUV0VYa24ya2prZ0dFWTcyZFU1cmVqM05SRkNnajZsN0FPeDVPcUZ0Y3hteFNWMVpQNXpmWGZpOFpfc0E1SnhicFFJMXFhMGhJRzRaRGtINA?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "下修",
+        "previous": 398,
+        "headline": "焦點股／高盛目標價微降至398元南亞科挫逾半根跌停板| 產經",
+        "auto": true
+      },
+      {
+        "institution": "高盛",
+        "price": 398,
         "date": "2026-12-08",
         "source": "https://news.google.com/rss/articles/CBMibEFVX3lxTE1NeWhVb0QtX0R3RElkaHJIU2hjTW15TWpCc1BuT3ZFOS1GdEM2LXBoQnJJTFIwUzNocGlnNDFPVzhYRGEzNkZ1Rlp2ZWdqRHBMY2xTRHRueC1rdFMwT0xYbVQtRHJlMkhHejN4QQ?oc=5",
         "sourceType": "媒體轉述",
