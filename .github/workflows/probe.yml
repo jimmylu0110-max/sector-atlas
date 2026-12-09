@@ -3,13 +3,20 @@ on: workflow_dispatch
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
+      - run: npm i playwright@1 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
       - run: |
-          curl -s -o /dev/null -w "curl ip=%{remote_ip} code=%{http_code}\n" -m 30 https://api.ipify.org; curl -s -m 20 https://api.ipify.org; echo
-          for i in 1 2 3; do curl -s -o /dev/null -w "curl mops %{http_code} %{time_total}\n" -m 40 -A "Mozilla/5.0" -X POST "https://mopsov.twse.com.tw/mops/web/ajax_t163sb20" --data "encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y&TYPEK=otc&year=115&season=03"; sleep 2; done
-          node -e "
-          (async()=>{for(let i=0;i<3;i++){try{const r=await fetch('https://mopsov.twse.com.tw/mops/web/ajax_t163sb20',{method:'POST',headers:{'user-agent':'Mozilla/5.0','content-type':'application/x-www-form-urlencoded'},body:'encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y&TYPEK=otc&year=115&season=03',signal:AbortSignal.timeout(40000)});console.log('node',r.status,(await r.text()).length)}catch(e){console.log('node err',e.message,e.cause?.code,e.cause?.message)}}})()"
-          node -e "fetch('https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap07_O_ci').then(r=>r.json()).then(d=>console.log('tpex bs',d.length,JSON.stringify(d[0]).slice(0,400))).catch(e=>console.log('tpex err',e.message))"
+          cat > p.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const b=await chromium.launch();const pg=await b.newPage({viewport:{width:1400,height:900}});const errs=[];pg.on('pageerror',e=>errs.push(e.message));
+          await pg.goto('https://sector-atlas.jimmylu0110.workers.dev/?v=val'+Date.now(),{waitUntil:'domcontentloaded'});await pg.waitForTimeout(25000);
+          const r=await pg.evaluate(()=>{const heads=[...document.querySelectorAll('#momentumBoard th')].map(t=>t.textContent.trim()).slice(0,20);const cells=[...document.querySelectorAll('#momentumBoard td.val-col')].slice(0,6).map(t=>t.innerText.replace(/\s+/g,' '));return {heads,cells,n:document.querySelectorAll('#momentumBoard td.val-col').length,stats:!!document.querySelector('#momentumBoard')}});
+          console.log(JSON.stringify(r,null,1));console.log('errors',errs.slice(0,5));
+          await pg.screenshot({path:'shot.png'});await b.close();
+          JS
+          node p.mjs
+      - uses: actions/upload-artifact@v4
+        with: {name: shot, path: shot.png}
