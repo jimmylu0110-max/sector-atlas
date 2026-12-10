@@ -3,6 +3,8 @@ name: mops-financials
 on:
   # 每天 18:35、22:35 由 Cloudflare 準時觸發（見伺服器 GH_DISPATCH_SLOTS），不再靠 GitHub 排程
   workflow_dispatch:
+    inputs:
+      monthly: {description: '月營收補齊：auto＝只在晚上跑；force＝現在就跑', default: 'auto'}
 permissions:
   contents: write
 concurrency: {group: mops-financials, cancel-in-progress: false}
@@ -15,6 +17,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: node scripts/fetch-mops-financials.mjs
+      - name: 月營收歷史檔補齊（每天晚上一次；內容沒變不會改檔）
+        run: |
+          H=$(TZ=Asia/Taipei date +%H)
+          if [ "${{ inputs.monthly }}" = force ] || [ "$H" -ge 21 ]; then node scripts/update-monthly-revenue.mjs; else echo skip; fi
+        continue-on-error: true
       - name: 官方資產負債與現金流細項（每次最多 40 分鐘，只抓已申報但還沒抓過的公司）
         run: node scripts/fetch-mops-detail.mjs --minutes=40
         continue-on-error: true
@@ -22,7 +29,7 @@ jobs:
         run: |
           git config user.name "mops bot"
           git config user.email "bot@users.noreply.github.com"
-          git add dist/client/data/mops
+          git add dist/client/data/mops dist/client/monthly-revenue.json
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "官方季度財報與資產負債、現金流（公開資訊觀測站）$(date -u +%F)"
           for i in 1 2 3 4 5; do git pull --rebase -q && git push && break; sleep 8; done

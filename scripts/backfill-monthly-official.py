@@ -5,7 +5,12 @@ root=pathlib.Path(__file__).resolve().parents[1];path=root/'dist/client/monthly-
 def fetch(task):
  period,market,group=task;y,m=divmod(period,12);m+=1;url=f'https://mopsov.twse.com.tw/nas/t21/{market}/t21sc03_{y-1911}_{m}_{group}.html'
  try:
-  text=urllib.request.urlopen(url,timeout=30).read().decode('big5','replace');rows=[]
+  text=None
+  for attempt in range(3):
+   try:text=urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 SectorAtlas/1.0'}),timeout=40).read().decode('big5','replace');break
+   except Exception:time.sleep(5*(attempt+1))
+  if text is None:raise Exception('fetch failed')
+  rows=[]
   for tr in re.findall(r'<tr\b[^>]*>(.*?)</tr>',text,re.S|re.I):
    t=[html.unescape(re.sub('<[^>]+>','',v)).strip() for v in re.findall(r'<td\b[^>]*>(.*?)</td>',tr,re.S|re.I)]
    if len(t)<7 or not re.fullmatch(r'\d{4,6}',t[0]):continue
