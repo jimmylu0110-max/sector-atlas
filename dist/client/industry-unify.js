@@ -41,7 +41,7 @@
  const loadTpex=()=>tpex||(tpex=fetch('/value-chain-data.json').then(r=>r.ok?r.json():null).catch(()=>null));
  function tpexMatches(data,symbols){
   const out=[];
-  for(const c of data?.chains||[])for(const st of c.stages||[])for(const role of st.roles||[]){
+  for(const c of data?.chains||[])if(c.name!=='其他')for(const st of c.stages||[])for(const role of st.roles||[]){
    const leaves=role.children?.length?role.children:[role];
    for(const leaf of leaves){const m=new Set(leaf.members||[]);let k=0;for(const s of symbols)if(m.has(s))k++;
     if(k>=2||(k===1&&symbols.size===1))out.push({chain:c,name:leaf===role?role.name:`${role.name}・${leaf.name}`,k,n:m.size})}

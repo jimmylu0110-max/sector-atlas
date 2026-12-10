@@ -36,8 +36,10 @@ const heads=JSON.parse(fs.readFileSync('dist/client/data/news/headlines.json','u
 let prev={};try{prev=JSON.parse(fs.readFileSync(STATE,'utf8'))||{}}catch{}
 const today=new Date().toISOString().slice(0,10),ago=d=>(Date.parse(today)-Date.parse(d))/864e5;
 const evidence={};
+// 人工排除：新聞把公司連到不符本業的板塊（6199 天品的液冷潔淨不是伺服器組裝）
+const BLOCK={'6199':['server']};
 // 舊證據保留到 KEEP 天
-for(const [sym,groups] of Object.entries(prev))for(const [gid,list] of Object.entries(groups)){const keep=list.filter(x=>ago(x.date)<=KEEP);if(keep.length)((evidence[sym]??={})[gid]=keep)}
+for(const [sym,groups] of Object.entries(prev))for(const [gid,list] of Object.entries(groups)){if(BLOCK[sym]?.includes(gid))continue;const keep=list.filter(x=>ago(x.date)<=KEEP);if(keep.length)((evidence[sym]??={})[gid]=keep)}
 for(const [code,entry] of Object.entries(heads)){
  const co=byCode.get(code);if(!co)continue;
  for(const h of entry.rows||[]){
@@ -45,7 +47,7 @@ for(const [code,entry] of Object.entries(heads)){
   const others=names.filter(n=>n!==co.name&&!co.name.includes(n)&&!n.includes(co.name)&&title.includes(n)).length;if(others>=2)continue;
   if(/買賣超|漲幅排行|跌幅排行|週轉率|成交量排行|注意股|處置股/.test(title))continue;
   const plain=title.split(co.name).join('＊');
-  for(const [gid,label,re] of THEMES){if(!re.test(plain))continue;const list=((evidence[code]??={})[gid]??=[]);if(!list.some(x=>x.title===h.title))list.push({title:h.title,date:h.date,publisher:h.publisher||'',url:h.source||''})}
+  for(const [gid,label,re] of THEMES){if(!re.test(plain)||BLOCK[code]?.includes(gid))continue;const list=((evidence[code]??={})[gid]??=[]);if(!list.some(x=>x.title===h.title))list.push({title:h.title,date:h.date,publisher:h.publisher||'',url:h.source||''})}
  }
 }
 const rows={};

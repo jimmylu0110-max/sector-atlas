@@ -129,7 +129,7 @@ export async function createValueChainView(root, siteDirectory, native,reference
   }
   function chainSources(c,role) {
     if (!c.topic) return sourceLink('櫃買中心分類與名單',sourceChain(c.id));
-    const refs=[(c.source?sourceLink('AI 智慧產業地圖 · 題材參考',c.source):'使用者提供的分類表')+'（查閱 '+escape(c.checked)+'）'];
+    const refs=[(c.source?sourceLink('AI 智慧產業地圖 · 題材參考',c.source):((globalThis.referenceTopicSourceNote||{})[String(c.id).replace(/^ai-/,'')]||'使用者提供的分類表'))+'（查閱 '+escape(c.checked)+'）'];
     for (const [title,href] of role?.evidence || []) refs.push(sourceLink(title,href));
     return refs.join(' · ');
   }
