@@ -3,13 +3,25 @@ on: workflow_dispatch
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm i playwright@1 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
       - run: |
-          curl -s -m 60 "https://sector-atlas.jimmylu0110.workers.dev/api/monthly-revenue-latest" | python3 -c "
-          import sys,json,collections
-          d=json.load(sys.stdin);c=collections.Counter()
-          for s,rows in d['rows'].items():
-            for r in (rows if isinstance(rows,list) else [rows]):
-              if r.get('date','')[:7]=='2026-11': c[r.get('publishedAt','(none)')]+=1
-          print('status',d.get('status'),dict(c))"
+          cat > p.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const b=await chromium.launch();
+          for(const [name,opt] of [['desktop',{viewport:{width:1400,height:900}}],['phone',{viewport:{width:390,height:844},isMobile:true,hasTouch:true}]]){
+           const pg=await b.newPage(opt);const errs=[];pg.on('pageerror',e=>errs.push(e.message));
+           await pg.goto('https://sector-atlas.jimmylu0110.workers.dev/?v=dbl'+Date.now());await pg.waitForTimeout(15000);
+           const row=pg.locator('#momentumBoard [data-momentum-stock]').first();const sym=await row.getAttribute('data-momentum-stock');
+           const box=await row.boundingBox();const x=box.x+20,y=box.y+box.height/2;
+           if(name==='phone'){await pg.touchscreen.tap(x,y);await pg.waitForTimeout(150);await pg.touchscreen.tap(x,y)}else{await pg.mouse.dblclick(x,y)}
+           await pg.waitForTimeout(3000);
+           const r=await pg.evaluate(()=>({selected:typeof selectedCompany!=='undefined'?selectedCompany:null,terminal:!!document.querySelector('.stock-terminal')}));
+           console.log('RESULT',name,sym,JSON.stringify(r),'errors',errs.slice(0,2).join('|'));
+           await pg.close()}
+          await b.close();
+          JS
+          node p.mjs
