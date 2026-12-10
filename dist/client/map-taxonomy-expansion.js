@@ -231,7 +231,7 @@ openSectorDetail=function(id){
   let syncedScroll=0;
   const isRoute = () => /^#value-chain(?:\?|$)/.test(location.hash);
   const params = () => new URLSearchParams(location.hash.split('?')[1]);
-  const loadModule=()=>import('/value-chain-view.js?v=20261208net2');
+  const loadModule=()=>import('/value-chain-view.js?v=20261210fix1');
   const networkShown=()=>activeView && map.classList.contains('vc-industry-network');
   const networkOrigin=()=>map.offsetLeft+(1-mapZoom)*map.offsetWidth/2;
   const baseTransform=applyMapTransform;

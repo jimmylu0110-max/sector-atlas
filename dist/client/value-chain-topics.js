@@ -13,7 +13,7 @@ const families = {
   semi:'半導體', health:'生技醫療', energy:'能源電力', software:'軟體與雲端',
   consumer:'消費與通路', finance:'金融', industrial:'工業與運輸', network:'網路通訊',
   electronics:'電子零組件', ai:'AI 資料中心', packaging:'封裝與電路板',
-  materials:'材料與化工', auto:'車輛與自動化', special:'特殊晶片'
+  materials:'材料與化工', auto:'車輛與自動化', special:'特殊晶片', memory:'記憶體與儲存'
 };
 // Only these product relationships have an assigned direction. Parallel
 // services, market segments and vessel types remain separate classifications.
@@ -167,9 +167,9 @@ function archiveTopic([id,name,family,reference,segments]) {
       if (known.has(path[i-1]) && known.has(path[i])) links.push(step(path[i-1],path[i]));
     }
   }
-  const source=new URL(reference);
-  for (const key of ['from','view','network','focus']) source.searchParams.delete(key);
-  return {id,name,family,parent:officialParents[id],reference:source.href,checked:'2026-10-07',stages,connections:links};
+  let href='';
+  try { const source=new URL(reference); for (const key of ['from','view','network','focus']) source.searchParams.delete(key); href=source.href; } catch {}
+  return {id,name,family,parent:officialParents[id],reference:href,checked:(globalThis.referenceTopicChecked||{})[id]||'2026-10-07',stages,connections:links};
 }
 
 export function makeReferenceChains(rows,officialChains,companies,directory) {

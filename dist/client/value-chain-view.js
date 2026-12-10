@@ -1,5 +1,5 @@
 import {projectMap,createMapSurface} from './value-chain-canvas.js?v=20261208net2';
-import {makeReferenceChains,disclosedSupply} from './value-chain-topics.js?v=20261207topics1';
+import {makeReferenceChains,disclosedSupply} from './value-chain-topics.js?v=20261210fix1';
 import {createIndustryNetworks} from './industry-network.js?v=20261208net2';
 const sourceHome = 'https://ic.tpex.org.tw/index.php';
 const sourceChain = id => 'https://ic.tpex.org.tw/introduce.php?ic=' + encodeURIComponent(id);
@@ -129,7 +129,7 @@ export async function createValueChainView(root, siteDirectory, native,reference
   }
   function chainSources(c,role) {
     if (!c.topic) return sourceLink('櫃買中心分類與名單',sourceChain(c.id));
-    const refs=[sourceLink('AI 智慧產業地圖 · 題材參考',c.source)+'（查閱 '+escape(c.checked)+'）'];
+    const refs=[(c.source?sourceLink('AI 智慧產業地圖 · 題材參考',c.source):'使用者提供的分類表')+'（查閱 '+escape(c.checked)+'）'];
     for (const [title,href] of role?.evidence || []) refs.push(sourceLink(title,href));
     return refs.join(' · ');
   }
