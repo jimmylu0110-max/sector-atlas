@@ -3,12 +3,19 @@ on: workflow_dispatch
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm i playwright@1 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
       - run: |
-          B=https://sector-atlas.jimmylu0110.workers.dev
-          echo "AV:"; curl -s -m 30 $B/api/av-status | head -c 1500; echo
-          for s in NVDA AAPL AMAT LRCX MU; do curl -s -m 60 "$B/api/fundamentals?symbol=$s" | python3 -c "
-          import sys,json
-          d=json.load(sys.stdin);q=d.get('quarterly',{})
-          print('$s',{k:(len(v),v[-1]['date'],(v[-1].get('source') or 'yahoo')[:16]) for k,v in q.items() if v and k in ('TotalRevenue','NetIncome','DilutedEPS','OperatingCashFlow','CapitalExpenditure','StockholdersEquity','CashAndCashEquivalents')},d.get('error'),str(d.get('fetchedAt'))[:19])"; done
+          cat > p.mjs <<'JS'
+          import {chromium} from 'playwright';
+          const b=await chromium.launch();const pg=await b.newPage({viewport:{width:1400,height:900}});const errs=[];pg.on('pageerror',e=>errs.push(e.message));
+          await pg.goto('https://sector-atlas.jimmylu0110.workers.dev/?v=vol'+Date.now());await pg.waitForTimeout(20000);
+          const r=await pg.evaluate(()=>{const co=uniqCompanies().find(c=>c.yahoo==='2330.TW');const d=technicalDetail(co);return {score:d.score,vol:d.rows?.filter(x=>/量能/.test(x.name)).map(x=>x.name+':'+x.value.toFixed(1)+' '+x.evidence),mode:companyReportMode}});
+          console.log(JSON.stringify(r));
+          await pg.evaluate(()=>localStorage.setItem('atlas-report-view-v1','product'));await pg.reload();await pg.waitForTimeout(8000);
+          console.log('mode after reload',await pg.evaluate(()=>companyReportMode));console.log('errors',errs.slice(0,3));await b.close();
+          JS
+          node p.mjs
