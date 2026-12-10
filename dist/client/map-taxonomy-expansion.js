@@ -398,8 +398,8 @@ openSectorDetail=function(id){
     }
   });
   document.addEventListener('click',event=>{
-    if (!activeView && !isRoute() &&
-        event.target.closest('button[data-desktop-destination="map"],button[data-mobile-destination="map"]')) location.hash=entryUrl();
+    /* 2026-12-10：「產業地圖」一律回到強度地圖；關係圖只從板塊細節進入 */
+    if (isRoute() && event.target.closest('button[data-desktop-destination="map"],button[data-mobile-destination="map"]')) location.hash='#strength-map';
   });
   window.addEventListener('hashchange',follow);
   mobileMap.addEventListener('change', event => {
@@ -411,8 +411,6 @@ openSectorDetail=function(id){
   });
   function start() {
     if (isRoute()) {follow();return;}
-    const destination=mobileMap.matches?document.body.dataset.mobileDestination:document.body.dataset.desktopDestination;
-    if (!location.hash && destination==='map') location.hash=entryUrl();
   }
   if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',start,{once:true});
   else start();
