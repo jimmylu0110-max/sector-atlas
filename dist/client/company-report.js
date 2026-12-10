@@ -1,5 +1,5 @@
 /* Evidence-backed report layout; views filter observations, never fabricate forecasts. */
-let companyReportMode='full';
+let companyReportMode='full';try{const v=localStorage.getItem('atlas-report-view-v1');if(v==='full'||v==='product')companyReportMode=v}catch{}
 const companyReportLabels={basic:'基本',chips:'籌碼',theme:'新聞／題材',technical:'技術'};
 function companyReportFacts(facts,mode=companyReportMode){
  const allowed=mode==='near'?['chips','technical']:mode==='mid'?['basic','theme']:Object.keys(companyReportLabels),seen=new Set();
@@ -57,9 +57,9 @@ function refreshCompanyReport(co){
  const markup=factorGroups(buildCompanyFacts(co),co);if(current.dataset.reportMarkup===markup)return;
  const holder=document.createElement('div');holder.innerHTML=markup;const next=holder.firstElementChild;next.dataset.reportMarkup=markup;current.replaceWith(next);
 }
-document.addEventListener('click',e=>{const button=e.target.closest('[data-report-mode]');if(!button)return;companyReportMode=button.dataset.reportMode;const co=uniqCompanies().find(c=>c.yahoo===button.closest('.factor-report').dataset.reportSymbol);if(co)refreshCompanyReport(co)});
+document.addEventListener('click',e=>{const button=e.target.closest('[data-report-mode]');if(!button)return;companyReportMode=button.dataset.reportMode;try{if(companyReportMode==='full'||companyReportMode==='product')localStorage.setItem('atlas-report-view-v1',companyReportMode)}catch{}const co=uniqCompanies().find(c=>c.yahoo===button.closest('.factor-report').dataset.reportSymbol);if(co)refreshCompanyReport(co)});
 if(selectedCompany){const co=uniqCompanies().find(c=>c.yahoo===selectedCompany),legacy=document.querySelector('.factor-groups');if(co&&legacy)legacy.outerHTML=factorGroups(buildCompanyFacts(co),co)}
 
-document.addEventListener('change',e=>{const select=e.target.closest('[data-report-view]');if(!select)return;companyReportMode=select.value;const co=uniqCompanies().find(c=>c.yahoo===select.closest('.factor-report').dataset.reportSymbol);if(co)refreshCompanyReport(co)});
+document.addEventListener('change',e=>{const select=e.target.closest('[data-report-view]');if(!select)return;companyReportMode=select.value;try{localStorage.setItem('atlas-report-view-v1',companyReportMode)}catch{}const co=uniqCompanies().find(c=>c.yahoo===select.closest('.factor-report').dataset.reportSymbol);if(co)refreshCompanyReport(co)});
 
 if(typeof fetch==='function')fetch('/scoring-evidence.json').then(r=>r.ok?r.json():null).then(data=>{for(const [symbol,row]of Object.entries(data?.stocks||{})){if(row.news?.status==='ok'&&!companyNewsCache.has(symbol))companyNewsCache.set(symbol,row.news)}if(selectedCompany){const co=uniqCompanies().find(c=>c.yahoo===selectedCompany);if(co)refreshCompanyReport(co)}}).catch(()=>{});

@@ -59,10 +59,10 @@ function technicalQuoteDetail(q,live){const bars=q?.bars||[],a=bars.map(b=>b.c),
   ['20日價格動能',10,10*clamp(r20/.15),`近20日 ${(r20*100).toFixed(2)}%；15%滿分`],
   ['20日箱頂接近度',10,10*clamp((price/high-.9)/.1),`箱頂 ${high.toFixed(2)}；相距 ${(100*(price/high-1)).toFixed(2)}%`],
   ['收盤突破箱頂',5,price>high?5:0,price>high?'高於前20日最高價':'尚未高於前20日最高價'],
-  ['量能參與',10,10*clamp((rv-.5)/1.5),`量比 ${rv.toFixed(2)}×；0.5至2倍漸進計分`],
-  ['上漲量能確認',5,price>previous?5*clamp((rv-.8)/1.2):0,`相對前收 ${(100*(price/previous-1)).toFixed(2)}%；上漲且量比2倍滿分`]
+  ['量能參與',10,(rv<.8?10*clamp((rv-.4)/.4):rv<=2?10:rv<=4?10-7.5*(rv-2)/2:Math.max(-5,2.5-7.5*(rv-4)/4)),`量比 ${rv.toFixed(2)}×；0.8至2倍滿分，2倍以上遞減，4倍以上爆量扣分（最多−5）`],
+  ['上漲量能確認',5,(price>previous&&rv>=1&&rv<=3?5:0),`相對前收 ${(100*(price/previous-1)).toFixed(2)}%；上漲且量比1至3倍得分`]
  ].map(([name,max,value,evidence])=>({name,max,value,evidence})),parts=Object.fromEntries(rows.map(r=>[r.name,r.value])),raw=rows.reduce((s,r)=>s+r.value,0),weak=price<m60;
- return{score:Math.round(Math.min(weak?25:100,raw)*10)/10,raw:Math.round(raw*10)/10,parts,rows,weak,date:useLive?live.sessionDate:q?.date,reason:weak?'跌破60MA：技術最高25分，排除進攻':'11項細分技術規則；不等同買進訊號'};}
+ return{score:Math.round(Math.max(0,Math.min(weak?25:100,raw))*10)/10,raw:Math.round(raw*10)/10,parts,rows,weak,date:useLive?live.sessionDate:q?.date,reason:weak?'跌破60MA：技術最高25分，排除進攻':'11項細分技術規則；不等同買進訊號'};}
 function quality(co){return basicFinancialPoint(fundamentals[co.yahoo])?.score??null}
 function scoreCard(co){return typeof companyReportScore==='function'?companyReportScore(co):''}
 function moving(bars,n,key='c'){let sum=0,missing=0;return bars.map((b,i)=>{if(finite(b[key]))sum+=b[key];else missing++;if(i>=n){const old=bars[i-n][key];if(finite(old))sum-=old;else missing--}return i>=n-1&&missing===0?sum/n:null})}

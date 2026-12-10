@@ -825,10 +825,10 @@ function continuityTechnicalDetail(q,live){const bars=q?.bars||[],a=bars.map(b=>
   ['20日價格動能',10,10*clamp(r20/.15),`近20日 ${(r20*100).toFixed(2)}%；15%滿分`],
   ['20日箱頂接近度',10,10*clamp((price/high-.9)/.1),`箱頂 ${high.toFixed(2)}；相距 ${(100*(price/high-1)).toFixed(2)}%`],
   ['收盤突破箱頂',5,price>high?5:0,price>high?'高於前20日最高價':'尚未高於前20日最高價'],
-  ['量能參與',10,10*clamp((rv-.5)/1.5),`量比 ${rv.toFixed(2)}×；0.5至2倍漸進計分`],
-  ['上漲量能確認',5,price>previous?5*clamp((rv-.8)/1.2):0,`相對前收 ${(100*(price/previous-1)).toFixed(2)}%；上漲且量比2倍滿分`]
+  ['量能參與',10,(rv<.8?10*clamp((rv-.4)/.4):rv<=2?10:rv<=4?10-7.5*(rv-2)/2:Math.max(-5,2.5-7.5*(rv-4)/4)),`量比 ${rv.toFixed(2)}×；0.8至2倍滿分，2倍以上遞減，4倍以上爆量扣分（最多−5）`],
+  ['上漲量能確認',5,(price>previous&&rv>=1&&rv<=3?5:0),`相對前收 ${(100*(price/previous-1)).toFixed(2)}%；上漲且量比1至3倍得分`]
  ].map(([name,max,value,evidence])=>({name,max,value,evidence})),parts=Object.fromEntries(rows.map(r=>[r.name,r.value])),raw=rows.reduce((s,r)=>s+r.value,0),weak=price<m60;
- return{score:Math.round(Math.min(weak?25:100,raw)*10)/10,raw:Math.round(raw*10)/10,parts,rows,weak,date:useLive?live.sessionDate:q?.date,reason:weak?'跌破60MA：技術最高25分，排除進攻':'11項細分技術規則；不等同買進訊號'};}
+ return{score:Math.round(Math.max(0,Math.min(weak?25:100,raw))*10)/10,raw:Math.round(raw*10)/10,parts,rows,weak,date:useLive?live.sessionDate:q?.date,reason:weak?'跌破60MA：技術最高25分，排除進攻':'11項細分技術規則；不等同買進訊號'};}
 function continuityChipScore(symbol,flows,date,avgVolume){
  const market=symbol.endsWith('.TWO')?'TPEX':'TWSE',code=symbol.split('.')[0],days=Object.keys(flows).filter(d=>d<=date.replaceAll('-','')&&flows[d]?.markets?.[market]!=='no_data').sort().slice(-5);
  if(days.length!==5)return null;
@@ -1569,8 +1569,8 @@ function liveTechScore(base,baseDate,arr){
  if(!valid(rv)||a.length<65)return null;
  const avgLast=(x,n)=>x.length>=n&&x.slice(-n).every(valid)?x.slice(-n).reduce((p,q)=>p+q,0)/n:null,ma=n=>avgLast(a,n),m5=ma(5),m20=ma(20),m60=ma(60),p20=avgLast(a.slice(0,-5),20),p60=avgLast(a.slice(0,-5),60),clamp=v=>Math.max(0,Math.min(1,v)),r5=price/a[a.length-6]-1,r20=price/a[a.length-21]-1,previous=a[a.length-2],hs=(newSession?hi.slice(-20):hi.slice(-21,-1)).filter(valid),high=hs.length?Math.max(...hs):null;
  if(![m5,m20,m60,p20,p60,high,r5,r20,previous].every(valid)||[m5,m20,m60,p20,p60,high,previous].some(v=>v<=0))return null;
- const raw=10*clamp((price/m5-1+.01)/.02)+10*clamp((m5/m20-1+.015)/.03)+10*clamp((m20/m60-1+.02)/.04)+10*clamp((m20/p20-1)/.03)+10*clamp((m60/p60-1)/.015)+10*clamp(r5/.06)+10*clamp(r20/.15)+10*clamp((price/high-.9)/.1)+(price>high?5:0)+10*clamp((rv-.5)/1.5)+(price>previous?5*clamp((rv-.8)/1.2):0),weak=price<m60;
- return [Math.round(Math.min(weak?25:100,raw)*10)/10,weak?1:0];
+ const raw=10*clamp((price/m5-1+.01)/.02)+10*clamp((m5/m20-1+.015)/.03)+10*clamp((m20/m60-1+.02)/.04)+10*clamp((m20/p20-1)/.03)+10*clamp((m60/p60-1)/.015)+10*clamp(r5/.06)+10*clamp(r20/.15)+10*clamp((price/high-.9)/.1)+(price>high?5:0)+(rv<.8?10*clamp((rv-.4)/.4):rv<=2?10:rv<=4?10-7.5*(rv-2)/2:Math.max(-5,2.5-7.5*(rv-4)/4))+(price>previous&&rv>=1&&rv<=3?5:0),weak=price<m60;
+ return [Math.round(Math.max(0,Math.min(weak?25:100,raw))*10)/10,weak?1:0];
 }
 class MarketLive{
  constructor(state,env){globalThis.__liveDirect=true;liveEnvRef=env;this.state=state;this.env=env;this.rows=new Map();this.changed=new Map();this.version=0;this.loaded=false;this.slice=0;this.symbols=null;this.fetchedAt=null;this.sessionDate=null;this.ticks=0;this.lastErrors=0}
