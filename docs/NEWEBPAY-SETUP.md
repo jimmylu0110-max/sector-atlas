@@ -20,11 +20,11 @@
 
 ## 要設定的環境變數（密鑰）
 
-請在 ChatGPT Sites 的密鑰／環境變數設定裡輸入，**不要寫進程式碼，也不要貼到聊天裡**。
+請在 Cloudflare Workers 的「設定 → 變數與機密」裡以「機密」類型輸入，**不要寫進程式碼，也不要貼到聊天裡**。
 
 | 名稱 | 測試階段 | 正式上線 |
 |---|---|---|
-| `NEWEBPAY_MERCHANT_ID` | 測試商店代號 | 正式商店代號（MS1845738566） |
+| `NEWEBPAY_MERCHANT_ID` | 測試商店代號 | 正式商店代號：新網址用 **MS1851854214**（2026-12-11 申請，販售類別「服務」）；舊的 MS1845738566 綁舊 ChatGPT Sites 網址 |
 | `NEWEBPAY_HASH_KEY` | 測試 HashKey（32 字元） | 正式 HashKey |
 | `NEWEBPAY_HASH_IV` | 測試 HashIV（16 字元） | 正式 HashIV |
 | `NEWEBPAY_MODE` | `test` | `production` |
