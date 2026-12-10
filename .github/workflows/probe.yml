@@ -15,7 +15,7 @@ jobs:
           await pg.goto('https://sector-atlas.jimmylu0110.workers.dev/?v=vol'+Date.now());await pg.waitForTimeout(20000);
           const r=await pg.evaluate(()=>{const co=uniqCompanies().find(c=>c.yahoo==='2330.TW');const d=technicalDetail(co);return {score:d.score,vol:d.rows?.filter(x=>/量能/.test(x.name)).map(x=>x.name+':'+x.value.toFixed(1)+' '+x.evidence),mode:companyReportMode}});
           console.log(JSON.stringify(r));
-          const ok=await pg.evaluate(()=>{try{localStorage.setItem('atlas-report-view-v1','product');return 'saved:'+localStorage.getItem('atlas-report-view-v1')}catch(e){return 'fail '+e.name}});console.log('SAVE',ok);
+          const ok=await pg.evaluate(()=>{try{localStorage.setItem('atlas-report-view-v1','product');return 'saved:'+localStorage.getItem('atlas-report-view-v1')}catch(e){return 'fail '+e.name}});console.log('SAVE',ok);console.log('LS',JSON.stringify(await pg.evaluate(()=>{const o=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);o.push([k,(localStorage.getItem(k)||'').length])}return [typeof Storage.prototype.setItem.toString().includes('quota'),o.sort((a,b)=>b[1]-a[1]).slice(0,10)]})));
           await pg.goto('https://sector-atlas.jimmylu0110.workers.dev/?v=vol2'+Date.now());await pg.waitForTimeout(8000);
           console.log('MODE',await pg.evaluate(()=>companyReportMode));console.log('ERRS',errs.slice(0,3));await b.close();
           JS
