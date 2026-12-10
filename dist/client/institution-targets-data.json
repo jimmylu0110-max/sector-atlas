@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-09",
+  "checkedAt": "2026-12-10",
   "targets": {
     "2330.TW": [
       {
@@ -168,6 +168,19 @@
     ],
     "2454.TW": [
       {
+        "institution": "高盛",
+        "price": 7100,
+        "date": "2026-12-10",
+        "source": "https://news.google.com/rss/articles/CBMirAFBVV95cUxPV2FxSGpqd3lzSUE0Q1VrTlNqbk1GaFNLY2E3MnJrSnBQZnE3aWhMcUpMaEExR0M4VTBEZGs2ek1rZEN5TkpDZ0NOd0tPbngta2lJYWZqNnEwSkdoUDZ6OVl5MkJfNERpM3kyTjVUUDBoMklVTU1xZFBGUlNsbFFoNjZuU0RramdWR3RHcmNlMmR6WXhVLWpRQmNUWUZhUkU2R1E4X0RKTzBmeHBT?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": null,
+        "headline": "聯發科搶攻 ASIC 市場利多受關注，高盛力挺目標價 7,100 元",
+        "auto": true
+      },
+      {
         "institution": "花旗",
         "price": 6800,
         "date": "2026-11-26",
@@ -227,6 +240,19 @@
       }
     ],
     "2408.TW": [
+      {
+        "institution": "高盛",
+        "price": 398,
+        "date": "2026-12-10",
+        "source": "https://news.google.com/rss/articles/CBMiS0FVX3lxTFAwQy1rMGNRalM0UndHQlg3U1FVcHl1bVBTS1VlSUNGeEVpeGdkLVhZalZqN1hweVlxTndqVnE4TnhyUm40MHBYWHJUbw?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": 398,
+        "headline": "昨日重挫逾6%今一度強彈7.79%！南亞科爆法人目標價分歧 高盛398元、台新喊470元",
+        "auto": true
+      },
       {
         "institution": "高盛",
         "price": 398,
