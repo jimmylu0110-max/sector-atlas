@@ -7,7 +7,7 @@
  window.addEventListener('pointerdown',e=>{lastPointer=e.pointerType||'mouse'},true);window.addEventListener('touchstart',()=>{lastPointer='touch'},{capture:true,passive:true});
  const rowOf=e=>{const row=e.target.closest?.('#momentumBoard [data-momentum-stock]');return row&&!e.target.closest(SKIP)?row:null};
  // 手機：攔下第一下，等看看有沒有第二下
- window.addEventListener('click',e=>{if(lastPointer!=='touch')return;const row=rowOf(e);if(!row)return;const sym=row.dataset.momentumStock;e.preventDefault();e.stopImmediatePropagation();
+ window.addEventListener('click',e=>{if(lastPointer!=='touch')return;const row=rowOf(e);if(!row)return;const sym=row.dataset.momentumStock;e.preventDefault();e.stopImmediatePropagation();window.__tp=(window.__tp||'')+'c';
   if(touchPending&&touchPending.sym===sym){clearTimeout(touchPending.timer);touchPending=null;openStock(sym);return}
   if(touchPending)clearTimeout(touchPending.timer);
   touchPending={sym,timer:setTimeout(()=>{touchPending=null;const co=uniqCompanies().find(x=>x.yahoo===sym);if(co&&typeof selectMomentumIndustry==='function')selectMomentumIndustry(co)},300)}},true);
