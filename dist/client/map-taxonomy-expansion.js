@@ -195,12 +195,12 @@ openSectorDetail=function(id){
   group.label = '櫃買中心產業價值鏈';
   group.append(new Option('全部產業鏈', prefix));
   for (const [id,name] of families) group.append(new Option(name, prefix+id));
-  menu.append(group);
+  /* 2026-12-10：產業地圖只保留一套產業領域；櫃買產業鏈改從板塊細節進入 */
   const topicMenuValue=prefix+'topics';
   const topicGroup=document.createElement('optgroup');
   topicGroup.label='參考站題材';
   topicGroup.append(new Option('AI 智慧產業地圖題材',topicMenuValue));
-  menu.append(topicGroup);
+  /* 2026-12-10：產業地圖只保留一套產業領域；櫃買產業鏈改從板塊細節進入 */
   const launcher = document.createElement('a');
   let lastNetwork=industryFamily;
   const networkUrl=id=>'#value-chain?network='+encodeURIComponent(id);
