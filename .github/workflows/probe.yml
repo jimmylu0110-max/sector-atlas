@@ -15,7 +15,7 @@ jobs:
           for(const [name,opt] of [['desktop',{viewport:{width:1400,height:900}}],['phone',{viewport:{width:390,height:844},isMobile:true,hasTouch:true}]]){
            const pg=await b.newPage(opt);const errs=[];pg.on('pageerror',e=>errs.push(e.message));
            await pg.goto('https://sector-atlas.jimmylu0110.workers.dev/?v=dbl'+Date.now());await pg.waitForTimeout(15000);
-           const row=pg.locator('#momentumBoard [data-momentum-stock]').first();const sym=await row.getAttribute('data-momentum-stock');
+           const row=pg.locator('#momentumBoard [data-momentum-stock]:visible').first();const sym=await row.getAttribute('data-momentum-stock');
            const box=await row.boundingBox();const x=box.x+20,y=box.y+box.height/2;
            if(name==='phone'){await pg.touchscreen.tap(x,y);await pg.waitForTimeout(150);await pg.touchscreen.tap(x,y)}else{await pg.mouse.dblclick(x,y)}
            await pg.waitForTimeout(3000);
