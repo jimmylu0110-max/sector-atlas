@@ -91,14 +91,18 @@
  let lastCentered=null,fromStrip=false;
  const strip=()=>document.querySelector('.map-ranking-strip');
  document.addEventListener('pointerdown',e=>{fromStrip=!!e.target.closest?.('.map-ranking-strip')},true);
+ let glideId=0;
+ function glide(el,to){const from=el.scrollLeft,dist=to-from;if(Math.abs(dist)<2)return;const id=++glideId,dur=Math.min(700,260+Math.abs(dist)*0.04),t0=performance.now();
+  const step=now=>{if(id!==glideId)return;const t=Math.min(1,(now-t0)/dur),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;el.scrollLeft=from+dist*e;if(t<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+ document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.map-ranking-strip'))glideId++},true);
  function centerActive(){
   const el=strip(),id=typeof active!=='undefined'?active:null;if(!el||!id||id===lastCentered)return;
   const b=[...el.querySelectorAll('[data-map-rank]')].find(x=>x.dataset.mapRank===id);if(!b)return;
   lastCentered=id;if(fromStrip){fromStrip=false;return}
   const max=el.scrollWidth-el.clientWidth;if(max<=0)return;
   const left=b.getBoundingClientRect().left-el.getBoundingClientRect().left+el.scrollLeft,target=left-(el.clientWidth-b.offsetWidth)/2;
-  if(target<=0||target>=max){const l=left,r=l+b.offsetWidth;if(l<el.scrollLeft||r>el.scrollLeft+el.clientWidth)el.scrollTo({left:Math.max(0,Math.min(max,target)),behavior:'smooth'});return}
-  el.scrollTo({left:target,behavior:'smooth'});
+  if(target<=0||target>=max){const l=left,r=l+b.offsetWidth;if(l<el.scrollLeft||r>el.scrollLeft+el.clientWidth)glide(el,Math.max(0,Math.min(max,target)));return}
+  glide(el,target);
  }
  const patchStrip=()=>{if(typeof renderMapRankingStrip!=='function'||renderMapRankingStrip.__unify)return;const baseStrip=renderMapRankingStrip;renderMapRankingStrip=function(...a){const r=baseStrip.apply(this,a);requestAnimationFrame(centerActive);return r};renderMapRankingStrip.__unify=true};
  if(document.readyState==='complete')patchStrip();else window.addEventListener('load',patchStrip);
