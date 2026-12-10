@@ -18,8 +18,8 @@ jobs:
            const row=pg.locator('#momentumBoard [data-momentum-stock]:visible').first();const sym=await row.getAttribute('data-momentum-stock');
            const box=await row.boundingBox();const x=box.x+20,y=box.y+box.height/2;
            if(name==='phone'){await pg.touchscreen.tap(x,y);await pg.waitForTimeout(150);await pg.touchscreen.tap(x,y)}else{await pg.mouse.dblclick(x,y)}
-           await pg.waitForTimeout(3000);
-           const r=await pg.evaluate(()=>({selected:typeof selectedCompany!=='undefined'?selectedCompany:null,terminal:!!document.querySelector('.stock-terminal')}));
+           const trace=[];for(let i=0;i<12;i++){trace.push(await pg.evaluate(()=>[window.__dblClicks||0,window.__dblOpen||0,typeof selectedCompany!=='undefined'?selectedCompany:null].join(',')));await pg.waitForTimeout(250)}
+           const r=await pg.evaluate(()=>({selected:typeof selectedCompany!=='undefined'?selectedCompany:null,terminal:!!document.querySelector('.stock-terminal'),target:document.elementFromPoint(30,10)?.tagName}));console.log('TRACE',name,trace.join(' '));
            console.log('RESULT',name,sym,JSON.stringify(r),'errors',errs.slice(0,2).join('|'));
            await pg.close()}
           await b.close();
