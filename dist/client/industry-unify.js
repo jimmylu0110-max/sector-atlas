@@ -34,6 +34,21 @@
   for(const [sym,gid] of primaryIndustryForSymbol)if(gid===dup.id)primaryIndustryForSymbol.set(sym,main.id);
  }
  window.industryMergedInto=merged;
+
+ /* 櫃買中心產業鏈補入（industry-tpex-members.js） */
+ {const adds=window.tpexMemberAdditions||{};
+  for(const [gid,syms] of Object.entries(adds)){
+   const g=byId(merged.get(gid)||gid);if(!g||g.mergedInto)continue;
+   const have=new Set(parseCompanies(g).map(c=>c.symbol));
+   const extra=syms.filter(s=>!have.has(s)&&typeof officialStockIdentity!=='undefined'&&officialStockIdentity.has(s)).map(s=>({symbol:s,name:officialStockIdentity.get(s).name}));
+   if(!extra.length)continue;
+   const text=extra.map(c=>`${c.symbol} ${c.name}`).join('|');
+   if(g.referenceTopic){const seg={...g,id:`${g.id}-tpex`,name:'櫃買中心產業鏈補入',parent:g.id,referenceTopic:false,referenceSegment:true,segmentIds:undefined,companies:text,products:'依櫃買中心產業價值鏈的產品環節補入'};chain.push(seg);g.segmentIds=[...(g.segmentIds||[]),seg.id]}
+   g.companies=[g.companies,text].filter(Boolean).join('|');
+   if(Array.isArray(g.reps))for(const c of extra)g.reps.push({name:c.name,symbol:c.symbol,yahoo:c.symbol+'.TW',country:'TW',role:'櫃買中心產業鏈'});
+   g.tpexAdded=(g.tpexAdded||0)+extra.length;
+   for(const c of extra){const home=primaryIndustryForSymbol.get(c.symbol);if(!home||home.startsWith('official-'))primaryIndustryForSymbol.set(c.symbol,g.id)}
+  }}
  if(typeof active!=='undefined'&&merged.has(active))active=merged.get(active);
 
  /* 板塊細節：上下游關係圖＋櫃買中心產業鏈對照 */
@@ -56,7 +71,7 @@
   const dialog=typeof sectorDialog!=='undefined'?sectorDialog:null;if(!dialog||dialog.querySelector('.unify-relations'))return;
   const box=document.createElement('section');box.className='unify-relations';
   const fam=familyOf(topic.id);
-  box.innerHTML=`<h3>上下游與產業鏈</h3>${topic.mergedFrom?.length?`<p class="unify-merged">已合併：${topic.mergedFrom.map(esc).join('、')}</p>`:''}<p><a class="unify-link" href="#value-chain?network=${encodeURIComponent(fam)}&focus=${encodeURIComponent(topic.id)}">看上下游關係圖 →</a></p><div class="unify-tpex"><small>櫃買中心產業鏈對照載入中…</small></div>`;
+  box.innerHTML=`<h3>上下游與產業鏈</h3>${topic.mergedFrom?.length?`<p class="unify-merged">已合併：${topic.mergedFrom.map(esc).join('、')}</p>`:''}${topic.tpexAdded?`<p class="unify-merged">其中 ${topic.tpexAdded} 家依櫃買中心產業鏈補入</p>`:''}<p><a class="unify-link" href="#value-chain?network=${encodeURIComponent(fam)}&focus=${encodeURIComponent(topic.id)}">看上下游關係圖 →</a></p><div class="unify-tpex"><small>櫃買中心產業鏈對照載入中…</small></div>`;
   box.querySelector('.unify-link').addEventListener('click',()=>{try{dialog.close?.()}catch{}});
   dialog.append(box);
   const symbols=new Set(parseCompanies(g).map(c=>c.symbol));const data=await loadTpex();
@@ -64,9 +79,16 @@
   const hits=data?tpexMatches(data,symbols):[];
   host.innerHTML=hits.length?`<small>櫃買中心產業鏈中，成員最接近的環節：</small><ul>${hits.map(h=>`<li><a href="#value-chain?chain=${encodeURIComponent(h.chain.id)}">${esc(h.chain.name)}｜${esc(h.name)}</a> <small>${h.k} 家相同・該環節共 ${h.n} 家</small></li>`).join('')}</ul>`:'<small>櫃買中心產業鏈沒有對應的環節。</small>';
   host.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{try{dialog.close?.()}catch{}}));
+  const peers=await loadPeers();const names=[topic.name,...(topic.mergedFrom||[])];
+  const P={};for(const n of names)for(const [m,l] of Object.entries(peers?.[n]||{}))for(const x of l){P[m]=P[m]||[];if(!P[m].some(y=>y[0]===x[0]))P[m].push(x)}
+  const mk={US:'美股',JP:'日股',KR:'韓股'};const parts=Object.keys(mk).filter(m=>P[m]?.length);
+  if(parts.length){const fp=document.createElement('div');fp.className='unify-peers';
+   fp.innerHTML=`<h3>海外同業</h3>${parts.map(m=>`<p><b>${mk[m]}</b>　${P[m].map(x=>`<span title="${esc(x[2])}">${esc(x[1])} <small>${esc(x[0])}</small></span>`).join('、')}</p>`).join('')}<small>依使用者提供的分類表整理，只列公司與環節；不計入產業分數。</small>`;
+   box.append(fp)}
  }
+ let peersP=null;const loadPeers=()=>peersP||(peersP=fetch('/data/foreign-peers.json').then(r=>r.ok?r.json():null).catch(()=>null));
  const style=document.createElement('style');
- style.textContent=`.unify-relations{margin-top:14px;padding-top:12px;border-top:1px solid var(--line,rgba(127,127,127,.25))}.unify-relations h3{margin:0 0 6px;font-size:15px}.unify-relations ul{margin:6px 0 0;padding-left:18px}.unify-relations li{margin:3px 0}.unify-merged{font-size:13px;opacity:.8}
+ style.textContent=`.unify-relations{margin-top:14px;padding-top:12px;border-top:1px solid var(--line,rgba(127,127,127,.25))}.unify-relations h3{margin:0 0 6px;font-size:15px}.unify-relations ul{margin:6px 0 0;padding-left:18px}.unify-relations li{margin:3px 0}.unify-merged{font-size:13px;opacity:.8}.unify-peers{margin-top:10px}.unify-peers p{margin:4px 0;line-height:1.7}.unify-peers small{opacity:.75}
  .industry-family-controls .vc-launch:not([href="#strength-map"]){display:none}
  .vc-toolbar a.vc-home:not(.vc-network-strength){display:none}`;
  document.head.append(style);
