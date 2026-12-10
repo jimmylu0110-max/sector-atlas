@@ -6,6 +6,7 @@
  function openStock(sym){const co=uniqCompanies().find(x=>x.yahoo===sym);if(!co)return;try{if(chain.some(c=>c.id===co.groupId))active=co.groupId}catch{}selectedCompany=sym;try{if(typeof setMobileDestination==='function')setMobileDestination('industry',{restore:false})}catch{}renderPanel({userAction:true})}
  window.addEventListener('pointerdown',e=>{lastPointer=e.pointerType||'mouse'},true);window.addEventListener('touchstart',()=>{lastPointer='touch'},{capture:true,passive:true});
  const rowOf=e=>{const row=e.target.closest?.('#momentumBoard [data-momentum-stock]');return row&&!e.target.closest(SKIP)?row:null};
+ window.addEventListener('click',e=>{window.__tpLog=(window.__tpLog||[]);window.__tpLog.push(lastPointer+':'+(e.target.tagName)+':'+!!e.target.closest?.('#momentumBoard [data-momentum-stock]')+':'+!!e.target.closest?.(SKIP))},true);
  // 手機：攔下第一下，等看看有沒有第二下
  window.addEventListener('click',e=>{if(lastPointer!=='touch')return;const row=rowOf(e);if(!row)return;const sym=row.dataset.momentumStock;e.preventDefault();e.stopImmediatePropagation();window.__tp=(window.__tp||'')+'c';
   if(touchPending&&touchPending.sym===sym){clearTimeout(touchPending.timer);touchPending=null;openStock(sym);return}
