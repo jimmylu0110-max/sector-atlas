@@ -23,7 +23,7 @@ for(const [url,suffix,type] of sources){
   if(row.eps===null&&row.ni===null)continue;seen++;
   const sym=code+suffix,key=(y+1911)+'Q'+q;const prev=store.rows[sym]?.[key];
   // 保留細項抓取（fetch-mops-detail）寫入的資產負債、現金流欄位
-  const merged={...(prev||{}),...row};if(!prev||JSON.stringify(prev)!==JSON.stringify(merged)){(store.rows[sym]??={})[key]=merged;added++}
+  const merged={...(prev||{}),...row};if(!prev)merged.seen=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);if(!prev||JSON.stringify(prev)!==JSON.stringify(merged)){(store.rows[sym]??={})[key]=merged;added++}
  }
  console.log(url.split('/').pop(),data.length);
 }

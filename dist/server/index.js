@@ -537,11 +537,20 @@ async function mopsMonthlyMap(origin){
  if(pages)await cache.put(key,new Response(JSON.stringify(data),{headers:{'content-type':'application/json','cache-control':'public,max-age=1200'}})).catch(()=>{});
  return data;
 }
+/* 月營收「公布日」：公開資訊觀測站彙總表沒有每家的公布日期，所以記下系統第一次看到這家公司當月營收的日期（每 20 分鐘檢查一次，誤差在半小時內）。
+   第一次開始記錄的那個月份，之前就已公布的公司日期未知（記為空白）。 */
+async function monthlySeenDates(mo){const db=liveEnvRef?.DB;if(!db||!mo?.month)return {};try{
+ await db.prepare('CREATE TABLE IF NOT EXISTS monthly_seen (code TEXT NOT NULL, month TEXT NOT NULL, seen TEXT NOT NULL, PRIMARY KEY(code,month))').run();
+ const have=await db.prepare('SELECT code,seen FROM monthly_seen WHERE month=?').bind(mo.month).all(),map=Object.fromEntries((have.results||[]).map(r=>[r.code,r.seen]));
+ const tw=new Date(Date.now()+8*3600e3),today=tw.toISOString().slice(0,10),firstRun=!(have.results||[]).length&&tw.getUTCDate()>3;
+ const fresh=Object.keys(mo.rows||{}).map(s=>s.replace(/\..*/,'')).filter(c=>!(c in map));
+ for(let i=0;i<fresh.length;i+=50){const chunk=fresh.slice(i,i+50);await db.batch(chunk.map(c=>db.prepare('INSERT OR IGNORE INTO monthly_seen (code,month,seen) VALUES (?,?,?)').bind(c,mo.month,firstRun?'':today)));for(const c of chunk)map[c]=firstRun?'':today}
+ return map}catch{return {}}}
 async function latestMonthlyRevenueResponse(request){
  const cache=caches.default,key=new Request(new URL('/api/monthly-latest-cache-v2',request.url)),saved=await cacheRead(cache,key);if(saved)return saved;
  const sources=['https://openapi.twse.com.tw/v1/opendata/t187ap05_L','https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O'],results=await Promise.allSettled(sources.map(async url=>normalizeOfficialMonthly(await external(url,30000))));
  const rows=Object.assign({},...results.filter(r=>r.status==='fulfilled').map(r=>r.value)),complete=results.every(r=>r.status==='fulfilled'&&Object.keys(r.value).length>100);
- try{const mo=await mopsMonthlyMap(new URL(request.url).origin);for(const [s,r] of Object.entries(mo.rows||{})){const have=Array.isArray(rows[s])?rows[s]:rows[s]?[rows[s]]:[];if(!have.some(x=>x.date===r.date))rows[s]=[...have,r].sort((a,b)=>a.date.localeCompare(b.date))}}catch{}
+ try{const mo=await mopsMonthlyMap(new URL(request.url).origin);for(const [s,r] of Object.entries(mo.rows||{})){const have=Array.isArray(rows[s])?rows[s]:rows[s]?[rows[s]]:[];if(!have.some(x=>x.date===r.date))rows[s]=[...have,r].sort((a,b)=>a.date.localeCompare(b.date))}const seen=await monthlySeenDates(mo);for(const [s,list] of Object.entries(rows)){const d=seen[s.replace(/\..*/,'')];if(!d)continue;for(const r of (Array.isArray(list)?list:[list]))if(r?.date?.slice(0,7)===mo.month)r.publishedAt=d}}catch{}
  if(!Object.keys(rows).length)return json({status:'unavailable',rows:{}},502);
  const response=json({status:complete?'ok':'partial',rows,sources:[...sources,'https://mopsov.twse.com.tw/nas/t21/'],fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public,max-age=25');return cacheWrite(cache,key,response);
 }

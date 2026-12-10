@@ -37,7 +37,7 @@ loadOwnershipSeries=async function(symbol){
 };
 const monthlyRevenueErrors=new Set();
 function monthlyRevenueChange(rows,offset){const last=rows.at(-1);if(!last)return null;const month=d=>Number(d.slice(0,4))*12+Number(d.slice(5,7));const prior=rows.find(r=>month(r.date)===month(last.date)-offset);return prior?.value>0?(last.value/prior.value-1)*100:finite(offset===12?last.yoy:last.mom)?(offset===12?last.yoy:last.mom):null}
-function mergeMonthlyRows(prior,incoming){const by=new Map((prior||[]).map(r=>[r.date,r]));for(const row of incoming||[])if(/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&finite(row.revenue)){const old=by.get(row.date);if(!old||!(old.sourceExportDate||old.sourceDate)||(row.sourceExportDate||row.sourceDate||'')>=(old.sourceExportDate||old.sourceDate))by.set(row.date,row)}return [...by.values()].sort((a,b)=>a.date.localeCompare(b.date));}
+function mergeMonthlyRows(prior,incoming){const by=new Map((prior||[]).map(r=>[r.date,r]));for(const row of incoming||[])if(/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&finite(row.revenue)){const old=by.get(row.date);if(!old||!(old.sourceExportDate||old.sourceDate)||(row.sourceExportDate||row.sourceDate||'')>=(old.sourceExportDate||old.sourceDate))by.set(row.date,row);if(row.publishedAt){const k=by.get(row.date);if(k&&!k.publishedAt)by.set(row.date,{...k,publishedAt:row.publishedAt})}}return [...by.values()].sort((a,b)=>a.date.localeCompare(b.date));}
 async function loadMonthlyRevenue(co){
  if(co.market!=='TW'||monthlyRevenuePending.has(co.symbol)||Date.now()-(monthlyRevenueAttempts.get(co.symbol)||0)<300000)return;
  monthlyRevenueAttempts.set(co.symbol,Date.now());monthlyRevenuePending.add(co.symbol);
