@@ -16,7 +16,7 @@ async function openLoginDialog(){
  dlg.showModal();const msg=dlg.querySelector('.login-msg');msg.textContent='';
  if(!authClientId){msg.textContent='Google 登入正在設定中，完成後就能使用。';return}
  try{await loadGoogleScript();
-  google.accounts.id.initialize({client_id:authClientId,callback:async res=>{msg.textContent='登入中…';try{const r=await fetch('/auth/google',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({credential:res.credential})});const d=await r.json();if(r.ok){msg.textContent='登入成功，正在同步設定…';setTimeout(()=>location.replace(location.pathname),400)}else msg.textContent='登入失敗：'+(d.message||d.status)}catch{msg.textContent='登入失敗，請再試一次。'}},ux_mode:'popup',auto_select:false});
+  google.accounts.id.initialize({client_id:authClientId,callback:async res=>{msg.textContent='登入中…';try{const r=await fetch('/auth/google',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({credential:res.credential})});const d=await r.json();if(r.ok){msg.textContent='登入成功，正在同步設定…';setTimeout(()=>location.replace((r=>r&&/^\/(?!\/)/.test(r)?r:location.pathname)(new URLSearchParams(location.search).get('return'))),400)}else msg.textContent='登入失敗：'+(d.message||d.status)}catch{msg.textContent='登入失敗，請再試一次。'}},ux_mode:'popup',auto_select:false});
   const holder=dlg.querySelector('#google-button');holder.innerHTML='';google.accounts.id.renderButton(holder,{theme:'outline',size:'large',shape:'pill',text:'signin_with',locale:'zh-TW'});
  }catch{msg.textContent='無法載入 Google 登入，請檢查網路後再試。'}
 }
