@@ -33,9 +33,9 @@ const localWatchSave=saveWatchlist;saveWatchlist=function(){localWatchSave();for
 const localThemeSet=setThemeLevel;setThemeLevel=function(level,persist=true){localThemeSet(level,persist);if(persist)queueAccountPreference('theme',Number(document.documentElement.dataset.themeLevel))};
 document.addEventListener('click',e=>{if(e.target.closest('[data-ranking-layout]'))queueAccountPreference('twoRows',rankingTwoRows)});
 function applyAccountRankPreferences(p){
- const order=Array.isArray(p.rankingOrder)?[...new Set([...p.rankingOrder.filter(k=>rankDefaultOrder.includes(k)),...rankDefaultOrder])]:rankOptions.order;
- const hidden=Array.isArray(p.rankingHidden)?p.rankingHidden.filter(k=>rankDefaultOrder.includes(k)):rankOptions.hidden;
- if(JSON.stringify([order,hidden])!==JSON.stringify([rankOptions.order,rankOptions.hidden])){rankOptions={order,hidden};saveRankOptions()}
+ const order=Array.isArray(p.rankingOrder)?[...new Set([...p.rankingOrder.filter((typeof rankKnownColumn==='function'?rankKnownColumn:k=>rankDefaultOrder.includes(k))),...rankDefaultOrder])]:rankOptions.order;
+ const hidden=Array.isArray(p.rankingHidden)?p.rankingHidden.filter((typeof rankKnownColumn==='function'?rankKnownColumn:k=>rankDefaultOrder.includes(k))):rankOptions.hidden;
+ if(JSON.stringify([order,hidden])!==JSON.stringify([rankOptions.order,rankOptions.hidden])){rankOptions={order,hidden};saveRankOptions(false)}
 }
 async function syncAccountPreferences(){
  if(accountSyncBusy||document.hidden)return;accountSyncBusy=true;

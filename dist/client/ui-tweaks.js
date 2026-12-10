@@ -77,7 +77,7 @@ loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},
  document.addEventListener('click',e=>{const b=e.target.closest('[data-module-remove]');if(!b)return;e.preventDefault();e.stopPropagation();const id=b.dataset.moduleRemove;analysisLayout[id]='hidden';try{terminalCollapsedModules.delete(id);saveModuleArrangement()}catch{}analysisSave();if(typeof forceTerminalRefresh==='function')forceTerminalRefresh();else refreshAnalysisWorkspace()},true);
 })();
 /* 一次性：「趨勢狀態」已包含延續分，原「延續性」欄預設隱藏（可在欄位設定再打開） */
-(()=>{try{if(localStorage.getItem('atlas-trend-migrated-v1'))return;localStorage.setItem('atlas-trend-migrated-v1','1');if(typeof rankOptions!=='undefined'&&!rankOptions.hidden.includes('continuity')){rankOptions.hidden=[...rankOptions.hidden,'continuity'];if(typeof saveRankOptions==='function')saveRankOptions();if(typeof renderMomentumBoard==='function')renderMomentumBoard({userAction:true})}}catch{}})();
+(()=>{try{if(localStorage.getItem('atlas-trend-migrated-v1'))return;localStorage.setItem('atlas-trend-migrated-v1','1');if(typeof rankOptions!=='undefined'&&!rankOptions.hidden.includes('continuity')){rankOptions.hidden=[...rankOptions.hidden,'continuity'];if(typeof saveRankOptions==='function')saveRankOptions(false);if(typeof renderMomentumBoard==='function')renderMomentumBoard({userAction:true})}}catch{}})();
 /* 個股頁：所屬的每個產業都做成「← 產業」返回鈕，上下排列；目前板塊在最上面 */
 (()=>{if(typeof stockPeerHeader!=='function')return;const base=stockPeerHeader;
  window.stockPeerHeader=function(panel,co,c){base(panel,co,c);try{

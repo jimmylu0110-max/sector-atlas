@@ -77,5 +77,30 @@
   fn.__unify=true;openSectorDetail=fn;
  }
  if(document.readyState==='complete')wrap();else window.addEventListener('load',()=>setTimeout(wrap,0));
+ /* 「其他」產業領域：還沒列進任何領域的板塊 */
+ {const off91=byId('official-91');if(off91&&/產業 ?91/.test(off91.name))off91.name='存託憑證（TDR）（官方分類）';
+  const inFam=new Set(industryFamilies.flatMap(f=>f[2]));const dc=typeof dcMapIds!=='undefined'?new Set(dcMapIds):new Set();
+  const ids=chain.filter(g=>!g.mergedInto&&!g.referenceSegment&&!g.foreignSector&&!inFam.has(g.id)&&!dc.has(g.id)&&(g.id.startsWith('official-')||!g.external)&&parseCompanies(g).length).map(g=>g.id);
+  if(ids.length&&!industryFamilies.some(f=>f[0]==='other')){industryFamilies.push(['other','其他',ids]);
+   const sel=document.querySelector('[data-industry-family]');
+   if(sel&&![...sel.options].some(o=>o.value==='other')){const opt=new Option('其他','other');const vc=sel.querySelector('optgroup');vc?sel.insertBefore(opt,vc):sel.append(opt)}
+   try{if(localStorage.getItem('atlas-industry-family-v1')==='other'&&typeof industryFamily!=='undefined'){industryFamily='other';if(sel)sel.value='other'}}catch{}}}
  try{if(typeof drawMap==='function')drawMap()}catch{}
+
+ /* 點地圖板塊時，上方綜合排行把該板塊以動畫滑到中間；本來就在兩端則不動 */
+ let lastCentered=null,fromStrip=false;
+ const strip=()=>document.querySelector('.map-ranking-strip');
+ document.addEventListener('pointerdown',e=>{fromStrip=!!e.target.closest?.('.map-ranking-strip')},true);
+ function centerActive(){
+  const el=strip(),id=typeof active!=='undefined'?active:null;if(!el||!id||id===lastCentered)return;
+  const b=[...el.querySelectorAll('[data-map-rank]')].find(x=>x.dataset.mapRank===id);if(!b)return;
+  lastCentered=id;if(fromStrip){fromStrip=false;return}
+  const max=el.scrollWidth-el.clientWidth;if(max<=0)return;
+  const left=b.getBoundingClientRect().left-el.getBoundingClientRect().left+el.scrollLeft,target=left-(el.clientWidth-b.offsetWidth)/2;
+  if(target<=0||target>=max){const l=left,r=l+b.offsetWidth;if(l<el.scrollLeft||r>el.scrollLeft+el.clientWidth)el.scrollTo({left:Math.max(0,Math.min(max,target)),behavior:'smooth'});return}
+  el.scrollTo({left:target,behavior:'smooth'});
+ }
+ const patchStrip=()=>{if(typeof renderMapRankingStrip!=='function'||renderMapRankingStrip.__unify)return;const baseStrip=renderMapRankingStrip;renderMapRankingStrip=function(...a){const r=baseStrip.apply(this,a);requestAnimationFrame(centerActive);return r};renderMapRankingStrip.__unify=true};
+ if(document.readyState==='complete')patchStrip();else window.addEventListener('load',patchStrip);
+ document.addEventListener('click',e=>{if(e.target.closest?.('#map'))setTimeout(()=>requestAnimationFrame(centerActive),60)},true);
 })();
