@@ -6,8 +6,11 @@
  if(typeof companyProductReport!=='function')return;
  const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
  const clean=s=>String(s||'').replace(/\s+/g,' ').trim();
- const data={ann:null,head:null,peers:null},pending={};
- function load(key,url){if(data[key]||pending[key])return;pending[key]=fetch(url).then(r=>r.ok?r.json():null).then(d=>{data[key]=d||{};rerender()}).catch(()=>{data[key]={}})}
+ /* 逐檔取資料（重大訊息走 /api/announcements，新聞沿用個股新聞快取），不下載整份大檔 */
+ const data={peers:null},annBy=new Map(),annPending=new Set();let peersPending=false;
+ function loadPeers(){if(data.peers||peersPending)return;peersPending=true;fetch('/data/foreign-peers.json').then(r=>r.ok?r.json():null).then(d=>{data.peers=d||{};rerender()}).catch(()=>{data.peers={}})}
+ function loadAnn(sym){if(annBy.has(sym)||annPending.has(sym))return;annPending.add(sym);fetch('/api/announcements?symbol='+encodeURIComponent(sym)).then(r=>r.ok?r.json():null).then(d=>{annBy.set(sym,d?.rows||[]);rerender()}).catch(()=>annBy.set(sym,[])).finally(()=>annPending.delete(sym))}
+ const headRows=co=>{const d=typeof companyNewsCache!=='undefined'?companyNewsCache.get(co.yahoo):null;return d?.status==='ok'?d.rows||[]:null};
  function rerender(){try{const el=document.querySelector('.factor-report');if(!el)return;const co=uniqCompanies().find(c=>c.yahoo===el.dataset.reportSymbol);if(co&&typeof refreshCompanyReport==='function')refreshCompanyReport(co)}catch{}}
 
  /* ① 賺錢方式：依營收項目名稱歸類，取占比最高的類型 */
@@ -38,7 +41,7 @@
  const hi=s=>E(s).replace(NUM,'<mark class="cbf-num">$1</mark>');
  /* ③ 重大訊息 */
  function companyAnnouncements(co){
-  const rows=(data.ann?.rows?.[co.symbol]||[]).slice().sort((a,b)=>String(b.date+b.time).localeCompare(String(a.date+a.time)));
+  const rows=(annBy.get(co.symbol)||[]).slice().sort((a,b)=>String(b.date+b.time).localeCompare(String(a.date+a.time)));
   const skip=/注意交易資訊|處置|董事會決議日期|代子公司公告背書|代重要子公司公告.*?資金貸與/;
   return rows.filter(r=>!skip.test(r.title)).slice(0,6).map(r=>{
    const title=clean(r.title),detail=clean(r.detail);let point='';
@@ -51,7 +54,7 @@
  const TAGS=[['營收財報',/營收|EPS|獲利|財報|毛利|月增|年增|季增/],['法說展望',/法說|展望|指引|目標|看好|樂觀|保守/],['訂單接單',/訂單|接單|拿下|打入|供應鏈|客戶/],['擴產投資',/擴產|擴廠|新廠|投資|資本支出|產能/],['新產品技術',/新品|推出|量產|認證|技術|導入|發表/],['法人評等',/目標價|評等|調升|調降|外資報告|買進|中立/],['股價籌碼',/漲停|跌停|外資|投信|權證|大漲|重挫|股價|籌碼|強攻|挑/]];
  const FORUM=/爆料同學會|討論牆|股市爆料|PTT|Dcard|社團/;
  function companyHeadlines(co){
-  const rows=(data.head?.rows?.[co.symbol]?.rows||[]).filter(r=>r.title);
+  const rows=(headRows(co)||[]).filter(r=>r.title);
   const cut=Date.now()-30*864e5;const recent=rows.filter(r=>!r.time||r.time>=cut);
   const tags=new Map();for(const r of recent){if(FORUM.test(r.title))continue;for(const [t,re] of TAGS)if(re.test(r.title))tags.set(t,(tags.get(t)||0)+1)}
   const good=recent.filter(r=>!FORUM.test(r.title)),list=(good.length?good:recent).slice(0,6);
@@ -63,14 +66,14 @@
   const g=homeGroup(co),peers=g&&!g.id.startsWith('official-')?parseCompanies(g).filter(c=>c.symbol!==co.symbol&&c.market===co.market):[];
   const ranked=peers.map(c=>({c,t:typeof rankingTradingActivity==='function'?rankingTradingActivity(c).turnover||0:0})).sort((a,b)=>b.t-a.t).slice(0,6).map(x=>x.c);
   const names=new Map();if(typeof officialStockIdentity!=='undefined')for(const [s,v] of officialStockIdentity)if(s!==co.symbol&&v?.name&&v.name.length>=2)names.set(v.name,s);
-  const co_m=new Map(),seenT=new Set();for(const r of (data.head?.rows?.[co.symbol]?.rows||[]).slice(0,30)){const t=String(r.title).replace(/\s+-\s+[^-]+$/,'').replace(/[｜|][^｜|]*$/,'');if(seenT.has(t))continue;seenT.add(t);const pub=String(r.publisher||'');for(const [n,s] of names)if(t.includes(n)&&!pub.includes(n)){co_m.set(s,(co_m.get(s)||0)+1)}}
+  const co_m=new Map(),seenT=new Set();for(const r of (headRows(co)||[]).slice(0,30)){const t=String(r.title).replace(/\s+-\s+[^-]+$/,'').replace(/[｜|][^｜|]*$/,'');if(seenT.has(t))continue;seenT.add(t);const pub=String(r.publisher||'');for(const [n,s] of names)if(t.includes(n)&&!pub.includes(n)){co_m.set(s,(co_m.get(s)||0)+1)}}
   const mentioned=[...co_m].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([s,k])=>({s,n:officialStockIdentity.get(s).name,k}));
   const fp=[];const P=data.peers||{};const keys=g?[g.name,...(g.mergedFrom||[])]:[];for(const k of keys)for(const [m,l] of Object.entries(P[k]||{}))for(const x of l)if(fp.length<6&&!fp.some(y=>y[0]===x[0]))fp.push([x[0],x[1],m]);
   return {g,peers:ranked,mentioned,foreign:fp};
  }
  function brief(co){
   if(co.market!=='TW')return '';
-  load('ann','/data/news/announcements.json');load('head','/data/news/headlines.json');load('peers','/data/foreign-peers.json');
+  loadAnn(co.symbol);loadPeers();if(typeof loadCompanyNews==='function')loadCompanyNews(co);
   const mix=typeof selectedCompanyRevenue==='function'?selectedCompanyRevenue(co):null,items=[...(mix?.rows||[])].filter(r=>r.percent>0).sort((a,b)=>b.percent-a.percent);
   let model=businessModel(items);if(model===PRODUCT){const hg=homeGroup(co);const hit=hg&&BY_GROUP.find(([re])=>re.test(hg.name));if(hit)model=MODELS.find(m=>m[0]===hit[1])||model}
   const top=items.filter(r=>r.name!=='其他').slice(0,3);
@@ -78,9 +81,9 @@
   const mr=lastOf(co,'monthlyRevenue'),gm=lastOf(co,'grossMargin'),eps=lastOf(co,'eps'),om=lastOf(co,'operatingMargin');
   const card=(label,val,sub)=>`<div class="cbf-metric"><small>${label}</small><b>${val}</b>${sub?`<span>${sub}</span>`:''}</div>`;
   const metrics=[mr&&card(`${mr.date.slice(0,7).replace('-','/')} 月營收`,`${(mr.value??mr.revenue)?.toFixed?.(1)??'—'} 億`,`年增 ${pct(mr.yoy)}・月增 ${pct(mr.mom)}`),gm&&card(`${gm.date.slice(0,7).replace('-','/')} 毛利率`,`${gm.value?.toFixed?.(1)??'—'}%`,om?`營益率 ${om.value?.toFixed?.(1)??'—'}%`:''),eps&&card('單季 EPS',`${eps.value?.toFixed?.(2)??'—'} 元`,eps.date?.slice(0,7).replace('-','/'))].filter(Boolean).join('');
-  const anns=data.ann?companyAnnouncements(co):null,heads=data.head?companyHeadlines(co):{total:0,tags:[],list:[],forum:0},rel=relatedCompanies(co,heads);
+  const anns=annBy.has(co.symbol)?companyAnnouncements(co):null,heads=headRows(co)?companyHeadlines(co):{total:0,tags:[],list:[],forum:0},rel=relatedCompanies(co,heads);
   const annHtml=anns===null?'<p class="cbf-muted">載入中…</p>':anns.length?`<ul class="cbf-list">${anns.map(a=>`<li><time>${E(a.date.slice(5).replace('-','/'))}</time>${a.conf?'<em class="cbf-badge">法說</em>':''}<span>${hi(a.title)}${a.point?`<small>${hi(a.point)}</small>`:''}</span></li>`).join('')}</ul><p class="cbf-src">來源：公開資訊觀測站重大訊息 · <a href="https://mops.twse.com.tw/mops/#/web/t05st01" target="_blank" rel="noopener">查全部 ↗</a></p>`:'<p class="cbf-muted">近期沒有重大訊息。</p>';
-  const headHtml=data.head?(heads.list.length?`${heads.tags.length?`<p class="cbf-tags">${heads.tags.map(([t,k])=>`<span>${t} ${k}</span>`).join('')}${heads.forum?`<span class="cbf-forum">論壇 ${heads.forum}（未列）</span>`:''}</p>`:''}<ul class="cbf-list">${heads.list.map(r=>`<li><time>${E(String(r.date||'').slice(5).replace('-','/'))}</time><span><a href="${E(r.source)}" target="_blank" rel="noopener">${hi(clean(r.title).replace(/\s*-\s*[^-]+$/,''))}</a><small>${E(r.publisher||'')}</small></span></li>`).join('')}</ul>`:'<p class="cbf-muted">近 30 日沒有新聞標題。</p>'):'<p class="cbf-muted">載入中…</p>';
+  const headHtml=headRows(co)?(heads.list.length?`${heads.tags.length?`<p class="cbf-tags">${heads.tags.map(([t,k])=>`<span>${t} ${k}</span>`).join('')}${heads.forum?`<span class="cbf-forum">論壇 ${heads.forum}（未列）</span>`:''}</p>`:''}<ul class="cbf-list">${heads.list.map(r=>`<li><time>${E(String(r.date||'').slice(5).replace('-','/'))}</time><span><a href="${E(r.source)}" target="_blank" rel="noopener">${hi(clean(r.title).replace(/\s*-\s*[^-]+$/,''))}</a><small>${E(r.publisher||'')}</small></span></li>`).join('')}</ul>`:'<p class="cbf-muted">近 30 日沒有新聞標題。</p>'):'<p class="cbf-muted">載入中…</p>';
   const chip=(s,n,extra='')=>`<button type="button" class="cbf-co" data-brief-stock="${E(s)}">${E(n)}${extra}</button>`;
   const relHtml=[rel.peers.length&&`<p><span>同業${rel.g?`（${E(rel.g.name)}）`:''}</span>${rel.peers.map(c=>chip(c.yahoo,c.name)).join('')}</p>`,rel.foreign.length&&`<p><span>海外同業</span>${rel.foreign.map(x=>`<i>${E(x[1])} <small>${E(x[0])}</small></i>`).join('')}</p>`,rel.mentioned.length&&`<p><span>新聞常一起出現</span>${rel.mentioned.map(x=>chip(x.s+(officialStockIdentity.get(x.s)?.market==='TPEx'?'.TWO':'.TW'),x.n,`<small> ${x.k}</small>`)).join('')}</p>`].filter(Boolean).join('');
   return `<section class="company-brief">
