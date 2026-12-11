@@ -2,9 +2,9 @@ let officialTradingRows={};
 function rankingTradingActivity(co){
  const live=intradayVolume[co.yahoo],q=quoteFor(co),daily=officialTradingRows[co.yahoo],bar=q?.bars?.at(-1),liveDate=live?.sessionDate;
  const useLive=finite(live?.currentVolume)&&liveDate&&(!daily||liveDate>daily.date||(liveDate===daily.date&&live.status==='open'));
- if(useLive)return{volume:live.currentVolume,turnover:finite(live.currentTurnover)?live.currentTurnover:null,date:liveDate,estimated:true};
+ if(useLive){const px=finite(live.price)?live.price:finite(q?.price)?q.price:bar?.c;return{volume:live.currentVolume,turnover:finite(live.currentTurnover)?live.currentTurnover:finite(px)?live.currentVolume*px:null,date:liveDate,estimated:true,approx:!finite(live.currentTurnover)}}
  if(daily&&(!q?.date||daily.date>=q.date))return{...daily,estimated:false};
- return{volume:finite(bar?.v)?bar.v:null,turnover:finite(bar?.turnover)?bar.turnover:null,date:bar?.date||q?.date,estimated:false};
+ const approx=!finite(bar?.turnover)&&finite(bar?.v)&&finite(bar?.c);return{volume:finite(bar?.v)?bar.v:null,turnover:finite(bar?.turnover)?bar.turnover:approx?bar.v*bar.c:null,date:bar?.date||q?.date,estimated:approx,approx};
 }
 function mergeTradingRows(data){
  const symbols=new Set([...Object.keys(data?.history||{}),...Object.keys(data?.rows||{})]);

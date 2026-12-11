@@ -371,8 +371,10 @@ function renderMomentumBoard(){
  });
  const scoreSort=momentumScoreSort;
  if(momentumMode==='rank')all.sort(scoreSort);
- else if(momentumMode==='volume')all.sort((a,b)=>(b.currentVolume??-1)-(a.currentVolume??-1)||scoreSort(a,b));
- else if(momentumMode==='turnover')all.sort((a,b)=>(b.currentTurnover??-1)-(a.currentTurnover??-1)||scoreSort(a,b));
+ else if(momentumMode==='volume'||momentumMode==='turnover'){
+  /* 只拿最新交易日的量／額排名；停牌或資料停在舊日期的排在後面，避免舊數字混進今天的排行 */
+  const latest=all.reduce((m,x)=>x.activity?.date>m?x.activity.date:m,''),k=momentumMode==='volume'?'currentVolume':'currentTurnover',val=x=>x.activity?.date===latest?(x[k]??-1):-2;
+  all.sort((a,b)=>val(b)-val(a)||scoreSort(a,b));}
  else all.sort((a,b)=>scoreSort(a,b));
  const scope=`momentum-${momentumMode}`,defaultOrder=all.map(x=>x.co.yahoo);sortRankingRows(all,scope,(a,b)=>defaultOrder.indexOf(a.co.yahoo)-defaultOrder.indexOf(b.co.yahoo));
  const pageRows=rankingPage(all,scope);
@@ -396,7 +398,7 @@ function renderMomentumBoard(){
   const corrText=finite(cm.value)?`${decimal(cm.value*100,0)}分 · 同業${cm.n}檔、${cm.days}日`:`${cm.n}檔成分，樣本不足`;
   let cells=rankingCells(co);
   // 當日成交量／成交額在所有榜單都提供，是否顯示與位置由欄位設定決定。
-  cells+=`<td>${volumeText}</td><td>${turnoverText}<small>${activity.estimated?'分鐘估算':'官方成交額'} · ${esc(activity.date||'')}</small></td>`;
+  cells+=`<td>${volumeText}</td><td>${turnoverText}<small>${activity.approx?'量×價估算':activity.estimated?'分鐘估算':'官方成交額'} · ${esc(activity.date||'')}</small></td>`;
   // Other modes use the same shared columns without extra volume/value columns.
   const sectorTag=selected?'<small class="momentum-selection-tag">目前選取</small>':related?'<small class="momentum-selection-tag">所屬板塊</small>':'';
   const outsideSep=index===pageRows.length&&outsideRows.length?`<tr class="momentum-outside-sep"><td colspan="60">「${esc(activeGroup.name)}」其他成員（不在目前名單內）${outsideRows.length} 檔，名次為總榜名次</td></tr>`:'';
