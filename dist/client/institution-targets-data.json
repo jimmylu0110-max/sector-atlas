@@ -1,7 +1,20 @@
 {
-  "checkedAt": "2026-12-10",
+  "checkedAt": "2026-12-11",
   "targets": {
     "2330.TW": [
+      {
+        "institution": "花旗",
+        "price": 4000,
+        "date": "2026-12-11",
+        "source": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE1hS2FNWDRtLXpIbXk1bGd2aDJGYlg3S081T2U5LTBZdVY2NGNIcC1rNkduZkxMUVdFbmVxSnJNeUVIc0xVSWJKcWFWY25RMWdqMXZaUDNISHhiUkp5VG5OSA?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": 4000,
+        "headline": "焦點股／花旗目標價看4000元！台積電卻重挫5% 力守2000元大關| 產經",
+        "auto": true
+      },
       {
         "institution": "花旗",
         "price": 4000,
