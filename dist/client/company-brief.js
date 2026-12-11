@@ -10,6 +10,9 @@
  const data={peers:null},annBy=new Map(),annPending=new Set();let peersPending=false;
  function loadPeers(){if(data.peers||peersPending)return;peersPending=true;fetch('/data/foreign-peers.json').then(r=>r.ok?r.json():null).then(d=>{data.peers=d||{};rerender()}).catch(()=>{data.peers={}})}
  function loadAnn(sym){if(annBy.has(sym)||annPending.has(sym))return;annPending.add(sym);fetch('/api/announcements?symbol='+encodeURIComponent(sym)).then(r=>r.ok?r.json():null).then(d=>{annBy.set(sym,d?.rows||[]);rerender()}).catch(()=>annBy.set(sym,[])).finally(()=>annPending.delete(sym))}
+ let confAll=null,confPending=false;
+ function loadConf(){if(confAll||confPending)return;confPending=true;fetch('/api/earnings-calendar').then(r=>r.ok?r.json():null).then(d=>{confAll=d?.conferences||[];rerender()}).catch(()=>{confAll=[]})}
+ const heads0=()=>null;
  const headRows=co=>{const d=typeof companyNewsCache!=='undefined'?companyNewsCache.get(co.yahoo):null;return d?.status==='ok'?d.rows||[]:null};
  function rerender(){try{const el=document.querySelector('.factor-report');if(!el)return;const co=uniqCompanies().find(c=>c.yahoo===el.dataset.reportSymbol);if(co&&typeof refreshCompanyReport==='function')refreshCompanyReport(co)}catch{}}
 
@@ -42,7 +45,7 @@
  /* ③ 重大訊息 */
  function companyAnnouncements(co){
   const rows=(annBy.get(co.symbol)||[]).slice().sort((a,b)=>String(b.date+b.time).localeCompare(String(a.date+a.time)));
-  const skip=/注意交易資訊|處置|董事會決議日期|代子公司公告背書|代重要子公司公告.*?資金貸與/;
+  const skip=/注意交易資訊|處置|董事會決議日期|代子公司公告背書|代重要子公司公告.*?資金貸與|法人說明會|法說/;
   return rows.filter(r=>!skip.test(r.title)).slice(0,6).map(r=>{
    const title=clean(r.title),detail=clean(r.detail);let point='';
    const m=detail.match(/擇要訊息[:：]\s*([^。]{6,90})/);if(m)point=m[1];
@@ -57,8 +60,13 @@
   const rows=(headRows(co)||[]).filter(r=>r.title);
   const cut=Date.now()-30*864e5;const recent=rows.filter(r=>!r.time||r.time>=cut);
   const tags=new Map();for(const r of recent){if(FORUM.test(r.title))continue;for(const [t,re] of TAGS)if(re.test(r.title))tags.set(t,(tags.get(t)||0)+1)}
-  const good=recent.filter(r=>!FORUM.test(r.title)),list=(good.length?good:recent).slice(0,6);
-  return {total:recent.length,tags:[...tags].sort((a,b)=>b[1]-a[1]),list,forum:recent.length-good.length};
+  /* 只重述數字（營收速報、自結 EPS）或只講股價的標題沒有結論，不列出 */
+  const WHY=/受惠|帶動|因為|由於|來自|拉抬|挹注|發酵|看好|展望|預期|預估|驅動|導入|打入|取得|拿下|擴產|新廠|新品|推出|量產|認證|合作|併購|轉型|布局|搶攻|商機|需求|缺貨|漲價|降價|調升|調降|目標價|評等|衝擊|下修|上修|利空|利多|風險|疑慮|關稅|政策/;
+  const BARE=/營收速報|自結|個股概覽|注意股|處置股|漲停|跌停|股價|權證|挑逾|強攻|大漲|重挫|收盤|盤中|開高|開低|成交量|籌碼|外資.*(買|賣)超|投信.*(買|賣)超|^\S{1,8}(營收)?[／/]\d+月/;
+  const NUMONLY=t=>/\d/.test(t)&&/營收|EPS|獲利|淨利|每股|年增|月增/.test(t)&&!WHY.test(t);
+  const good=recent.filter(r=>!FORUM.test(r.title)),kept=good.filter(r=>WHY.test(r.title)||!(BARE.test(r.title)||NUMONLY(r.title)));
+  const seen=new Set(),list=kept.filter(r=>{const k=clean(r.title).replace(/\s*[-｜|].*$/,'').slice(0,18);if(seen.has(k))return false;seen.add(k);return true}).slice(0,6);
+  return {total:recent.length,tags:[...tags].sort((a,b)=>b[1]-a[1]),list,forum:recent.length-good.length,dropped:good.length-kept.length};
  }
  /* ⑤ 相關公司 */
  function homeGroup(co){const id=primaryIndustryForSymbol.get(co.symbol)||co.groupId;return chain.find(g=>g.id===id)}
@@ -122,9 +130,28 @@
   const big=!!pick;
   return {date:last.date,nonop,share,core,eps:eps?.value,big,anns};
  }
+
+ /* ── 法說會：日期、主辦、性質、公司摘要、最新一季成績、媒體對法說的解讀 ── */
+ function conferences(co,heads){
+  const today=new Date().toISOString().slice(0,10);
+  const fromCal=(confAll||[]).filter(c=>c.code===co.symbol).map(c=>({date:c.date,time:c.time,place:clean(c.place),summary:clean(c.summary)}));
+  const fromAnn=(annBy.get(co.symbol)||[]).filter(r=>/法人說明會|法說/.test(r.title||'')).map(r=>{const d=clean(r.detail);const day=d.match(/召開法人說明會之日期[:：]\s*(\d{3})\/(\d{2})\/(\d{2})/);const date=day?`${Number(day[1])+1911}-${day[2]}-${day[3]}`:r.date;const pl=d.match(/召開法人說明會之地點[:：]\s*(.+?)\s*\d+\.\s*法人說明會擇要訊息/);const sm=d.match(/擇要訊息[:：]\s*(.+?)(?:\s*\d+\.\s*\S{2,12}[:：]|$)/);return {date,time:'',place:pl?clean(pl[1]):'',summary:sm?clean(sm[1]):clean(r.title)}});
+  const all=[...fromCal];for(const a of fromAnn)if(!all.some(x=>x.date===a.date))all.push(a);
+  all.sort((a,b)=>b.date.localeCompare(a.date));
+  const allHeads=headRows(co)||[];
+  return all.slice(0,3).map(c=>{
+   const host=(c.summary.match(/受邀(?:參加)?(.{2,24}?)(?:所)?(?:舉辦|主辦)/)||[])[1]||'';
+   const own=!/受邀/.test(c.summary);
+   const video=(c.summary.match(/https?:\/\/\S+/)||[])[0]||'';
+   const summary=c.summary.replace(/影音資訊網址[:：]?\s*https?:\/\/\S+/,'').replace(/https?:\/\/\S+/g,'').trim();
+   const t0=Date.parse(c.date)-864e5,t1=Date.parse(c.date)+10*864e5;
+   const press=allHeads.filter(h=>{const t=h.time||Date.parse(h.date);return t>=t0&&t<=t1&&/法說|法人說明會|展望|指引|看好|預估|預期|營運|接單|訂單|產能|毛利/.test(h.title)&&!FORUM.test(h.title)}).slice(0,4);
+   return {...c,host:clean(host),own,video,summary,upcoming:c.date>today,press};
+  });
+ }
  function brief(co){
   if(co.market!=='TW')return '';
-  loadAnn(co.symbol);loadPeers();if(typeof loadCompanyNews==='function')loadCompanyNews(co);
+  loadAnn(co.symbol);loadPeers();loadConf();if(typeof loadCompanyNews==='function')loadCompanyNews(co);
   const mix=typeof selectedCompanyRevenue==='function'?selectedCompanyRevenue(co):null,items=[...(mix?.rows||[])].filter(r=>r.percent>0).sort((a,b)=>b.percent-a.percent);
   let model=businessModel(items);if(model===PRODUCT){const hg=homeGroup(co);const hit=hg&&BY_GROUP.find(([re])=>re.test(hg.name));if(hit)model=MODELS.find(m=>m[0]===hit[1])||model}
   const top=items.filter(r=>r.name!=='其他').slice(0,3);
@@ -136,16 +163,19 @@
   const watchHtml=`<div class="cbf-watch"><b>要盯的數字</b>${mrows.length?`<table>${mrows.map(r=>`<tr><th>${E(r.k)}</th><td><b>${E(r.v)}</b><small>${E(r.sub||'')}</small></td><td><span class="cbf-j ${J[r.j][1]}">${J[r.j][0]}</span></td></tr>`).join('')}</table>`:''}${model[0]==='license'?'<small class="cbf-note">授權案數與權利金明細沒有逐月公開，先用營收與利潤率觀察。</small>':`<small class="cbf-note">還要看：${E(model[4])}</small>`}</div>`;
   const indHtml=iv?`<div class="cbf-block"><h4>產業與競爭力 <small>比較對象：${E(iv.g.name)} ${iv.n} 家</small> <span class="cbf-j ${iv.verdict[1]}">${iv.verdict[0]}</span></h4><p class="cbf-line">產業近況：同業近3月營收年增中位數 <b>${Number.isFinite(iv.recent)?iv.recent.toFixed(1)+'%':'—'}</b> <small>（${iv.nRecent} 家）</small></p><p class="cbf-line">產業預估：${Number.isFinite(iv.forecast)?`分析師預估${iv.fy?` ${iv.fy} 年`:'明年'} EPS 比近四季成長中位數 <b>${iv.forecast>=0?'+':''}${iv.forecast.toFixed(0)}%</b> <small>（有預估的 ${iv.nF} 家）</small>`:'<small>同業多數沒有分析師預估，暫不列。</small>'}</p><ul class="cbf-comp">${iv.comp.map(t=>`<li>${E(t)}</li>`).join('')}</ul></div>`:'';
   const ooHtml=oo&&(oo.big||oo.anns.length)?`<div class="cbf-block cbf-oneoff"><h4>一次性認列提醒</h4>${oo.big?`<p class="cbf-line">${E(oo.date.slice(0,7).replace('-','/'))} 業外損益 <b>${oo.nonop>=0?'+':''}${(oo.nonop/1e8).toFixed(1)} 億</b>，占稅前淨利 <b>${oo.share.toFixed(0)}%</b>${Number.isFinite(oo.core)&&Number.isFinite(oo.eps)?`；帳上 EPS ${oo.eps.toFixed(2)} 元，只算本業約 <b>${oo.core.toFixed(2)} 元</b>`:''}。</p><small class="cbf-note">業外通常來自處分資產、投資評價、匯兌或補助，多半不會每季重複；看獲利趨勢時以本業為準。</small>`:''}${oo.anns.length?`<ul class="cbf-list">${oo.anns.map(a=>`<li><time>${E(a.date.slice(5).replace('-','/'))}</time><span>${hi(a.title)}</span></li>`).join('')}</ul><small class="cbf-note">以上重大訊息可能帶來一次性損益，入帳那一季的 EPS 會因此偏高或偏低。</small>`:''}</div>`:'';
+  const confs=confAll?conferences(co,heads0()):null;
+  const qn=(()=>{const q=Q(co),r=sortD(q.TotalRevenue).at(-1);if(!r)return '';const p=at(q.TotalRevenue,yearAgo(r.date)),gp=at(q.GrossProfit,r.date),op=at(q.OperatingIncome,r.date),e=at(q.DilutedEPS||q.BasicEPS,r.date);const parts=[`營收 ${(r.value/1e8).toFixed(1)} 億${p?.value?`（年增 ${((r.value/p.value-1)*100).toFixed(1)}%）`:''}`];if(gp)parts.push(`毛利率 ${(gp.value/r.value*100).toFixed(1)}%`);if(op)parts.push(`營益率 ${(op.value/r.value*100).toFixed(1)}%`);if(e)parts.push(`EPS ${e.value.toFixed(2)} 元`);return `${r.date.slice(0,4)}Q${Math.floor((Number(r.date.slice(5,7))-1)/3)+1}：${parts.join('、')}`})();
+  const confHtml=confs===null?'<p class="cbf-muted">法說會資料載入中…</p>':confs.length?confs.map(c=>`<div class="cbf-conf"><p class="cbf-conf-head"><time>${E(c.date.replace(/-/g,'/'))}${c.time?' '+E(c.time):''}</time>${c.upcoming?'<em class="cbf-badge">即將舉行</em>':''}<em class="cbf-badge cbf-badge-soft">${c.own?'公司自辦':'券商論壇'}</em>${c.host?`<span>主辦：${E(c.host)}</span>`:''}</p>${c.place?`<p class="cbf-line"><small>地點：${E(c.place)}</small></p>`:''}<p class="cbf-line">公司摘要：${hi(c.summary||'—')}</p>${!c.upcoming&&qn?`<p class="cbf-line"><small>法說說明的最新一季成績 → ${hi(qn)}</small></p>`:''}${c.press.length?`<p class="cbf-line"><small>媒體對這場法說的解讀：</small></p><ul class="cbf-list">${c.press.map(h=>`<li><time>${E(String(h.date||'').slice(5).replace('-','/'))}</time><span><a href="${E(h.source)}" target="_blank" rel="noopener">${hi(clean(h.title).replace(/\s*-\s*[^-]+$/,''))}</a><small>${E(h.publisher||'')}</small></span></li>`).join('')}</ul>`:(!c.upcoming?'<p class="cbf-line"><small>這場法說之後沒有找到媒體解讀報導。</small></p>':'')}<p class="cbf-line"><small>${c.video?`<a href="${E(c.video)}" target="_blank" rel="noopener">影音 ↗</a> · `:''}<a href="https://mopsov.twse.com.tw/mops/web/t100sb07_1" target="_blank" rel="noopener">公開資訊觀測站法說簡報 ↗</a></small></p></div>`).join(''):'<p class="cbf-muted">近兩個月沒有法說會紀錄。</p>';
   const anns=annBy.has(co.symbol)?companyAnnouncements(co):null,heads=headRows(co)?companyHeadlines(co):{total:0,tags:[],list:[],forum:0},rel=relatedCompanies(co,heads);
   const annHtml=anns===null?'<p class="cbf-muted">載入中…</p>':anns.length?`<ul class="cbf-list">${anns.map(a=>`<li><time>${E(a.date.slice(5).replace('-','/'))}</time>${a.conf?'<em class="cbf-badge">法說</em>':''}<span>${hi(a.title)}${a.point?`<small>${hi(a.point)}</small>`:''}</span></li>`).join('')}</ul><p class="cbf-src">來源：公開資訊觀測站重大訊息 · <a href="https://mops.twse.com.tw/mops/#/web/t05st01" target="_blank" rel="noopener">查全部 ↗</a></p>`:'<p class="cbf-muted">近期沒有重大訊息。</p>';
-  const headHtml=headRows(co)?(heads.list.length?`${heads.tags.length?`<p class="cbf-tags">${heads.tags.map(([t,k])=>`<span>${t} ${k}</span>`).join('')}${heads.forum?`<span class="cbf-forum">論壇 ${heads.forum}（未列）</span>`:''}</p>`:''}<ul class="cbf-list">${heads.list.map(r=>`<li><time>${E(String(r.date||'').slice(5).replace('-','/'))}</time><span><a href="${E(r.source)}" target="_blank" rel="noopener">${hi(clean(r.title).replace(/\s*-\s*[^-]+$/,''))}</a><small>${E(r.publisher||'')}</small></span></li>`).join('')}</ul>`:'<p class="cbf-muted">近 30 日沒有新聞標題。</p>'):'<p class="cbf-muted">載入中…</p>';
+  const headHtml=headRows(co)?(heads.list.length||heads.tags.length?`${heads.tags.length?`<p class="cbf-tags">${heads.tags.map(([t,k])=>`<span>${t} ${k}</span>`).join('')}${heads.forum?`<span class="cbf-forum">論壇 ${heads.forum}（未列）</span>`:''}${heads.dropped?`<span class="cbf-forum">只報數字或股價 ${heads.dropped}（未列）</span>`:''}</p>`:''}${heads.list.length?`<ul class="cbf-list">${heads.list.map(r=>`<li><time>${E(String(r.date||'').slice(5).replace('-','/'))}</time><span><a href="${E(r.source)}" target="_blank" rel="noopener">${hi(clean(r.title).replace(/\s*-\s*[^-]+$/,''))}</a><small>${E(r.publisher||'')}</small></span></li>`).join('')}</ul>`:'<p class="cbf-muted">這期間的報導都只是重述數字或股價，沒有新的看法。</p>'}`:(heads.total?'<p class="cbf-muted">近 30 日的報導都只是重述數字或股價，沒有新的看法。</p>':'<p class="cbf-muted">近 30 日沒有新聞標題。</p>')):'<p class="cbf-muted">載入中…</p>';
   const chip=(s,n,extra='')=>`<button type="button" class="cbf-co" data-brief-stock="${E(s)}">${E(n)}${extra}</button>`;
   const relHtml=[rel.peers.length&&`<p><span>同業${rel.g?`（${E(rel.g.name)}）`:''}</span>${rel.peers.map(c=>chip(c.yahoo,c.name)).join('')}</p>`,rel.foreign.length&&`<p><span>海外同業</span>${rel.foreign.map(x=>`<i>${E(x[1])} <small>${E(x[0])}</small></i>`).join('')}</p>`,rel.mentioned.length&&`<p><span>新聞常一起出現</span>${rel.mentioned.map(x=>chip(x.s+(officialStockIdentity.get(x.s)?.market==='TPEx'?'.TWO':'.TW'),x.n,`<small> ${x.k}</small>`)).join('')}</p>`].filter(Boolean).join('');
   return `<section class="company-brief">
    <div class="cbf-model"><small>怎麼賺錢 · ${E(model[2])}</small><p class="cbf-lead">${lead}。</p><p>${E(model[3])}</p>${watchHtml}${mix?.period?`<p class="cbf-src">${E(mix.period)}${mix.basis?` · ${E(mix.basis)}`:''}</p>`:''}</div>
    ${metrics?`<div class="cbf-metrics">${metrics}</div>`:''}
    ${indHtml}${ooHtml}
-   <div class="cbf-block"><h4>公司怎麼說</h4>${annHtml}</div>
+   <div class="cbf-block"><h4>公司怎麼說</h4><h5>法說會</h5>${confHtml}<h5>其他重大訊息</h5>${annHtml}</div>
    <div class="cbf-block"><h4>媒體怎麼說 <small>近 30 日 ${heads.total} 則</small></h4>${headHtml}</div>
    ${relHtml?`<div class="cbf-block cbf-rel"><h4>相關公司</h4>${relHtml}</div>`:''}
   </section>`;
@@ -156,9 +186,30 @@
   if(!b)return html;
   html=html.replace(/<section class="company-buy">[\s\S]*?<\/section>/,'');
   let pie='';html=html.replace(/<section class="company-revenue-pie">[\s\S]*?<\/section>/,m=>{pie=m;return ''});
-  return html.replace(/(<article[^>]*>)([\s\S]*)(<\/article>\s*)$/,(m,a,inner,z)=>`${a}${pie}${b}<details class="cbf-more"><summary>更多：產品說明與沿革</summary>${inner}</details>${z}`);
+  const look=typeof companyExternalLookup==='function'?companyExternalLookup(co):'';
+  return html.replace(/(<article[^>]*>)([\s\S]*)(<\/article>\s*)$/,(m,a,inner,z)=>`${a}${pie}${b}${look}${z}`);
  };
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-brief-stock]');if(!b)return;const sym=b.dataset.briefStock;const co=uniqCompanies().find(c=>c.yahoo===sym||c.symbol===sym.split('.')[0]);if(!co)return;selectedCompany=co.yahoo;try{if(chain.some(c=>c.id===co.groupId))active=co.groupId}catch{}renderPanel({userAction:true})});
+
+ /* 財務卡片「待比較」：同業改用「同一細分環節的所有成員」（不只主產業相同者），缺財報的同業在背景補抓；至少 4 檔且過半才分高中低 */
+ if(typeof financePeerPosition==='function'&&typeof financePeerObservation==='function'){
+  const requested=new Set();
+  financePeerPosition=function(co,key,companies=uniqCompanies()){
+   const home=chain.find(c=>c.id===co.groupId);
+   const inHome=home?new Set(parseCompanies(home).map(c=>c.symbol)):new Set();
+   const members=companies.filter(p=>p.market===co.market&&(p.groupId===co.groupId||inHome.has(p.symbol))).filter((p,i,a)=>a.findIndex(x=>x.symbol===p.symbol)===i);
+   const target=financePeerObservation(co,key),period=o=>o?.basis.startsWith('月')?o.date?.slice(0,7):o?.basis==='預估年度'?o.date:Math.floor((Number(o?.date?.slice(5,7))-1)/3)+'|'+o?.date?.slice(0,4);
+   if(!co.groupId||!target?.date)return {level:'unknown',label:'待比較',detail:'此項數據不足，無法比較同業。'};
+   const need=members.filter(p=>p.symbol!==co.symbol&&!fundamentals[p.yahoo]?.quarterly&&!requested.has(p.yahoo)).slice(0,12);
+   if(need.length&&typeof loadFundamentals==='function'&&selectedCompany===co.yahoo){need.forEach(p=>requested.add(p.yahoo));setTimeout(()=>{try{Promise.resolve(loadFundamentals({},need)).then(()=>{if(selectedCompany===co.yahoo){try{refreshFinancialSummaryCards(co)}catch{}try{refreshCompanyReport(co)}catch{}}})}catch{}},0)}
+   const ratios=['grossMargin','operatingMargin','netMargin','roic','pe','forwardPE'],obs=members.map(p=>financePeerObservation(p,key)).filter(o=>o?.date&&o.basis===target.basis&&period(o)===period(target)&&(ratios.includes(key)||!!target.currency&&o.currency===target.currency)),values=obs.map(o=>o.value);
+   const minimum=Math.max(4,Math.ceil(members.length*.5)),scope=home?.name||'同產業',context=`${scope}；${target.basis} ${target.date}；同期間可比 ${values.length}/${members.length} 檔。`;
+   if(values.length<minimum)return {level:'unknown',label:need.length?'比較中':'待比較',detail:context+(need.length?'正在補抓同業財報。':'至少需4檔且涵蓋一半同業，不以少數樣本判定高低。')};
+   const below=values.filter(v=>v<target.value).length,equal=values.filter(v=>v===target.value).length,pc=(below+(equal-1)/2)/(values.length-1),level=pc>=2/3?'high':pc<=1/3?'low':'mid',label={high:'高',mid:'中',low:'低'}[level];
+   const caveat=['pe','forwardPE'].includes(key)?'本益比高代表估值倍數較高，不代表較好。':['monthlyRevenue','quarterRevenue','revenue','capex','eps'].includes(key)?'此為數值大小；規模、資本支出或每股盈餘高，不等於體質較好。':'此為該指標相對位置，不代表整體投資評等。';
+   return {level,label,detail:context+'依同業數值分為高／中／低三等分。'+caveat};
+  };
+ }
  const st=document.createElement('style');st.textContent=`
 .company-brief{display:grid;gap:10px;margin:0 0 12px}
 .company-brief .cbf-model{padding:10px 12px;border:1px solid var(--edge,rgba(120,140,150,.3));border-radius:10px;background:var(--card,rgba(255,255,255,.45))}
@@ -191,5 +242,6 @@
 .company-brief .cbf-j{display:inline-block;font-size:11.5px;padding:0 7px;border-radius:999px;font-weight:700}.company-brief .cbf-good{background:rgba(214,64,64,.14);color:#c23a3a}.company-brief .cbf-bad{background:rgba(26,140,90,.14);color:#167a4f}.company-brief .cbf-mid{background:rgba(120,140,150,.15);color:var(--muted,#5b6a75)}
 .company-brief .cbf-note{display:block;font-size:11.5px;color:var(--muted,#6b7a85);margin-top:2px}.company-brief .cbf-line{margin:3px 0;font-size:13px}.company-brief .cbf-comp{margin:4px 0 0;padding-left:18px;font-size:13px}
 .company-brief .cbf-oneoff{border-color:rgba(196,122,24,.45)}
+.company-brief h5{margin:8px 0 4px;font-size:12.5px;color:var(--accent,#166b69)}.company-brief .cbf-conf{padding:6px 0;border-top:1px dashed rgba(120,140,150,.3)}.company-brief .cbf-conf:first-of-type{border-top:0}.company-brief .cbf-conf-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0;font-size:13px}.company-brief .cbf-conf-head time{font-weight:700}.company-brief .cbf-badge-soft{background:rgba(120,140,150,.16);color:inherit}
 .cbf-more{margin-top:6px}.cbf-more>summary{cursor:pointer;font-size:13px;color:var(--accent,#166b69)}`;document.head.append(st);
 })();
