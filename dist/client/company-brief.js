@@ -67,7 +67,7 @@
   const ranked=peers.map(c=>({c,t:typeof rankingTradingActivity==='function'?rankingTradingActivity(c).turnover||0:0})).sort((a,b)=>b.t-a.t).slice(0,6).map(x=>x.c);
   const names=new Map();if(typeof officialStockIdentity!=='undefined')for(const [s,v] of officialStockIdentity)if(s!==co.symbol&&v?.name&&v.name.length>=2)names.set(v.name,s);
   const co_m=new Map(),seenT=new Set();for(const r of (headRows(co)||[]).slice(0,30)){const t=String(r.title).replace(/\s+-\s+[^-]+$/,'').replace(/[｜|][^｜|]*$/,'');if(seenT.has(t))continue;seenT.add(t);const pub=String(r.publisher||'');for(const [n,s] of names)if(t.includes(n)&&!pub.includes(n)){co_m.set(s,(co_m.get(s)||0)+1)}}
-  const mentioned=[...co_m].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([s,k])=>({s,n:officialStockIdentity.get(s).name,k}));
+  const mentioned=[...co_m].filter(([,k])=>k>=2).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([s,k])=>({s,n:officialStockIdentity.get(s).name,k}));
   const fp=[];const P=data.peers||{};const keys=g?[g.name,...(g.mergedFrom||[])]:[];for(const k of keys)for(const [m,l] of Object.entries(P[k]||{}))for(const x of l)if(fp.length<6&&!fp.some(y=>y[0]===x[0]))fp.push([x[0],x[1],m]);
   return {g,peers:ranked,mentioned,foreign:fp};
  }
