@@ -1669,7 +1669,7 @@ async function liveSnapshotResponse(request,env){
 }
 // GitHub 的定時排程常延誤數小時：改由 Cloudflare 排程（準時）在收盤後「叫醒」GitHub 工作。
 // 需要 Cloudflare 秘密變數 GH_DISPATCH_TOKEN（GitHub 細部權限金鑰，只允許本專案 Actions 讀寫）；沒設就不做事。
-const GH_DISPATCH_SLOTS=[['13:35','mops-financials','daily'],['15:45','data-watchdog'],['16:05','data-watchdog'],['17:05','data-watchdog'],['18:05','data-watchdog'],['19:05','data-watchdog'],['20:05','data-watchdog'],['21:40','market-days'],['21:45','pe-days'],['22:30','data-watchdog'],['18:35','mops-financials','daily'],['22:35','mops-financials','daily'],['08:20','news','daily'],['14:20','news','daily'],['20:20','news','daily']];
+const GH_DISPATCH_SLOTS=[['13:35','mops-financials','daily'],['15:45','data-watchdog'],['16:05','data-watchdog'],['17:05','data-watchdog'],['18:05','data-watchdog'],['19:05','data-watchdog'],['20:05','data-watchdog'],['21:40','market-days'],['21:45','pe-days'],['22:10','industry-index'],['22:30','data-watchdog'],['18:35','mops-financials','daily'],['22:35','mops-financials','daily'],['08:20','news','daily'],['14:20','news','daily'],['20:20','news','daily']];
 async function dispatchGithubJobs(event,env){
  if(!env.GH_DISPATCH_TOKEN)return;
  const t=new Date((event.scheduledTime||Date.now())+8*3600e3),dow=t.getUTCDay(),weekend=dow===0||dow===6;
