@@ -1,0 +1,27 @@
+name: product-revenue
+# 個股營收比重（題材與歷史的圓餅圖、「怎麼賺錢」）：每月 2 日自動更新一次；年報、半年報公布後比重才會變
+on:
+  schedule:
+    - cron: '17 18 1 * *'   # 每月 2 日 02:17（台北）
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: {group: product-revenue, cancel-in-progress: false}
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node scripts/refresh-product-revenue.mjs
+        timeout-minutes: 18
+      - name: Commit if changed
+        run: |
+          git config user.name "product-revenue bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add dist/client/product-revenue.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "個股營收比重 $(date -u +%F)"
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push && break; sleep 8; done
