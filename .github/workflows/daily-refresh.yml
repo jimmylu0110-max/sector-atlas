@@ -5,11 +5,11 @@ on:
     - cron: '31 12 * * 1-5'   # 20:31 Taipei, weekdays
   workflow_dispatch:
     inputs:
-      verify_only: {description: 'only light refresh (no per-company fundamentals/news)', type: boolean, default: false}
+      full: {description: '逐家重抓財報與新聞（很慢，平常不要用）', type: boolean, default: false}
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 30
     env:
       SITE_BASE: https://sector-atlas.jimmylu0110.workers.dev
     steps:
@@ -23,7 +23,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20   # 由最久沒更新的公司開始，每天做 20 分鐘、隔天接續；最新季報另由 mops-financials 每天更新
       - name: Refresh all public data through the site
-        run: python3 scripts/scheduled-refresh.py ${{ inputs.verify_only && '--verify' || '' }}
+        # 2026-12-12：逐家重抓財報／新聞每次跑到 75 分鐘逾時被取消，白白消耗 GitHub 免費分鐘數。
+        # 財報已由 mops-financials（官方）每天更新、新聞由 news 排程更新，這裡平常只做輕量檢查。
+        run: python3 scripts/scheduled-refresh.py ${{ inputs.full && '' || '--verify' }}
+        timeout-minutes: 8
       - name: Health check
         if: always()
         run: node scripts/health-check.mjs
