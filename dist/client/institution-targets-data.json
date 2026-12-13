@@ -1,7 +1,20 @@
 {
-  "checkedAt": "2026-12-11",
+  "checkedAt": "2026-12-13",
   "targets": {
     "2330.TW": [
+      {
+        "institution": "高盛",
+        "price": 3300,
+        "date": "2026-12-12",
+        "source": "https://news.google.com/rss/articles/CBMiakFVX3lxTFBuUV9IVzU4YllqMThZbmU1Slg2NGwwQVFrRDFIMkNFYXdGRFktNlI2UGZCUEhnb0RnYW1PWkphaXc1OUY4cm1PWWZfVndNTmJ1eVV4cENPRllXOVlWQ1E4dV95UlJZcXk3YVE?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "上修",
+        "previous": 3300,
+        "headline": "高盛上調台積電12個月目標價至3300元台幣 並提高資本支出預測",
+        "auto": true
+      },
       {
         "institution": "花旗",
         "price": 4000,
