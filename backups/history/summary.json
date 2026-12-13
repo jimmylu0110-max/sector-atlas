@@ -1,9 +1,9 @@
 {
- "at": "2026-12-06T00:57:40.249Z",
+ "at": "2026-12-13T07:58:45.529Z",
  "tables": {
-  "tier_days": 44,
+  "tier_days": 49,
   "tier_calendar": 3,
-  "momentum_sessions": 6,
-  "main_force_history": 4145
+  "momentum_sessions": 13,
+  "main_force_history": 8552
  }
 }
