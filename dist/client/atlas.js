@@ -191,8 +191,10 @@ function preserveRankingViewport(root,work){
  const ancestors=[];for(let el=root;el;el=el.parentElement)ancestors.push({el,left:el.scrollLeft,top:el.scrollTop});
  const result=work();
  if(typeof applyRankingLayout==='function')applyRankingLayout();
- for(const pos of tables){const el=[...root.querySelectorAll('[data-table-drag]')].find(el=>el.dataset.tableDrag===pos.key);if(el){el.scrollLeft=pos.left;el.scrollTop=pos.top}}
- for(const pos of ancestors){pos.el.scrollLeft=pos.left;pos.el.scrollTop=pos.top}
+ /* 只在位置真的跑掉時才設回去：手機慣性捲動中再設一次 scrollTop 會讓捲動頓一下（跳針） */
+ const put=(el,left,top)=>{if(Math.abs(el.scrollLeft-left)>1)el.scrollLeft=left;if(Math.abs(el.scrollTop-top)>1)el.scrollTop=top};
+ for(const pos of tables){const el=[...root.querySelectorAll('[data-table-drag]')].find(el=>el.dataset.tableDrag===pos.key);if(el)put(el,pos.left,pos.top)}
+ for(const pos of ancestors)put(pos.el,pos.left,pos.top)
  return result;
 }
 function rankingOffset(scope){return expandedRankings.has(scope)?rankingPageOffsets.get(scope)||0:0}

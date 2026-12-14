@@ -56,6 +56,6 @@ async function refreshRankingMinuteCharts(){
  }finally{rankingMinuteBusy=false;if(all.some(symbol=>!rankingMinuteAttempts.has(symbol)))setTimeout(refreshRankingMinuteCharts,1000)}
 }
 setTimeout(refreshRankingMinuteCharts,1200);
-setInterval(refreshRankingMinuteCharts,30000);
+setInterval(()=>refreshRankingMinuteCharts(),30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshRankingMinuteCharts()});
 window.addEventListener('online',refreshRankingMinuteCharts);

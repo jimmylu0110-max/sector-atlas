@@ -8,11 +8,14 @@ technicalDetail=function(co){return rankingBatchPaint&&rankingBatchPublished.has
 technical=function(co){return rankingBatchPaint&&rankingBatchPublished.has(co.yahoo)?rankingBatchPublished.get(co.yahoo).technical:batchOriginalTechnical(co)};
 chipScore=function(co){return rankingBatchPaint&&rankingBatchPublished.has(co.yahoo)?rankingBatchPublished.get(co.yahoo).chips:batchOriginalChips(co)};
 companyReportScores=function(co){return typeof sharedWeightedRows!=='undefined'&&sharedWeightedRows.get(co.yahoo)?.checkedAt?sharedWeightedReport(co):rankingBatchPaint&&rankingBatchPublished.has(co.yahoo)?rankingBatchPublished.get(co.yahoo).report:batchOriginalReport(co)};
-function batchInteractionBusy(){return Date.now()-rankingLastInteraction<2500||typeof mobileInteractionBusy==='function'&&mobileInteractionBusy()}
+let rankingTouching=false;
+function batchInteractionBusy(){return rankingTouching||Date.now()-rankingLastInteraction<1500||typeof mobileInteractionBusy==='function'&&mobileInteractionBusy()}
 let batchStatusTimer=0;function paintBatchStatus(){if(batchStatusTimer)return;batchStatusTimer=setTimeout(()=>{batchStatusTimer=0;if(typeof paintQuoteFreshness==='function')paintQuoteFreshness()},500)}
 function paintPublishedBoard(...args){rankingBatchPaint=true;try{preserveRankingViewport(momentumBoard,()=>batchOriginalRender(...args))}finally{rankingBatchPaint=false}paintBatchStatus();if(typeof paintQuoteFreshness==='function')paintQuoteFreshness();if(typeof syncMomentumSelection==='function')syncMomentumSelection()}
 renderMomentumBoard=function(...args){const userAction=args[0]?.userAction;if(userAction||!rankingBatchPublished.size&&!batchInteractionBusy())paintPublishedBoard(...args);rankingBatchPending=true;paintBatchStatus()};
-for(const event of ['pointerdown','pointermove','wheel','keydown','touchstart'])document.addEventListener(event,e=>{if(event==='pointermove'&&e.buttons===0)return;rankingLastInteraction=Date.now()},{passive:true,capture:true});
+for(const event of ['pointerdown','pointermove','wheel','keydown','touchstart','touchmove','scroll'])document.addEventListener(event,e=>{if(event==='pointermove'&&e.buttons===0)return;rankingLastInteraction=Date.now()},{passive:true,capture:true});
+/* 手指還按著、或慣性捲動還在動（會持續觸發 scroll）時，排行榜都先不重畫，停下來再一次更新 */
+document.addEventListener('touchstart',()=>{rankingTouching=true},{passive:true,capture:true});for(const ev of ['touchend','touchcancel'])document.addEventListener(ev,()=>{rankingTouching=false;rankingLastInteraction=Date.now()},{passive:true,capture:true});
 const rankingBatchErrors=new Map();
 function calculateCompanyBatchEntry(co){
  const attempt=(key,fn,fallback=null)=>{try{return fn()}catch{rankingBatchErrors.set(co.yahoo+':'+key,Date.now());return fallback}};
@@ -35,7 +38,7 @@ async function calculateRankingBatch(){
   }
   if(typeof sharedWeightedSnapshot!=='undefined'&&sharedWeightedSnapshot?.version!==weightedVersion&&typeof synchronizedWeightedReport==='function')for(const co of companies){const entry=next.get(co.yahoo);try{entry.report=synchronizedWeightedReport(co,entry)}catch{rankingBatchErrors.set(co.yahoo+':weighted',Date.now())}}
   const readyAt=Date.now();
-  while(batchInteractionBusy()&&Date.now()-readyAt<2000&&!document.hidden)await new Promise(resolve=>setTimeout(resolve,100));
+  while(batchInteractionBusy()&&Date.now()-readyAt<20000&&!document.hidden)await new Promise(resolve=>setTimeout(resolve,100));
   if(document.hidden){rankingBatchPending=true;return}
   // Nothing changed since the last frame: keep the table as it is (no repaint, no motion).
   let frameSig=(typeof selectedCompany!=='undefined'?selectedCompany||'':'')+'|'+(typeof momentumSourceSymbol!=='undefined'?momentumSourceSymbol||'':'')+'|'+(typeof rankFilters!=='undefined'?JSON.stringify(rankFilters):'')+'|'+(typeof dailyTiers!=='undefined'?dailyTiers?.asOf||'':'')+'|'+(typeof ownership!=='undefined'?Object.keys(ownership.weeks||{}).length:0)+'|';for(const [k,e]of next)frameSig+=k+':'+e.technical+':'+e.chips+':'+e.continuity+':'+(e.report?.total??'')+'|';
