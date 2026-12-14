@@ -22,7 +22,7 @@ function sectorRankMarkup(){
  const visible=sectorRankShowAll?rows:rows.slice(0,30),label=scoreMode==='technical'?'技術':scoreMode==='chips'?'籌碼':'綜合';
  const head=`<div class="sr-head"><span>#</span><span>產業</span>${sectorRankCols.map(([k,t])=>`<button type="button" data-sector-sort="${k}" class="${k===key?'on':''}"><span class="srh-t">${t}</span><i class="srh-a${k===key?' on':''}">${k===key&&dir==='asc'?'▲':'▼'}</i></button>`).join('')}<span>領漲</span></div>`;
  const body=visible.map((r,i)=>`<div class="sr-row" data-score-tier="${scoreTier(r.score)}">
-<span class="sr-rank" title="全產業名次（依排序的分數欄）">${(k=>finite(k)?k:(k===undefined?i+1:'—'))(sectorRankSort.key==='wscore'?r.wrank:r.rank)}</span>
+<span class="sr-rank" title="全產業名次（依排序的分數欄）">${(k=>finite(k)?k:(k===undefined?i+1:'—'))(sectorRankSort.key==='wscore'?r.wrank:r.rank)}${typeof sectorRankMoveHtml==='function'?sectorRankMoveHtml(r.g.id):''}</span>
 <button type="button" class="sr-name" data-sector-open="${esc(r.g.id)}" title="打開「${esc(r.g.name)}」">${esc(r.g.name.replace('（官方分類）',''))}${/^official-/.test(r.g.id)?'<i>官方</i>':''}<small>${r.n} 檔</small></button>
 <span class="sr-score"><b data-score-tier="${scoreTier(r.score)}">${finite(r.score)?decimal(r.score,1):'—'}</b><em style="--w:${finite(r.score)?Math.max(0,Math.min(100,r.score)):0}%"></em>${r.s.complete?'':'<small>部分</small>'}</span>
 <span class="sr-wscore"><b data-score-tier="${scoreTier(r.wscore)}">${finite(r.wscore)?decimal(r.wscore,1):'—'}</b><small>含基本面</small></span>

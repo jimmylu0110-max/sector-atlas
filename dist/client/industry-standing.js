@@ -56,7 +56,7 @@
  let hist=null,histAt=0,histLoading=false;
  function loadHistory(){if(histLoading||(hist&&Date.now()-histAt<30*60e3))return;if(typeof market!=='undefined'&&market!=='TW')return;histLoading=true;
   const groups={};for(const g of eligibleGroups()){const m=visibleCompanies(g).map(c=>c.yahoo).filter(y=>/\.TWO?$/.test(y));if(m.length)groups[g.id]=m}
-  fetch('/api/industry-history',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({groups})}).then(r=>r.json()).then(d=>{if(d.status==='ok'){hist=d;histAt=Date.now();trendCache.clear();if(inSector()&&typeof paintSectorRanking==='function')paintSectorRanking()}}).catch(()=>{}).finally(()=>{histLoading=false})}
+  fetch('/api/industry-history',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({groups})}).then(r=>r.json()).then(d=>{if(d.status==='ok'){hist=d;histAt=Date.now();trendCache.clear();if(inSector()&&typeof paintSectorRanking==='function')paintSectorRanking();if(typeof scheduleMapRankingStrip==='function')scheduleMapRankingStrip()}}).catch(()=>{}).finally(()=>{histLoading=false})}
  const trendCache=new Map();
  window.sectorTrendInfo=function(id){loadHistory();if(!hist)return null;if(trendCache.has(id))return trendCache.get(id);const h=hist.groups[id];if(!h){trendCache.set(id,null);return null}
   const s=h.s,r=h.r,L=s.length-1;let last=L;while(last>=0&&s[last]===null)last--;if(last<0){trendCache.set(id,null);return null}
@@ -67,10 +67,16 @@
   else if(d5!==null&&d5>=3){state='warm';label='升溫'}
   else if(rank!==null&&rank<=15&&d5!==null&&d5<=-3){state='fade';label='高檔轉弱'}
   else if(d5!==null&&d5<=-3){state='cool';label='降溫'}
-  const info={state,label,d5,streak,rank,spark:s.slice(Math.max(0,last-19),last+1),dates:hist.dates.slice(Math.max(0,last-19),last+1),up:h.up,date:hist.dates[last]};trendCache.set(id,info);return info};
+  let rb=last-5;while(rb>=0&&r[rb]===null)rb--;const rankPrev=rb>=0?r[rb]:null,move=rank!==null&&rankPrev!==null?rankPrev-rank:null;
+  const info={state,label,d5,streak,rank,rankPrev,move,prevDate:rb>=0?hist.dates[rb]:null,spark:s.slice(Math.max(0,last-19),last+1),dates:hist.dates.slice(Math.max(0,last-19),last+1),up:h.up,date:hist.dates[last]};trendCache.set(id,info);return info};
  window.sectorTrendHtml=function(id){const t=window.sectorTrendInfo(id);if(!t)return '<span class="sr-trend-empty">—</span>';
   const v=t.spark.filter(finite),lo=Math.min(...v),hi=Math.max(...v),span=Math.max(1,hi-lo),pts=t.spark.map((x,i)=>finite(x)?`${(i/(Math.max(1,t.spark.length-1))*56).toFixed(1)},${(14-(x-lo)/span*12).toFixed(1)}`:null).filter(Boolean).join(' ');
   const tip=`${t.date} 收盤｜產業分 5 日 ${finite(t.d5)?(t.d5>0?'+':'')+decimal(t.d5,1):'—'}｜名次 ${t.rank??'—'}${t.up?`｜成員 5 日分數上升 ${t.up[0]}/${t.up[1]} 檔`:''}`;
   return `<span class="sr-trend" data-trend="${t.state}" title="${esc(tip)}"><b>${esc(t.label)}</b><svg viewBox="0 0 56 16" aria-hidden="true"><polyline points="${pts}"/></svg><small>${finite(t.d5)?(t.d5>0?'+':'')+decimal(t.d5,1):''}${t.up?` ↑${t.up[0]}/${t.up[1]}`:''}</small></span>`};
+ /* 名次變化：收盤綜合產業分的名次，和 5 個交易日前比（↑ 進步、↓ 退步），不看盤中跳動 */
+ window.sectorRankMoveHtml=function(id){const t=window.sectorTrendInfo(id);if(!t||!finite(t.move)||t.move===0)return '';
+  const md=d=>d?d.slice(5).replace('-','/'):'';
+  return `<i class="rk-move ${t.move>0?'up':'down'}" title="${esc(`收盤名次：${md(t.prevDate)} 第${t.rankPrev} → ${md(t.date)} 第${t.rank}（${t.move>0?'上升':'下降'} ${Math.abs(t.move)} 名）`)}">${t.move>0?'↑':'↓'}${Math.abs(t.move)}</i>`};
+ const st=document.createElement('style');st.textContent='.rk-move{font-style:normal;font-size:.72em;font-weight:700;margin-left:3px;white-space:nowrap}.rk-move.up{color:var(--rise,#e5484d)}.rk-move.down{color:var(--fall,#2f9e5b)}.sr-rank .rk-move{display:block;margin:0;line-height:1.1}';document.head.appendChild(st);
  setTimeout(loadHistory,4000);
 })();

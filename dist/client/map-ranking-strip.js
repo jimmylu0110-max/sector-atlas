@@ -33,7 +33,7 @@ function renderMapRankingStrip(){
  if(mapRankDrag)return;
  const rows=chain.filter(g=>!g.external&&!g.referenceSegment&&parseCompanies(g).length).map(g=>({g,...atlasScore(g)})).sort((a,b)=>(finite(b.score)?b.score:-Infinity)-(finite(a.score)?a.score:-Infinity)||a.g.id.localeCompare(b.g.id));
  const label=scoreMode==='technical'?'技術':scoreMode==='chips'?'籌碼':'綜合';
- const html=`<b>${label}排行</b>`+rows.map((r,i)=>`<button type="button" data-map-rank="${esc(r.g.id)}" data-score-tier="${scoreTier(r.score)}" aria-pressed="${active===r.g.id}" title="${esc(r.g.name)}；${r.coverage??0}/${r.n}檔已計分${r.complete?'':'；部分資料，暫列'}"><span>${finite(r.score)?i+1:'—'} ${esc(r.g.name)}</span><strong>${finite(r.score)?decimal(r.score,1):'—'}</strong>${r.complete?'':'<small>部分</small>'}</button>`).join('');
+ const html=`<b>${label}排行</b>`+rows.map((r,i)=>`<button type="button" data-map-rank="${esc(r.g.id)}" data-score-tier="${scoreTier(r.score)}" aria-pressed="${active===r.g.id}" title="${esc(r.g.name)}；${r.coverage??0}/${r.n}檔已計分${r.complete?'':'；部分資料，暫列'}"><span>${finite(r.score)?i+1:'—'} ${esc(r.g.name)}${typeof sectorRankMoveHtml==='function'?sectorRankMoveHtml(r.g.id):''}</span><strong>${finite(r.score)?decimal(r.score,1):'—'}</strong>${r.complete?'':'<small>部分</small>'}</button>`).join('');
  if(mapRankingStrip.innerHTML!==html)mapRankingStrip.innerHTML=html;
 }
 function scheduleMapRankingStrip(){if(mapRankingFrame)return;mapRankingFrame=requestAnimationFrame(()=>{mapRankingFrame=0;renderMapRankingStrip()})}
