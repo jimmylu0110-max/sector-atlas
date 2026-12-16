@@ -37,7 +37,7 @@ function openPriceAlertManager(){
 }
 function mountPriceAlertEntry(){
  const bar=document.querySelector('.topbar');if(!bar||bar.querySelector('[data-price-alert-manager]'))return;
- const button=document.createElement('button');button.type='button';button.className='price-alert-entry';button.dataset.priceAlertManager='';button.textContent='到價提醒';button.setAttribute('aria-label','管理到價提醒');bar.append(button);
+ const button=document.createElement('button');button.type='button';button.className='price-alert-entry';button.dataset.priceAlertManager='';button.textContent='🔔';button.title='到價提醒';button.setAttribute('aria-label','到價提醒');bar.append(button);
 }
 document.addEventListener('click',e=>{if(e.target.closest('[data-price-alert-manager]'))openPriceAlertManager()});
 mountPriceAlertEntry();
