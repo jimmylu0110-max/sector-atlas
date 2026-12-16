@@ -3,7 +3,7 @@ let authState={signedIn:false},authClientId=null;
 async function refreshAuthState(){
  try{const [me,cfg]=await Promise.all([fetch('/auth/me',{cache:'no-store'}).then(r=>r.json()),fetch('/auth/config',{cache:'no-store'}).then(r=>r.json())]);authState=me;authClientId=cfg.clientId}catch{}
  const nav=document.querySelector('.member-header-nav');if(!nav)return;
- const sub=document.getElementById('header-subscription');if(sub)sub.hidden=true;
+ const sub=document.getElementById('header-subscription');if(sub)sub.hidden=!authState.signedIn;
  let chip=document.getElementById('header-user');
  if(authState.signedIn){if(!chip){chip=document.createElement('span');chip.id='header-user';chip.className='header-user';nav.prepend(chip)}chip.textContent=authState.name||authState.email||'已登入';chip.title=authState.email||'';
   const out=document.getElementById('header-sign-out');if(out){out.hidden=false;out.href='/auth/logout';out.removeAttribute('target')}const m=document.getElementById('header-member');if(m)m.hidden=true}

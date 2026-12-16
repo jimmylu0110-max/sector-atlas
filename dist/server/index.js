@@ -614,8 +614,8 @@ async function companyNewsResponse(request){
  const response=json({status:'ok',rows:[...rows.values()].sort((a,b)=>b.time-a.time).slice(0,20),searchVersion:3,source:'Google News RSS · 來源媒體標題',fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public,max-age=1800');return cacheWrite(cache,key,response);
 }
 
-function subscriptionPrice(cycle){if(!Number.isInteger(cycle)||cycle<1)throw Error('invalid billing cycle');return cycle===1?59:499;}
-async function subscriptionPlanResponse(request,env){let coverage={scope:1981,quoteCount:0,completeTechnicalCount:0};try{const raw=await env.ASSETS.fetch(new Request(new URL('/market-universe.json',request.url)));if(raw.ok){const data=await raw.json();coverage={scope:data.scope,quoteCount:data.quoteCount,completeTechnicalCount:data.completeTechnicalCount}}}catch{}return json({currency:'TWD',introDays:3,introAmount:subscriptionPrice(1),renewalMonth:subscriptionPrice(2),interval:'month',salesStatus:newebpayConfig(env)?.open&&newebpayConfig(env)?.mode==='production'?'open':'preparing',checkoutEnabled:!!(newebpayConfig(env)?.open&&newebpayConfig(env)?.mode==='production'),companyCount:coverage.scope,quoteCount:coverage.quoteCount,technicalCount:coverage.completeTechnicalCount,requirements:['merchant_account','commercial_data_license','verified_subscription_entitlements']});}
+function subscriptionPrice(cycle){if(!Number.isInteger(cycle)||cycle<1)throw Error('invalid billing cycle');return cycle===1?29:299;}
+async function subscriptionPlanResponse(request,env){let coverage={scope:1981,quoteCount:0,completeTechnicalCount:0};try{const raw=await env.ASSETS.fetch(new Request(new URL('/market-universe.json',request.url)));if(raw.ok){const data=await raw.json();coverage={scope:data.scope,quoteCount:data.quoteCount,completeTechnicalCount:data.completeTechnicalCount}}}catch{}return json({currency:'TWD',introDays:14,introAmount:subscriptionPrice(1),renewalMonth:subscriptionPrice(2),interval:'month',salesStatus:newebpayConfig(env)?.open&&newebpayConfig(env)?.mode==='production'?'open':'preparing',checkoutEnabled:!!(newebpayConfig(env)?.open&&newebpayConfig(env)?.mode==='production'),companyCount:coverage.scope,quoteCount:coverage.quoteCount,technicalCount:coverage.completeTechnicalCount,requirements:['merchant_account','commercial_data_license','verified_subscription_entitlements']});}
 // Membership identity is supplied by Sites dispatch, never by the browser.
 function memberDatabase(env){if(!env.DB?.prepare)throw Error('membership database unavailable');return env.DB;}
 function memberJson(data,status=200){const r=json(data,status);r.headers.set('cache-control','private,no-store');r.headers.set('vary','oai-authenticated-user-id');return r;}
@@ -649,11 +649,11 @@ function prefValidFinanceSpans(v){if(!v||typeof v!=='object'||Array.isArray(v))r
 function memberWriteAllowed(request){return request.headers.get('origin')===new URL(request.url).origin&&request.headers.get('content-type')?.split(';')[0]==='application/json';}
 function memberView(subscription,now=Date.now(),checkoutEnabled=false){
  const s=subscription||{},end=Date.parse(s.period_end),active=s.status==='active'&&Number.isFinite(end)&&end>now;
- return {status:active?'active':s.status==='active'?'expired':s.status||'inactive',hasAccess:active,periodStart:s.period_start||null,periodEnd:s.period_end||null,renewalAt:active?s.renewal_at||null:null,cancellation:s.cancel_confirmed_at?'confirmed':s.cancel_requested_at?'requested':'none',introEligible:!s.intro_used,introDays:3,introAmount:subscriptionPrice(1),renewalMonth:subscriptionPrice(2),currency:'TWD',checkoutEnabled:!!checkoutEnabled};
+ return {status:active?'active':s.status==='active'?'expired':s.status||'inactive',hasAccess:active,periodStart:s.period_start||null,periodEnd:s.period_end||null,renewalAt:active?s.renewal_at||null:null,cancellation:s.cancel_confirmed_at?'confirmed':s.cancel_requested_at?'requested':'none',introEligible:!s.intro_used,introDays:14,introAmount:subscriptionPrice(1),renewalMonth:subscriptionPrice(2),currency:'TWD',checkoutEnabled:!!checkoutEnabled};
 }
 function nextBillingBoundary(anchor,cycle){
  if(!Number.isInteger(cycle)||cycle<1)throw Error('invalid billing cycle');const d=new Date(anchor);if(!Number.isFinite(d.getTime()))throw Error('invalid billing anchor');
- const introEnd=d.getTime()+3*86400000;if(cycle===1)return new Date(introEnd).toISOString();
+ const introEnd=d.getTime()+14*86400000;if(cycle===1)return new Date(introEnd).toISOString();
  const local=new Date(introEnd+8*3600000),year=local.getUTCFullYear(),month=local.getUTCMonth()+cycle-1,last=new Date(Date.UTC(year,month+1,0)).getUTCDate();
  return new Date(Date.UTC(year,month,Math.min(local.getUTCDate(),last),local.getUTCHours(),local.getUTCMinutes(),local.getUTCSeconds(),local.getUTCMilliseconds())-8*3600000).toISOString();
 }
@@ -709,7 +709,7 @@ function accessUntil(nextDate){const t=taipeiMidnight(nextDate);return Number.is
 function newebpayOrderNo(){const r=crypto.getRandomValues(new Uint8Array(6));return 'SA'+Date.now().toString(36)+npHex(r)}
 function checkoutPlan(introEligible,now=Date.now()){
  const intro=!!introEligible,firstAmount=intro?subscriptionPrice(1):subscriptionPrice(2),renewalAmount=subscriptionPrice(2);
- const firstRenewal=intro?taipeiDate(now+3*86400000):(()=>{const t=taipeiDate(now),[y,m,d]=t.split('-').map(Number),last=new Date(Date.UTC(y,m+1,0)).getUTCDate();return new Date(Date.UTC(y,m,Math.min(d,last))).toISOString().slice(0,10)})();
+ const firstRenewal=intro?taipeiDate(now+14*86400000):(()=>{const t=taipeiDate(now),[y,m,d]=t.split('-').map(Number),last=new Date(Date.UTC(y,m+1,0)).getUTCDate();return new Date(Date.UTC(y,m,Math.min(d,last))).toISOString().slice(0,10)})();
  return {intro,firstAmount,renewalAmount,periodPoint:firstRenewal.slice(8,10),firstRenewal};
 }
 async function subscribeResponse(request,env){
@@ -745,7 +745,7 @@ async function applyPeriodCreation(db,cfg,data,ctx,env){
  if(data.Status!=='SUCCESS'){await db.prepare('UPDATE payment_orders SET status=\'failed\',last_error=?,updated_at=? WHERE order_no=? AND status=\'created\'').bind(String(data.Status||'')+' '+String(data.Message||'').slice(0,200),now,orderNo).run();return {status:'failed',userId:order.user_id}}
  if(Number(r.PeriodAmt)!==order.first_amount||!r.PeriodNo)return {status:'amount_mismatch'};
  const dates=String(r.DateArray||'').split(',').map(npDate).filter(Boolean),nextDate=dates[1]||null;
- const fallback=order.first_amount===subscriptionPrice(1)?taipeiDate(Date.now()+3*86400000):null;
+ const fallback=order.first_amount===subscriptionPrice(1)?taipeiDate(Date.now()+14*86400000):null;
  const renewal=nextDate||fallback,periodEnd=accessUntil(renewal)||new Date(Date.now()+33*86400000).toISOString();
  const intro=order.first_amount!==order.renewal_amount,eventId='period:'+orderNo+'_1';
  await db.batch([
@@ -778,7 +778,7 @@ async function newebpayServerCall(cfg,path,params){
  const cipher=parsed&&typeof parsed==='object'?(parsed.period||parsed.Period):text;
  if(parsed&&parsed.Status)return parsed;if(cipher&&/^[0-9a-fA-F]+$/.test(String(cipher)))return newebpayDecrypt(cfg,cipher);throw Error('unexpected provider response');
 }
-// After the NT$59 first charge, change the same mandate to NT$499 for every later period.
+// After the NT$29 first charge (two-week intro), change the same mandate to NT$299 for every later period.
 async function alterToRenewal(db,cfg,orderNo){
  const order=await db.prepare('SELECT * FROM payment_orders WHERE order_no=?').bind(orderNo).first();if(!order||order.alter_status!=='pending'||order.status!=='active'||!order.period_no)return 'skipped';
  const now=new Date().toISOString();

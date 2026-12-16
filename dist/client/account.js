@@ -27,9 +27,9 @@ function taipeiDay(ms){return new Date(ms+8*3600000).toISOString().slice(0,10)}
 function renderCheckout(data){
  const s=data.subscription,show=!!s.checkoutEnabled&&!s.hasAccess;el('checkout').hidden=!show;el('checkout-mode').hidden=data.paymentMode!=='test';
  el('account-id').hidden=data.paymentMode!=='test';el('account-id').textContent='測試用帳號代碼：'+(data.accountId||'');
- if(s.checkoutEnabled)el('plan-summary').textContent=`前三日合計 NT$${s.introAmount} · 第四日起每月 NT$${s.renewalMonth}，可隨時取消續訂。`;
+ if(s.checkoutEnabled)el('plan-summary').textContent=`前兩週合計 NT$${s.introAmount} · 第 15 天起每月 NT$${s.renewalMonth}，可隨時取消續訂。`;
  if(!show)return;const now=Date.now();
- if(s.introEligible){const first=taipeiDay(now+3*86400000),[y,m,d]=first.split('-');el('checkout-terms').textContent=`今天刷卡 NT$${s.introAmount}，可使用前三日。${y}年${Number(m)}月${Number(d)}日起，每月${Number(d)}日自動扣款 NT$${s.renewalMonth}，直到你取消為止（該月沒有這一天時，改在月底扣款）。`;}
+ if(s.introEligible){const first=taipeiDay(now+14*86400000),[y,m,d]=first.split('-');el('checkout-terms').textContent=`今天刷卡 NT$${s.introAmount}，可使用前兩週。${y}年${Number(m)}月${Number(d)}日起，每月${Number(d)}日自動扣款 NT$${s.renewalMonth}，直到你取消為止（該月沒有這一天時，改在月底扣款）。`;}
  else{const d=Number(taipeiDay(now).slice(8,10));el('checkout-terms').textContent=`今天刷卡 NT$${s.renewalMonth}，之後每月${d}日自動扣款 NT$${s.renewalMonth}，直到你取消為止（該月沒有這一天時，改在月底扣款）。你已使用過首期優惠。`;}
  el('checkout-consent-text').textContent=`我同意以信用卡定期定額每月自動扣款 NT$${s.renewalMonth}，可隨時在本頁取消續訂；我已閱讀退款政策與服務條款。`;
 }
