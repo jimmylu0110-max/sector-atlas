@@ -670,6 +670,49 @@ async function memberResponse(request,env){
  const cfg=newebpayConfig(env);return memberJson({accountId:userId,registered:!!member,createdAt:member?.created_at||null,subscription:siteOwnerView(env,userId,memberView(subscription,Date.now(),newebpayCheckoutAllowed(cfg,userId))),paymentMode:cfg?cfg.mode:null,billing:records.results||[]});
  }catch(error){console.error('membership route storage failure',error?.message);return memberJson({status:'temporarily_unavailable',message:'會員資料暫時無法讀取，請稍後重試。'},503);}
 }
+/* ===== 提醒通知：訂閱會員與站長可設定；盤中每分鐘由排程檢查，每個提醒一天最多通知一次 ===== */
+const ALERT_KINDS={price_above:'股價漲到',price_below:'股價跌到',change_up:'當日漲幅達',change_down:'當日跌幅達',volume_ratio:'成交量達 20 日均量的'},ALERT_LIMIT=30;
+function taipeiDay(now=Date.now()){return new Date(now+8*3600000).toISOString().slice(0,10)}
+async function ensureAlertTables(db){await db.batch([db.prepare("CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL,symbol TEXT NOT NULL,name TEXT,kind TEXT NOT NULL,threshold REAL NOT NULL,active INTEGER NOT NULL DEFAULT 1,last_fired TEXT,created_at TEXT NOT NULL)"),db.prepare("CREATE INDEX IF NOT EXISTS alerts_user ON alerts(user_id)"),db.prepare("CREATE TABLE IF NOT EXISTS alert_events (id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL,alert_id INTEGER,symbol TEXT,message TEXT NOT NULL,created_at TEXT NOT NULL,read_at TEXT)"),db.prepare("CREATE INDEX IF NOT EXISTS alert_events_user ON alert_events(user_id,id)")])}
+async function alertAccess(env,db,userId){if(siteOwner(env,userId))return true;const s=await db.prepare('SELECT * FROM subscriptions WHERE user_id=?').bind(userId).first().catch(()=>null);return memberView(s).hasAccess}
+async function alertsResponse(request,env){
+ const userId=memberIdentity(request);if(!userId)return memberJson({status:'sign_in_required'},401);
+ if(!['GET','POST','DELETE'].includes(request.method))return memberJson({status:'method_not_allowed'},405);
+ if(request.method!=='GET'&&!memberWriteAllowed(request))return memberJson({status:'invalid_origin'},403);
+ try{const db=memberDatabase(env);await ensureAlertTables(db);const access=await alertAccess(env,db,userId),url=new URL(request.url);
+  if(request.method==='POST'){
+   if(url.searchParams.get('read')==='1')await db.prepare('UPDATE alert_events SET read_at=? WHERE user_id=? AND read_at IS NULL').bind(new Date().toISOString(),userId).run();
+   else{if(!access)return memberJson({status:'members_only',message:'提醒通知是訂閱會員功能。'},402);
+    const b=await request.json().catch(()=>({})),sym=String(b.symbol||''),kind=String(b.kind||''),th=Number(b.threshold);
+    if(!/^\d{4,6}[A-Z]?\.(TW|TWO)$/.test(sym)||!ALERT_KINDS[kind]||!Number.isFinite(th)||th<=0||th>1e7)return memberJson({status:'invalid',message:'提醒內容不正確。'},400);
+    const n=await db.prepare('SELECT COUNT(*) n FROM alerts WHERE user_id=? AND active=1').bind(userId).first();if((n?.n||0)>=ALERT_LIMIT)return memberJson({status:'limit',message:`最多 ${ALERT_LIMIT} 個提醒，請先刪除舊的。`},409);
+    await db.prepare('INSERT INTO alerts (user_id,symbol,name,kind,threshold,created_at) VALUES (?,?,?,?,?,?)').bind(userId,sym,String(b.name||'').slice(0,40),kind,th,new Date().toISOString()).run()}}
+  if(request.method==='DELETE')await db.prepare('DELETE FROM alerts WHERE id=? AND user_id=?').bind(Number(url.searchParams.get('id'))||0,userId).run();
+  const alerts=(await db.prepare('SELECT id,symbol,name,kind,threshold,last_fired,created_at FROM alerts WHERE user_id=? AND active=1 ORDER BY id DESC').bind(userId).all()).results||[];
+  const events=(await db.prepare('SELECT id,symbol,message,created_at,read_at FROM alert_events WHERE user_id=? ORDER BY id DESC LIMIT 50').bind(userId).all()).results||[];
+  return memberJson({status:'ok',access,limit:ALERT_LIMIT,kinds:ALERT_KINDS,alerts,events,unread:events.filter(e=>!e.read_at).length});
+ }catch(e){return memberJson({status:'temporarily_unavailable'},503)}
+}
+function alertHit(a,live,base,day){
+ const price=live.price,pctv=live.changePct,vol=live.currentVolume,th=a.threshold,nm=a.name||a.symbol.split('.')[0],f=v=>Number(v).toLocaleString('zh-TW',{maximumFractionDigits:2});
+ if(a.kind==='price_above'&&price>=th)return `${nm} 股價 ${f(price)}，已漲到你設定的 ${f(th)}`;
+ if(a.kind==='price_below'&&price<=th)return `${nm} 股價 ${f(price)}，已跌到你設定的 ${f(th)}`;
+ if(a.kind==='change_up'&&Number.isFinite(pctv)&&pctv>=th)return `${nm} 今天上漲 ${f(pctv)}%，達到你設定的 ${f(th)}%`;
+ if(a.kind==='change_down'&&Number.isFinite(pctv)&&pctv<=-th)return `${nm} 今天下跌 ${f(Math.abs(pctv))}%，達到你設定的 ${f(th)}%`;
+ if(a.kind==='volume_ratio'&&base&&Number.isFinite(vol)){const vo=base.rows?.[a.symbol]?.[2];if(!Array.isArray(vo))return null;const prior=base.date>=day?vo.slice(-21,-1):vo.slice(-20);if(prior.length<20||!prior.every(Number.isFinite))return null;const avg=prior.reduce((x,y)=>x+y,0)/20,rv=avg>0?vol/avg:null;if(rv>=th)return `${nm} 成交量已是 20 日均量的 ${f(rv)} 倍，達到你設定的 ${f(th)} 倍`}
+ return null;
+}
+async function checkAlerts(env,origin){
+ const db=env.DB;if(!db?.prepare||!env.MARKET_LIVE)return;await ensureAlertTables(db);const day=taipeiDay();
+ const pending=((await db.prepare('SELECT * FROM alerts WHERE active=1 AND (last_fired IS NULL OR last_fired<>?)').bind(day).all()).results)||[];if(!pending.length)return;
+ const syms=[...new Set(pending.map(a=>a.symbol))].slice(0,300),r=await liveObject(env).fetch(new Request(origin+'/api/live-snapshot?symbols='+encodeURIComponent(syms.join(','))));if(!r.ok)return;const d=await r.json(),F=d.fields||[];
+ let base=null;if(pending.some(a=>a.kind==='volume_ratio')){const br=await env.ASSETS.fetch(new Request('https://assets.local/data/tech-base.json')).catch(()=>null);if(br?.ok)base=await br.json()}
+ const now=new Date().toISOString(),stmts=[];
+ for(const a of pending){const arr=d.rows?.[a.symbol];if(!arr)continue;const live=Object.fromEntries(F.map((k,i)=>[k,arr[i]]));if(d.statuses?.[live.status]!=='open'||!Number.isFinite(live.price))continue;
+  const msg=alertHit(a,live,base,day);if(!msg)continue;
+  stmts.push(db.prepare('INSERT INTO alert_events (user_id,alert_id,symbol,message,created_at) VALUES (?,?,?,?,?)').bind(a.user_id,a.id,a.symbol,msg,now),db.prepare('UPDATE alerts SET last_fired=? WHERE id=?').bind(day,a.id))}
+ if(stmts.length)await db.batch(stmts);
+}
 async function cancellationResponse(request,env){
  if(request.method!=='POST')return memberJson({status:'method_not_allowed'},405);const userId=memberIdentity(request);if(!userId)return memberJson({status:'sign_in_required'},401);if(!memberWriteAllowed(request))return memberJson({status:'invalid_origin'},403);
  try{const db=memberDatabase(env),s=await db.prepare('SELECT * FROM subscriptions WHERE user_id=?').bind(userId).first();if(!memberView(s).hasAccess)return memberJson({status:'no_active_subscription'},409);if(s.cancel_confirmed_at)return memberJson({status:'confirmed',periodEnd:s.period_end});
@@ -1705,7 +1748,7 @@ async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
  if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(dispatchGithubJobs(event,env).catch(e=>console.error('gh dispatch',e?.message)));
  if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(avStep(env,origin).catch(e=>console.error('av',e?.message)));
- if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}));return}
+ if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}).then(()=>checkAlerts(env,origin)).catch(e=>console.error('alerts',e?.message)));return}
  // Official daily P/E files → D1 (backfill drains a batch every run).
  ctx.waitUntil(ingestPeDays(env,origin).catch(e=>console.error('pe ingest',e?.message)));
  // Keep the shared weighted ranking moving even when nobody has the page open.
@@ -1740,6 +1783,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/ownership-weeks')return ownershipWeeksResponse(request,env);
   if(url.pathname==='/api/announcements')return announcementsResponse(request);
   if(url.pathname==='/api/member')return memberResponse(request,env);
+  if(url.pathname==='/api/alerts')return alertsResponse(request,env);
   if(url.pathname==='/api/preferences')return preferenceResponse(request,env);
   if(url.pathname==='/api/subscription/cancel')return cancellationResponse(request,env);
   if(url.pathname==='/api/subscription/webhook')return memberJson({status:'payment_adapter_not_configured'},503);
