@@ -1641,6 +1641,19 @@ async function industryHistoryResponse(request,env){
   return json({status:'ok',dates:data.dates,groups:out,weights:{tech:40,chips:24,continuity:16,holders:20}});
  }catch(e){return json({status:'unavailable',error:String(e?.message||e)},503)}
 }
+async function viewerHasAccess(request,env){const userId=memberIdentity(request);if(!userId)return false;try{return await alertAccess(env,env.DB,userId)}catch{return false}}
+// 開網頁時先用伺服器每日收盤存好的綜合排名排序（不再先照代碼排）；非會員只給前 20 名。
+async function boardOrderResponse(request,env){
+ try{const last=await env.DB.prepare('SELECT date FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 1').bind(tierRule).first();if(!last)return json({status:'unavailable'},503);
+  const cache=caches.default,key=new Request(new URL('/api/board-order-full-v1?d='+last.date,request.url).toString());let full=await cache.match(key).then(r=>r?r.json():null).catch(()=>null);
+  if(!full){const row=await env.DB.prepare('SELECT payload FROM tier_days WHERE date=? AND rule=?').bind(last.date,tierRule).first();const rows=JSON.parse(row.payload).rows||{},w={tech:40,chips:24,continuity:16,holders:20},list=[];
+   for(const [s,r] of Object.entries(rows)){const v={tech:valid(r.ts)?r.ts:null,chips:valid(r.cs)?r.cs:null,continuity:valid(r.cont?.score)?r.cont.score:null,holders:valid(r.hp)?r.hp:null};if(v.tech===null||v.chips===null)continue;const k=Object.keys(w).filter(x=>v[x]!==null),sum=k.reduce((n,x)=>n+w[x],0);list.push([s,k.reduce((n,x)=>n+v[x]*w[x],0)/sum])}
+   list.sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));full={date:last.date,order:list.map(x=>x[0])};
+   await cache.put(key,new Response(JSON.stringify(full),{headers:{'content-type':'application/json','cache-control':'public,max-age=3600'}}))}
+  const access=await viewerHasAccess(request,env),out=json({status:'ok',date:full.date,member:access,order:access?full.order:full.order.slice(0,20)});out.headers.set('cache-control','private, no-store');return out;
+ }catch(e){return json({status:'unavailable',error:String(e?.message||e)},503)}
+}
+async function lockedAsset(request,env,url){const access=await viewerHasAccess(request,env);if(!access){const r=json({rows:{},locked:true});r.headers.set('cache-control','private, no-store');return r}const a=await env.ASSETS.fetch(request);const r=new Response(a.body,a);r.headers.set('cache-control','private, no-store');return r}
 async function scoreHistoryResponse(request,env){
  const symbol=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4}\.(TW|TWO)$/.test(symbol))return json({status:'not_supported',rows:[]},400);
  const cache=caches.default,key=new Request(new URL('/api/score-history-v2?symbol='+symbol,request.url).toString()),hit=await cache.match(key);if(hit)return hit;
@@ -1821,6 +1834,8 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/valuation-history')return valuationHistoryResponse(request,env);
   if(url.pathname==='/api/industry-history')return industryHistoryResponse(request,env);
   if(url.pathname==='/api/score-history')return scoreHistoryResponse(request,env);
+  if(url.pathname==='/api/board-order')return boardOrderResponse(request,env);
+  if(url.pathname==='/company-history.json')return lockedAsset(request,env,url);
   if(url.pathname==='/api/admin/history-backup')return historyBackupResponse(request,env);
   if(sharedPublicReaders[url.pathname])return publicSnapshotResponse(request,env);
   if(url.pathname==='/api/weighted-ranking')return sharedWeightedRankingResponse(request,env,ctx);
