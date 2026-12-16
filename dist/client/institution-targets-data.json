@@ -1,7 +1,20 @@
 {
-  "checkedAt": "2026-12-13",
+  "checkedAt": "2026-12-16",
   "targets": {
     "2330.TW": [
+      {
+        "institution": "高盛",
+        "price": 3500,
+        "date": "2026-12-16",
+        "source": "https://news.google.com/rss/articles/CBMirgNBVV95cUxQRDZoanpzVzNaX1pkaE5ET1ZaM1JtS2psdkkwWGlDeVBiRFUxcnhjdGgtUnItbXkweWQ5WGN1bVk5bm9sZTdVdVpvODY0cHk3V3pWbXJUd2lRTm50VzRsSVcxVGNNUkNGR1RDTWdwcjlLanEwWHhjU25iS21mQ3BBZm5jVFQyYmxNalRnWEJIVEo0Q2NlYndIZnd4YTZEeTlwLW8xTV84aG9yMy15Z2RVMEJOV1Jfb3ZUZDNoMm1NTGNuVG1nSE8zTURCeGYwc1lBZXlHRDgwMGduamEzMHNSVlg1LXpCcktVTnRLcEoxMTJpc0Z0Zm5xY21FdU9USWFNZWRLaG1CUm5uU1M1M1RhLTVhcklVcVd4U3UybDlreUZwbnA1UVFkTW9fVng1aGI3TmpnOEE5b29nR1BCSURDMFJBdXRrMVZWblpJTnlQaDI3UFJ2SDFEM2dMdkZFQzRFdGgwWWl6U0FQV3lTNUFfSjlFZkZ6TW9WSVg2UlVqQ3lrQzUxd2J6Vy1OcXQwOTlxcVlnWnctcms3Um1VN2U5dVQ1R3NMMFNQZTFxZEF3?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "上修",
+        "previous": 3300,
+        "headline": "目標價調高至3500元、樂觀情況上看5000元！高盛持續喊買台積電 理由曝光",
+        "auto": true
+      },
       {
         "institution": "高盛",
         "price": 3300,
