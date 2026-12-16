@@ -15,7 +15,7 @@ const O='https://atlas.test',call=(env,path,init={})=>worker.fetch(new Request(O
 async function login(sub){const r=await call({},'/auth/google',{method:'POST',headers:{origin:O,'content-type':'application/json'},body:JSON.stringify({credential:await token(sub)})});assert.equal(r.status,200);return r.headers.get('set-cookie').split(';')[0]}
 const alice=await login('111'),post=(env,path,cookie,body)=>call(env,path,{method:'POST',headers:{origin:O,'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(body)});
 // No secrets: routes answer (no blanket 503 from the entry), but nothing can be bought.
-const plan=await (await call({},'/api/subscription-plan')).json();assert.equal(plan.checkoutEnabled,false);assert.equal(plan.introAmount,59);assert.equal(plan.renewalMonth,499);
+const plan=await (await call({},'/api/subscription-plan')).json();assert.equal(plan.checkoutEnabled,false);assert.equal(plan.introAmount,29);assert.equal(plan.renewalMonth,299);
 assert.equal((await post({},'/api/subscribe',alice,{email:'a@x.tw',agree:true})).status,503);
 assert.equal((await call({},'/api/subscription/newebpay/notify',{method:'POST',body:'Period=00'})).status,503);
 assert.equal((await post({},'/api/subscribe',null,{email:'a@x.tw',agree:true})).status,401,'sign-in required');
@@ -25,7 +25,7 @@ assert.equal((await post({},'/api/subscribe',null,{email:'a@x.tw',agree:true}).t
 // Test secrets + tester list: only the listed Google account gets a checkout, aimed at the test gateway.
 const test={NEWEBPAY_MERCHANT_ID:'MS1234567',NEWEBPAY_HASH_KEY:'A'.repeat(32),NEWEBPAY_HASH_IV:'B'.repeat(16),NEWEBPAY_MODE:'test',NEWEBPAY_TEST_USERS:'google:111'};
 const mt=await (await call(test,'/api/member',{headers:{cookie:alice}})).json();assert.equal(mt.subscription.checkoutEnabled,true);assert.equal(mt.accountId,'google:111');
-const start=await (await post(test,'/api/subscribe',alice,{email:'a@x.tw',agree:true})).json();assert.equal(start.status,'redirect');assert.equal(start.action,'https://ccore.newebpay.com/MPG/period');assert.equal(start.firstAmount,59);
+const start=await (await post(test,'/api/subscribe',alice,{email:'a@x.tw',agree:true})).json();assert.equal(start.status,'redirect');assert.equal(start.action,'https://ccore.newebpay.com/MPG/period');assert.equal(start.firstAmount,29);
 const bob=await login('222');assert.equal((await post(test,'/api/subscribe',bob,{email:'b@x.tw',agree:true})).status,503,'non-tester closed');
 assert.equal((await call(test,'/api/subscription/newebpay/notify',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'Period=00'})).status,400,'garbage notice rejected');
 console.log('Cloudflare entry passes subscription routes to NewebPay code: closed without secrets, tester-only in test mode, Google session identity only.');
