@@ -55,3 +55,22 @@
 ## 本機驗證
 
 `node scripts/check-newebpay.mjs` 會用 SQLite 加上模擬的藍新回應，把整個流程跑一遍：測試模式白名單、同意條款、加密內容、偽造／竄改／重複通知、59→499 改價與重試、續扣、扣款失敗、取消、先收到背景通知才回到網站、正式模式的開關。這個測試**不代表**已經和藍新真實環境對接成功，第 4 步一定要做。
+
+## Cloudflare 主機（2026-12-16 更新）
+
+網站已從 ChatGPT Sites 搬到 Cloudflare Workers（Worker 名稱 `sector-atlas`）。登入改用 Google 帳號（`GOOGLE_CLIENT_ID` 已在 `wrangler.jsonc`）。這一版拿掉了入口程式 `portable-worker.js` 裡「付費功能尚未在新主機開放」的整段封鎖，訂閱相關網址改由上面寫好的藍新程式處理；沒有設定藍新機密之前，一樣不能下單、不會扣款。
+
+- 背景通知：`https://sector-atlas.jimmylu0110.workers.dev/api/subscription/newebpay/notify`
+- 付款後返回：`https://sector-atlas.jimmylu0110.workers.dev/api/subscription/newebpay/return`
+- 正式商店要用綁這個網址的 **MS1851854214**，不是綁舊 ChatGPT Sites 網址的 MS1845738566。
+
+機密輸入位置：Cloudflare 後台 → Workers & Pages → `sector-atlas` → 設定（Settings）→ 變數與機密（Variables and Secrets）→ 新增，類型選「機密（Secret）」。`wrangler.jsonc` 有 `keep_vars: true`，之後重新部署不會把後台設的值清掉。
+
+測試順序：
+
+1. 先設 `NEWEBPAY_MERCHANT_ID`、`NEWEBPAY_HASH_KEY`、`NEWEBPAY_HASH_IV`（測試商店的）和 `NEWEBPAY_MODE=test`。
+2. 用 Google 登入網站，打開「我的訂閱」，頁面會顯示「測試用帳號代碼」，格式是 `google:` 加一串數字。
+3. 把這串代碼設成 `NEWEBPAY_TEST_USERS`，重新整理後只有你看得到付款按鈕。
+4. 照上面「上線前的檢查清單」第 4 步跑一次。
+
+`node scripts/check-portable-payments.mjs` 檢查 Cloudflare 入口：沒機密時全部關閉、測試模式只開給名單內的 Google 帳號、瀏覽器自己送的身分標頭無效。
