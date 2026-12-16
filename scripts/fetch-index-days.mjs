@@ -12,8 +12,16 @@ try { store = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
 const merge = (market, rows) => { const m = new Map((store[market] || []).map(r => [r.date, r])); for (const r of rows) m.set(r.date, r); store[market] = [...m.values()].sort((a, b) => a.date.localeCompare(b.date)); };
 const ok = r => r && [r.o, r.h, r.l, r.c].every(v => v) && r.h >= Math.max(r.o, r.c) && r.l <= Math.min(r.o, r.c);
 const now = new Date(Date.now() + 8 * 3600e3);
-for (let k = months - 1; k >= 0; k--) {
-  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - k, 1)), y = d.getUTCFullYear(), mo = String(d.getUTCMonth() + 1).padStart(2, '0');
+// 月份清單：最近幾個月，加上往回補的舊月份（FinMind 抓不到或整月缺量時，網站靠這份檔案；每次多補 6 個月，直到 3 年前）。
+const monthList = [];
+for (let k = months - 1; k >= 0; k--) monthList.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - k, 1)));
+{
+  const oldest = (store.TWSE || [])[0]?.date, target = new Date(Date.UTC(now.getUTCFullYear() - 3, now.getUTCMonth(), 1));
+  let cursor = oldest ? new Date(Date.UTC(Number(oldest.slice(0, 4)), Number(oldest.slice(5, 7)) - 2, 1)) : null;
+  for (let i = 0; cursor && cursor >= target && i < 6; i++) { monthList.unshift(cursor); cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() - 1, 1)); }
+}
+for (const d of monthList) {
+  const y = d.getUTCFullYear(), mo = String(d.getUTCMonth() + 1).padStart(2, '0');
   const tw = await get(`https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=${y}${mo}01&response=json`);
   if (tw?.stat === 'OK') merge('TWSE', (tw.data || []).map(r => { const [ry, rm, rd] = String(r[0]).split('/'); return { date: `${Number(ry) + 1911}-${rm}-${rd}`, o: num(r[1]), h: num(r[2]), l: num(r[3]), c: num(r[4]) }; }).filter(ok));
   else console.log('TWSE month failed', y, mo);

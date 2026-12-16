@@ -1295,14 +1295,33 @@ async function marketDayResponse(request,env){
  const recent=date>=new Date(Date.now()+8*3600000-7*86400000).toISOString().slice(0,10);
  response.headers.set('cache-control',complete?`public,max-age=${recent?60:21600}`:'public,max-age=60');return cacheWrite(cache,key,response);
 }
-function normalizeMarketIndex(data,market){return(data||[]).filter(r=>r.stock_id===(market==='TWSE'?'TAIEX':'TPEx')&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&[r.open,r.max,r.min,r.close].every(v=>valid(v)&&v>0)&&r.max>=Math.max(r.open,r.close)&&r.min<=Math.min(r.open,r.close)).map(r=>({date:r.date,o:r.open,h:r.max,l:r.min,c:r.close,v:r.Trading_Volume})).sort((a,b)=>a.date.localeCompare(b.date))}
+function normalizeMarketIndex(data,market){return(data||[]).filter(r=>r.stock_id===(market==='TWSE'?'TAIEX':'TPEx')&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&[r.open,r.max,r.min,r.close].every(v=>valid(v)&&v>0)&&r.max>=Math.max(r.open,r.close)&&r.min<=Math.min(r.open,r.close)).map(r=>({date:r.date,o:r.open,h:r.max,l:r.min,c:r.close,v:valid(r.Trading_Volume)&&r.Trading_Volume>0?r.Trading_Volume:null})).sort((a,b)=>a.date.localeCompare(b.date))}
+// FinMind 偶爾整月缺量（例如加權指數 2026 年 2 月成交量全是 0）或整段抓不到：用證交所官方月查詢補開高低收與成交股數。
+// 每個月份單獨快取（過去月份 30 天、當月 1 小時），只補最近 13 個月（一年、今年的畫面）。一次最多問 4 個月（缺量的月份優先），
+// 還沒補完就把整體快取縮短成 5 分鐘，下次再接著補，避免一次對證交所連發太多查詢。
+async function twseIndexMonth(origin,ym){const cache=caches.default,key=new Request(origin+'/api/twse-index-month-v1?ym='+ym),saved=await cacheRead(cache,key);if(saved)return saved.json();
+ const roc=s=>{const[y,m,d]=String(s).split('/');return`${Number(y)+1911}-${m}-${d}`},n=v=>{const x=marketNumber(v);return valid(x)&&x>0?x:null};
+ const[px,vol]=await Promise.allSettled([external(`https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=${ym}01&response=json`,12000),external(`https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=${ym}01&response=json`,12000)]);
+ const rows={};if(px.value?.stat==='OK')for(const r of px.value.data||[]){const b={date:roc(r[0]),o:n(r[1]),h:n(r[2]),l:n(r[3]),c:n(r[4])};if([b.o,b.h,b.l,b.c].every(Boolean)&&b.h>=Math.max(b.o,b.c)&&b.l<=Math.min(b.o,b.c))rows[b.date]=b}
+ const volumes={};if(vol.value?.stat==='OK')for(const r of vol.value.data||[]){const v=n(r[1]);if(v)volumes[roc(r[0])]=v}
+ const out={rows,volumes},complete=px.value?.stat==='OK'&&vol.value?.stat==='OK',current=ym===new Date(Date.now()+8*3600e3).toISOString().slice(0,7).replace('-','');
+ if(complete){const r=json(out);r.headers.set('cache-control','public,max-age='+(current?3600:2592000));await cacheWrite(cache,key,r)}return out}
+async function fillTwseIndexFromOfficial(bars,origin){const now=new Date(Date.now()+8*3600e3),byDate=new Map(bars.map(b=>[b.date,b])),noVolume=[],noBars=[];
+ for(let k=0;k<13;k++){const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-k,1)),ym=d.toISOString().slice(0,7),inMonth=bars.filter(b=>b.date.startsWith(ym));
+  // 整個月沒有 K 棒，或有 K 棒卻缺成交量，就向證交所補（假日多的月份也至少該有 8 個交易日）
+  const ymc=ym.replace('-','');if(inMonth.some(b=>!valid(b.v)))noVolume.push(ymc);else if(inMonth.length<8)noBars.push(ymc)}
+ const months=[...noVolume,...noBars];
+ const got=await Promise.allSettled(months.slice(0,4).map(ym=>twseIndexMonth(origin,ym)));
+ for(const g of got){if(!g.value)continue;for(const[date,r]of Object.entries(g.value.rows||{}))if(!byDate.has(date))byDate.set(date,{...r,v:null});for(const[date,v]of Object.entries(g.value.volumes||{})){const b=byDate.get(date);if(b&&!valid(b.v))b.v=v}}
+ return{bars:[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date)),pending:months.length>4||got.some(g=>!g.value)}}
 async function marketIndexResponse(request,env){
  const u=new URL(request.url),market=u.searchParams.get('market');if(!['TWSE','TPEX'].includes(market))return json({error:'invalid market'},400);
- const cache=caches.default,key=new Request(u.origin+'/api/market-index-v4?market='+market),saved=await cacheRead(cache,key);if(saved)return saved;
+ const cache=caches.default,key=new Request(u.origin+'/api/market-index-v5?market='+market),saved=await cacheRead(cache,key);if(saved)return saved;
  const cutoff=new Date();cutoff.setUTCFullYear(cutoff.getUTCFullYear()-3);const start=cutoff.toISOString().slice(0,10);let bars=[];try{const d=await external('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id='+(market==='TWSE'?'TAIEX':'TPEx')+'&start_date='+start,20000);bars=normalizeMarketIndex(d.data,market)}catch{}
  // FinMind 停更或缺日時，用交易所官方月查詢的每日開高低收補齊（scripts/fetch-index-days.mjs，每天收盤後更新）。
  try{const a=await env.ASSETS.fetch(new Request(u.origin+'/data/index-days.json'));if(a.ok){const extra=(await a.json())[market]||[],m=new Map(bars.map(b=>[b.date,b]));for(const r of extra){const b=m.get(r.date);if(!b)m.set(r.date,{date:r.date,o:r.o,h:r.h,l:r.l,c:r.c,v:Number.isFinite(r.v)?r.v:null});else if(!Number.isFinite(b.v)&&Number.isFinite(r.v))b.v=r.v}bars=[...m.values()].sort((a,b)=>a.date.localeCompare(b.date))}}catch{}
- const response=json({market,bars,status:bars.length?'ok':'unavailable',source:'FinMind · 交易所指數歷史（缺日以證交所／櫃買中心月查詢補齊）',fetchedAt:new Date().toISOString()});response.headers.set('cache-control',bars.length?'public,max-age=1800':'public,max-age=60');return cacheWrite(cache,key,response);
+ let pending=false;if(market==='TWSE')try{const filled=await fillTwseIndexFromOfficial(bars,u.origin);bars=filled.bars;pending=filled.pending}catch{}
+ const response=json({market,bars,status:bars.length?'ok':'unavailable',source:'FinMind · 交易所指數歷史（缺日以證交所／櫃買中心月查詢補齊）',fetchedAt:new Date().toISOString()});response.headers.set('cache-control',bars.length?'public,max-age='+(pending?300:1800):'public,max-age=60');return cacheWrite(cache,key,response);
 }
 function normalizeLiveIndices(d){const rows={};for(const r of d?.msgArray||[]){const market=r.ex==='tse'&&r.c==='t00'?'TWSE':r.ex==='otc'&&r.c==='o00'?'TPEX':null;if(!market||!/^\d{8}$/.test(r.d||''))continue;const date=r.d.slice(0,4)+'-'+r.d.slice(4,6)+'-'+r.d.slice(6),bar={date,o:marketNumber(r.o),h:marketNumber(r.h),l:marketNumber(r.l),c:marketNumber(r.z),reference:marketNumber(r.y),time:r.t};if([bar.o,bar.h,bar.l,bar.c].every(v=>valid(v)&&v>0)&&bar.h>=Math.max(bar.o,bar.c)&&bar.l<=Math.min(bar.o,bar.c))rows[market]=bar}return rows}
 async function marketLiveResponse(request){if(new URL(request.url).searchParams.get('raw')==='1'){try{const d=await external('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw%7Cotc_o00.tw&json=1&delay=0&_='+Date.now(),8000);return json({raw:(d?.msgArray||[]).map(r=>({ex:r.ex,c:r.c,d:r.d,t:r.t,o:r.o,h:r.h,l:r.l,z:r.z,y:r.y})),rtcode:d?.rtcode,keys:Object.keys(d||{})})}catch(e){return json({error:String(e?.message||e)})}}const cache=caches.default,key=new Request(new URL(request.url).origin+'/api/market-live-v1'),saved=await cacheRead(cache,key);if(saved)return saved;let rows={};const misUrl='https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw%7Cotc_o00.tw&json=1&delay=0&_='+Date.now();try{rows=normalizeLiveIndices(await external(misUrl,6000))}catch{}

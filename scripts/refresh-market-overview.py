@@ -17,7 +17,7 @@ cutoff=now.replace(year=now.year-3).isoformat()
 for m in ['TWSE','TPEX']:
  sid='TAIEX' if m=='TWSE' else 'TPEx'
  d=fetch(f'https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id={sid}&start_date={cutoff}')
- fresh=[{'date':r['date'],'o':r['open'],'h':r['max'],'l':r['min'],'c':r['close'],'v':r['Trading_Volume']} for r in d.get('data',[]) if r.get('stock_id')==sid]
+ fresh=[{'date':r['date'],'o':r['open'],'h':r['max'],'l':r['min'],'c':r['close'],'v':(r['Trading_Volume'] or None)} for r in d.get('data',[]) if r.get('stock_id')==sid]
  out[m]['bars']=sorted({r['date']:r for r in out[m]['bars']+fresh if r['date']>=cutoff}.values(),key=lambda r:r['date'])
  print(m,'bars',len(out[m]['bars']),flush=True)
 def day(task):
