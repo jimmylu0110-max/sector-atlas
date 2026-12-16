@@ -709,11 +709,49 @@ async function checkAlerts(env,origin){
  const pending=((await db.prepare('SELECT * FROM alerts WHERE active=1 AND (last_fired IS NULL OR last_fired<>?)').bind(day).all()).results)||[];if(!pending.length)return;
  const syms=[...new Set(pending.map(a=>a.symbol))].slice(0,300),r=await liveObject(env).fetch(new Request(origin+'/api/live-snapshot?symbols='+encodeURIComponent(syms.join(','))));if(!r.ok)return;const d=await r.json(),F=d.fields||[];
  let base=null;if(pending.some(a=>a.kind==='volume_ratio')){const br=await env.ASSETS.fetch(new Request('https://assets.local/data/tech-base.json')).catch(()=>null);if(br?.ok)base=await br.json()}
- const now=new Date().toISOString(),stmts=[];
+ const now=new Date().toISOString(),stmts=[],fired=[];
  for(const a of pending){const arr=d.rows?.[a.symbol];if(!arr)continue;const live=Object.fromEntries(F.map((k,i)=>[k,arr[i]]));if(d.statuses?.[live.status]!=='open'||!Number.isFinite(live.price))continue;
-  const msg=alertHit(a,live,base,day);if(!msg)continue;
+  const msg=alertHit(a,live,base,day);if(!msg)continue;fired.push(a.user_id);
   stmts.push(db.prepare('INSERT INTO alert_events (user_id,alert_id,symbol,message,created_at) VALUES (?,?,?,?,?)').bind(a.user_id,a.id,a.symbol,msg,now),db.prepare('UPDATE alerts SET last_fired=? WHERE id=?').bind(day,a.id))}
- if(stmts.length)await db.batch(stmts);
+ if(stmts.length){await db.batch(stmts);await sendPush(env,[...new Set(fired)]).catch(e=>console.log('push',e?.message))}
+}
+/* ===== 網頁推播（Web Push，VAPID，不帶內容；手機收到後由網站的 sw.js 讀最新通知再顯示） ===== */
+const PUSH_HOSTS=/^https:\/\/(fcm\.googleapis\.com|[a-z0-9.-]*\.push\.services\.mozilla\.com|[a-z0-9.-]*\.notify\.windows\.com|web\.push\.apple\.com|[a-z0-9.-]*\.push\.apple\.com)\//;
+const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function pushTables(db){await db.batch([db.prepare("CREATE TABLE IF NOT EXISTS push_vapid (id INTEGER PRIMARY KEY,public_raw TEXT NOT NULL,private_jwk TEXT NOT NULL)"),db.prepare("CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY,user_id TEXT NOT NULL,created_at TEXT NOT NULL)"),db.prepare("CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id)")])}
+async function vapidKeys(db){
+ await pushTables(db);let row=await db.prepare('SELECT * FROM push_vapid WHERE id=1').first();
+ if(!row){const kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);const pub=b64u(await crypto.subtle.exportKey('raw',kp.publicKey)),priv=JSON.stringify(await crypto.subtle.exportKey('jwk',kp.privateKey));
+  await db.prepare('INSERT OR IGNORE INTO push_vapid (id,public_raw,private_jwk) VALUES (1,?,?)').bind(pub,priv).run();row=await db.prepare('SELECT * FROM push_vapid WHERE id=1').first()}
+ return row;
+}
+async function vapidAuth(keys,endpoint){
+ const aud=new URL(endpoint).origin,enc=o=>b64u(new TextEncoder().encode(JSON.stringify(o)));
+ const unsigned=enc({typ:'JWT',alg:'ES256'})+'.'+enc({aud,exp:Math.floor(Date.now()/1000)+12*3600,sub:'mailto:knowledgelu0110@gmail.com'});
+ const key=await crypto.subtle.importKey('jwk',JSON.parse(keys.private_jwk),{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+ const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,new TextEncoder().encode(unsigned));
+ return `vapid t=${unsigned}.${b64u(sig)}, k=${keys.public_raw}`;
+}
+async function sendPush(env,userIds){
+ const db=env.DB;if(!db?.prepare||!userIds?.length)return {sent:0,failed:0};const keys=await vapidKeys(db);let sent=0,failed=0;
+ for(const uid of [...new Set(userIds)]){const subs=((await db.prepare('SELECT endpoint FROM push_subs WHERE user_id=?').bind(uid).all()).results)||[];
+  for(const {endpoint} of subs){try{const r=await fetch(endpoint,{method:'POST',headers:{Authorization:await vapidAuth(keys,endpoint),TTL:'3600',Urgency:'high','Content-Length':'0'},signal:AbortSignal.timeout(10000)});
+    if(r.status===404||r.status===410){await db.prepare('DELETE FROM push_subs WHERE endpoint=?').bind(endpoint).run();failed++}else if(r.ok)sent++;else{failed++;console.log('push',r.status,(await r.text()).slice(0,160))}}catch(e){failed++;console.log('push err',e?.message)}}}
+ return {sent,failed};
+}
+async function pushResponse(request,env){
+ const url=new URL(request.url),db=env.DB;if(!db?.prepare)return memberJson({status:'temporarily_unavailable'},503);
+ try{if(url.pathname==='/api/push/key'){const k=await vapidKeys(db);return memberJson({key:k.public_raw})}
+  const userId=memberIdentity(request);if(!userId)return memberJson({status:'sign_in_required'},401);
+  if(request.method!=='GET'&&!memberWriteAllowed(request))return memberJson({status:'invalid_origin'},403);await pushTables(db);
+  if(url.pathname==='/api/push/subscribe'){
+   if(request.method==='POST'){const b=await request.json().catch(()=>({})),ep=String(b.endpoint||'');if(!PUSH_HOSTS.test(ep)||ep.length>1000)return memberJson({status:'invalid_endpoint'},400);
+    await db.prepare('INSERT INTO push_subs (endpoint,user_id,created_at) VALUES (?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id').bind(ep,userId,new Date().toISOString()).run()}
+   else if(request.method==='DELETE')await db.prepare('DELETE FROM push_subs WHERE endpoint=? AND user_id=?').bind(String(url.searchParams.get('endpoint')||''),userId).run();
+   const n=await db.prepare('SELECT COUNT(*) n FROM push_subs WHERE user_id=?').bind(userId).first();return memberJson({status:'ok',devices:n?.n||0})}
+  if(url.pathname==='/api/push/test'&&request.method==='POST'){await ensureAlertTables(db);await db.prepare('INSERT INTO alert_events (user_id,symbol,message,created_at) VALUES (?,?,?,?)').bind(userId,null,'這是測試通知：之後到價、漲跌幅、爆量都會這樣通知你。',new Date().toISOString()).run();return memberJson({status:'ok',...await sendPush(env,[userId])})}
+  return memberJson({status:'not_found'},404);
+ }catch(e){return memberJson({status:'temporarily_unavailable',message:String(e?.message||e).slice(0,120)},503)}
 }
 async function cancellationResponse(request,env){
  if(request.method!=='POST')return memberJson({status:'method_not_allowed'},405);const userId=memberIdentity(request);if(!userId)return memberJson({status:'sign_in_required'},401);if(!memberWriteAllowed(request))return memberJson({status:'invalid_origin'},403);
@@ -1790,6 +1828,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/announcements')return announcementsResponse(request);
   if(url.pathname==='/api/member')return memberResponse(request,env);
   if(url.pathname==='/api/alerts')return alertsResponse(request,env);
+  if(url.pathname.startsWith('/api/push/'))return pushResponse(request,env);
   if(url.pathname==='/api/preferences')return preferenceResponse(request,env);
   if(url.pathname==='/api/subscription/cancel')return cancellationResponse(request,env);
   if(url.pathname==='/api/subscription/webhook')return memberJson({status:'payment_adapter_not_configured'},503);

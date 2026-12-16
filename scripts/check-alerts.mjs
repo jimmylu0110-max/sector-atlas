@@ -3,7 +3,7 @@ import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:asser
 const sql=new DatabaseSync(':memory:');for(const f of fs.readdirSync('drizzle').filter(x=>x.endsWith('.sql')).sort())sql.exec(fs.readFileSync('drizzle/'+f,'utf8'));
 function prepared(query,args=[]){const st=()=>sql.prepare(query);return {bind:(...v)=>prepared(query,v),first:async()=>st().get(...args)||null,all:async()=>({results:st().all(...args)}),run:async()=>st().run(...args)}}
 const DB={prepare:prepared,batch:async qs=>{for(const q of qs)await q.run()}};
-const ctx=vm.createContext({Response,Request,URL,Date,console,AbortSignal,URLSearchParams,setTimeout});vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').replace('export default','const worker='),ctx);
+const sent=[];const ctx=vm.createContext({Response,Request,URL,Date,console,AbortSignal,URLSearchParams,setTimeout,crypto,btoa,TextEncoder,fetch:async(u,o)=>{sent.push([u,o]);return new Response(null,{status:201})}});vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').replace('export default','const worker='),ctx);
 const fetchWorker=vm.runInContext('worker.fetch',ctx),checkAlerts=vm.runInContext('checkAlerts',ctx);
 const live={price:1500,changePct:3.2,status:0};
 const MARKET_LIVE={idFromName:()=>1,get:()=>({fetch:async()=>Response.json({fields:['price','asOf','changePct','currentVolume','sessionOpen','sessionHigh','sessionLow','referencePrice','limitUp','limitDown','status','sessionDate'],statuses:['open','stale','closed','no_trade','preopen'],rows:{'2330.TW':[live.price,0,live.changePct,1,0,0,0,0,0,0,live.status,'x']}})})};
@@ -22,3 +22,16 @@ r=await call('google:other');assert.equal(r.data.alerts.length,0,'users only see
 const id=(await call('google:owner')).data.alerts[0].id;await call('google:other','DELETE',null,'?id='+id);assert.equal((await call('google:owner')).data.alerts.length,2,'cannot delete others');
 r=await call('google:owner','DELETE',null,'?id='+id);assert.equal(r.data.alerts.length,1);
 console.log('Alerts passed: member gate, owner access, validation, once-per-day firing, market-closed skip, read state, per-user isolation.');
+
+// 推播：訂閱、送出帶 VAPID 簽章的空推播、可驗證簽章
+const push=(user,method,body,path='/api/push/subscribe',q='')=>fetchWorker(new Request('https://atlas.local'+path+q,{method,headers:{'oai-authenticated-user-id':user,...(method!=='GET'?{origin:'https://atlas.local','content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),env).then(async r=>({status:r.status,data:await r.json()}));
+assert.equal((await push('google:owner','POST',{endpoint:'https://evil.example/x'})).status,400,'only known push services');
+r=await push('google:owner','POST',{endpoint:'https://fcm.googleapis.com/fcm/send/abc'});assert.equal(r.data.devices,1);
+const key=(await fetchWorker(new Request('https://atlas.local/api/push/key'),env).then(r=>r.json())).key;
+r=await push('google:owner','POST',{}, '/api/push/test');assert.equal(r.data.sent,1);
+const [u,o]=sent.at(-1);assert.equal(u,'https://fcm.googleapis.com/fcm/send/abc');const m=o.headers.Authorization.match(/^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/);assert.ok(m);assert.equal(m[4],key);
+const dec=x=>Uint8Array.from(Buffer.from(x.replace(/-/g,'+').replace(/_/g,'/'),'base64'));
+const pub=await crypto.subtle.importKey('raw',dec(key),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+assert.ok(await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},pub,dec(m[3]),new TextEncoder().encode(m[1]+'.'+m[2])),'VAPID signature verifies');
+assert.equal(JSON.parse(Buffer.from(m[2],'base64url')).aud,'https://fcm.googleapis.com');
+console.log('Push passed: endpoint allow-list, subscribe, VAPID-signed empty push with valid ES256 signature.');
