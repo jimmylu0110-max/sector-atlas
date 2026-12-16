@@ -1,4 +1,4 @@
-/* 會員內容：排行榜免費只顯示前 20 名（自選股、產業排行不限）；公司報告的「全面檢視」「題材與歷史」內容為會員功能。站長與訂閱會員不受限。 */
+/* 會員內容：個股排行免費只顯示前 20 名、產業排行前 10 名（自選股不限）；公司報告的「全面檢視」「題材與歷史」內容為會員功能。站長與訂閱會員不受限。 */
 (()=>{
  const LIMIT=20;let access=null;
  const css=document.createElement('style');
@@ -16,12 +16,22 @@
  }
  function gateBoard(){
   const board=typeof momentumBoard!=='undefined'?momentumBoard:null;if(!board?.isConnected)return;
-  const free=access!==false||typeof momentumMode==='undefined'||momentumMode==='watch'||momentumMode==='sector';
+  if(typeof momentumMode!=='undefined'&&momentumMode==='sector'){gateSectors(board);return}board.querySelector('.pw-lock[data-pw=sector]')?.remove();
+  const free=access!==false||typeof momentumMode==='undefined'||momentumMode==='watch';
   const rows=board.querySelectorAll('tr[data-momentum-stock]'),order=new Map();let hidden=0;
   for(const tr of rows){const s=tr.dataset.momentumStock;if(!order.has(s))order.set(s,order.size);const hide=!free&&order.get(s)>=LIMIT;if(tr.classList.contains('pw-hidden')!==hide)tr.classList.toggle('pw-hidden',hide);if(hide)hidden++}
   let card=board.querySelector('.pw-lock[data-pw=board]');
   if(!hidden){card?.remove();return}
   if(!card){const wraps=board.querySelectorAll('.momentum-table-wrap');const host=wraps[wraps.length-1]||board;const div=document.createElement('div');div.innerHTML=lock(`前 ${LIMIT} 名以後的完整排行`,signedIn);card=div.firstElementChild;card.dataset.pw='board';host.after(card)}
+ }
+ const SECTOR_LIMIT=10;
+ function gateSectors(board){
+  const locked=access===false,rows=[...board.querySelectorAll('.sr-row')];let hidden=0;
+  rows.forEach((r,i)=>{const h=locked&&i>=SECTOR_LIMIT;if(r.classList.contains('pw-hidden')!==h)r.classList.toggle('pw-hidden',h);if(h)hidden++});
+  for(const m of board.querySelectorAll('.sr-more'))if(m.classList.contains('pw-hidden')!==locked)m.classList.toggle('pw-hidden',locked);
+  let card=board.querySelector('.pw-lock[data-pw=sector]');
+  if(!locked||!rows.length){card?.remove();return}
+  if(!card){const div=document.createElement('div');div.innerHTML=lock(`前 ${SECTOR_LIMIT} 名以後的產業排行`,signedIn);card=div.firstElementChild;card.dataset.pw='sector';rows[Math.min(SECTOR_LIMIT,rows.length)-1].after(card)}
  }
  function gateReports(){
   for(const rep of document.querySelectorAll('.factor-report')){
