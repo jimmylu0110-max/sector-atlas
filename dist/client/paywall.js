@@ -10,7 +10,10 @@
  const lock=(title,signedIn)=>`<div class="pw-lock"><b>🔒 ${title}</b><br>訂閱會員才看得到。第一次訂閱 NT$29 可以用兩週，之後每月 NT$299，可隨時取消。<br><a class="pw-main" href="/account.html">${signedIn?'開始訂閱':'登入並訂閱'}</a><a class="pw-sub" href="/plans.html">看方案內容</a></div>`;
  let signedIn=false;
  async function load(){
-  try{const r=await fetch('/api/member',{credentials:'include',cache:'no-store'});if(r.status===401){signedIn=false;access=false}else if(r.ok){signedIn=true;const d=await r.json();access=!!d.subscription?.hasAccess}else access=null}catch{access=null}
+  /* 讀不到會員狀態時一律當作未訂閱（先鎖住），稍後自動重試；確認是會員才解鎖 */
+  let failed=false;
+  try{const r=await fetch('/api/member',{credentials:'include',cache:'no-store'});if(r.status===401){signedIn=false;access=false}else if(r.ok){signedIn=true;const d=await r.json();access=!!d.subscription?.hasAccess}else{failed=true;access=false}}catch{failed=true;access=false}
+  if(failed)setTimeout(load,15000);
   if(new URLSearchParams(location.search).get('paywall')==='preview')access=false; /* 站長預覽免費版看到的樣子 */
   window.atlasMemberAccess=access;apply();
  }
