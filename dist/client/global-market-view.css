@@ -71,3 +71,9 @@
 .market-dialog .mobile-svg-labels .mobile-cursor-label{font-size:9px;line-height:12px;padding:0 1px;border-radius:2px}
 .market-dialog .cursor-price-text{font-size:10px!important}
 .market-dialog .cursor-price-badge{height:16px;transform:translateY(3px);rx:2px}
+/* 大盤：外資、投信買賣超並排在同一列；融資與技術指標仍各占一整列 */
+.market-dialog .market-chip-host,.market-dialog .compare-chip-host{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;align-content:start}
+.market-dialog .market-chip-host>*,.market-dialog .compare-chip-host>*{grid-column:1/-1;min-width:0}
+.market-dialog .market-chip-host>[data-market-chip-panel="foreign"],.market-dialog .market-chip-host>[data-market-chip-panel="trust"],.market-dialog .compare-chip-host>[data-market-chip-panel="foreign"],.market-dialog .compare-chip-host>[data-market-chip-panel="trust"]{grid-column:auto}
+@media(min-width:1101px){.market-dialog .compare-chip-host{grid-auto-rows:50%}.market-dialog .compare-chip-host .market-chip-panel{height:auto!important}}
+@media(max-width:700px){.market-dialog .market-chip-host>:is([data-market-chip-panel="foreign"],[data-market-chip-panel="trust"]){height:calc(var(--market-chip-height,160px) + 60px)}}

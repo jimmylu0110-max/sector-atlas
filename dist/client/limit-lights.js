@@ -42,14 +42,18 @@ function visibleLimitSymbols(){
  if(active&&!selectedCompany&&!rows.length){const c=chain.find(x=>x.id===active);if(c)for(const co of visibleCompanies(c).slice(0,20))set.add(co.yahoo)}
  return [...set].filter(s=>/^\d{4}\.(TW|TWO)$/.test(s)).slice(0,48);
 }
+// 漲跌停燈一變（例如剛鎖漲停），就順便重畫那一檔的分時線，不等 30 秒一次的分鐘資料
+const limitChartStates=new Map();
 function refreshLimitQuoteCells(){
- const companies=new Map(uniqCompanies().map(co=>[co.yahoo,co]));
+ const companies=new Map(uniqCompanies().map(co=>[co.yahoo,co])),chartsToRedraw=new Set();
  for(const row of document.querySelectorAll('[data-momentum-stock]')){const co=companies.get(row.dataset.momentumStock);if(!co)continue;const cell=row.children[1];if(!cell)continue;cell.querySelector('.daily-limit-light')?.remove();cell.insertAdjacentHTML('afterbegin',dailyLimitBadge(co.yahoo));
+  if(typeof dailyLimitState==='function'&&typeof dailyLimitLive==='function'){const st=dailyLimitState(dailyLimitLive(co.yahoo)),key=st?st.direction+'|'+st.current:'',was=limitChartStates.get(co.yahoo);if(was!==undefined&&was!==key||was===undefined&&key)chartsToRedraw.add(co.yahoo);limitChartStates.set(co.yahoo,key)}
   const live=dailyLimitLive(co.yahoo);if(!live||!finite(live.price)||(live.sessionDate<(quoteFor(co)?.date||'')||live.sessionDate===quoteFor(co)?.date&&(live.asOf||0)<(quoteFor(co)?.asOf||0)))continue;
   const price=cell.querySelector('[data-pair-price],:scope > b');if(price)price.textContent=decimal(live.price,2);else{const text=[...cell.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(text)text.textContent=decimal(live.price,2)}const note=cell.querySelector(':scope > small:not(.rank-metric-label)');if(note)note.textContent=live.sessionDate+' · '+(live.asOf?new Date(live.asOf*1000).toLocaleTimeString('zh-TW',{timeZone:'Asia/Taipei'}):'時間未提供')+' · '+(live.status==='preopen'?'盤前試撮（未成交）':live.status==='closed'?'收盤':live.status==='stale'?'報價延遲':live.source?.startsWith('TWSE')?'官方報價':'備援報價');
   const metric=liveMetric(co,quoteFor(co)),volume=row.children[3];if(volume){const label=volume.querySelector('.rank-metric-label');volume.innerHTML=rankingVolumeMarkup(metric);if(label)volume.prepend(label)}
   const change=row.children[2],paired=cell.querySelector('[data-pair-change]'),back=change?.querySelector('[data-change-price]');if(paired){paired.textContent=finite(metric.change)?signed(metric.change):'—';paired.className=finite(metric.change)?tone(metric.change):'neutral'}if(back)back.textContent='股價 '+decimal(metric.price??live.price,2);if(change&&finite(live.changePct)){const text=[...change.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(text)text.textContent=signed(live.changePct);change.classList.remove('positive','negative','neutral');change.classList.add(tone(live.changePct))}
  }
+ if(chartsToRedraw.size&&typeof refreshMinutePriceCells==='function')refreshMinutePriceCells(chartsToRedraw);
  if(selectedCompany&&typeof syncStableStockData==='function')syncStableStockData();
  renderTerminalLimitLight();
 }
