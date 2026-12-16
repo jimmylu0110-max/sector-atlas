@@ -49,7 +49,15 @@
    if(!card){const div=document.createElement('div');div.innerHTML=lock('全面檢視與題材歷史',signedIn);card=div.firstElementChild;card.dataset.pw='report';head.after(card)}
   }
  }
- function apply(){try{gateBoard()}catch{}try{gateReports()}catch{}}
+ /* 個股的動能名次（搜尋結果、個股頁標題、自選股）：免費版第 21 名以後只顯示鎖 */
+ function gateRankLabels(){
+  const locked=access===false;
+  const swap=(el,attr,pattern,locker)=>{if(!el.dataset.pwOrig)el.dataset.pwOrig=el.textContent;const orig=el.dataset.pwOrig,m=orig.match(pattern),n=m?Number(m[1]):null;const want=locked&&n>LIMIT?orig.replace(pattern,locker):orig;if(el.textContent!==want)el.textContent=want};
+  for(const el of document.querySelectorAll('.detail-momentum-rank'))swap(el,0,/#(\d+)/,'🔒 第 21 名以後為會員內容');
+  for(const el of document.querySelectorAll('.watch-momentum-rank'))swap(el,0,/第 (\d+) 名/,'🔒（會員）');
+  for(const el of document.querySelectorAll('.stock-search-results small'))if(/動能榜 #\d+/.test(el.dataset.pwOrig||el.textContent))swap(el,0,/動能榜 #(\d+)/,'動能榜 🔒');
+ }
+ function apply(){try{gateBoard()}catch{}try{gateReports()}catch{}try{gateRankLabels()}catch{}}
  let pend=false;new MutationObserver(()=>{if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;apply()})}).observe(document.documentElement,{childList:true,subtree:true});
  document.addEventListener('click',e=>{if(e.target.closest('[data-momentum-mode],[data-ranking-mode],button'))setTimeout(apply,50)},true);
  load();setInterval(()=>{if(!document.hidden)load()},300000);
