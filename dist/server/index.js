@@ -647,6 +647,9 @@ function prefValidFinanceSpans(v){if(!v||typeof v!=='object'||Array.isArray(v))r
  }catch{return memberJson({status:'temporarily_unavailable'},503)}
 }
 function memberWriteAllowed(request){return request.headers.get('origin')===new URL(request.url).origin&&request.headers.get('content-type')?.split(';')[0]==='application/json';}
+/* 站長帳號：SITE_OWNERS（逗號分隔的帳號代碼）永遠視為有效會員，不需要付款，也不顯示付款按鈕 */
+function siteOwner(env,userId){return !!userId&&String(env?.SITE_OWNERS||'').split(',').map(x=>x.trim()).filter(Boolean).includes(userId);}
+function siteOwnerView(env,userId,view){return siteOwner(env,userId)?{...view,hasAccess:true,owner:true,checkoutEnabled:false}:view;}
 function memberView(subscription,now=Date.now(),checkoutEnabled=false){
  const s=subscription||{},end=Date.parse(s.period_end),active=s.status==='active'&&Number.isFinite(end)&&end>now;
  return {status:active?'active':s.status==='active'?'expired':s.status||'inactive',hasAccess:active,periodStart:s.period_start||null,periodEnd:s.period_end||null,renewalAt:active?s.renewal_at||null:null,cancellation:s.cancel_confirmed_at?'confirmed':s.cancel_requested_at?'requested':'none',introEligible:!s.intro_used,introDays:14,introAmount:subscriptionPrice(1),renewalMonth:subscriptionPrice(2),currency:'TWD',checkoutEnabled:!!checkoutEnabled};
@@ -664,7 +667,7 @@ async function memberResponse(request,env){
  try{const db=memberDatabase(env);if(request.method==='POST'){const now=new Date().toISOString();await db.batch([db.prepare('INSERT INTO members (user_id,created_at) VALUES (?,?) ON CONFLICT(user_id) DO NOTHING').bind(userId,now),db.prepare('INSERT INTO subscriptions (user_id,status,updated_at) VALUES (?,\'inactive\',?) ON CONFLICT(user_id) DO NOTHING').bind(userId,now)]);}
  const member=await db.prepare('SELECT created_at FROM members WHERE user_id=?').bind(userId).first();const subscription=member?await db.prepare('SELECT * FROM subscriptions WHERE user_id=?').bind(userId).first():null;
  const records=member?await db.prepare('SELECT kind,amount,currency,occurred_at FROM billing_events WHERE user_id=? ORDER BY occurred_at DESC LIMIT 12').bind(userId).all():{results:[]};
- const cfg=newebpayConfig(env);return memberJson({accountId:userId,registered:!!member,createdAt:member?.created_at||null,subscription:memberView(subscription,Date.now(),newebpayCheckoutAllowed(cfg,userId)),paymentMode:cfg?cfg.mode:null,billing:records.results||[]});
+ const cfg=newebpayConfig(env);return memberJson({accountId:userId,registered:!!member,createdAt:member?.created_at||null,subscription:siteOwnerView(env,userId,memberView(subscription,Date.now(),newebpayCheckoutAllowed(cfg,userId))),paymentMode:cfg?cfg.mode:null,billing:records.results||[]});
  }catch(error){console.error('membership route storage failure',error?.message);return memberJson({status:'temporarily_unavailable',message:'會員資料暫時無法讀取，請稍後重試。'},503);}
 }
 async function cancellationResponse(request,env){
@@ -723,7 +726,7 @@ async function subscribeResponse(request,env){
  try{
   const db=memberDatabase(env);await ensurePaymentTables(db);const now=Date.now(),iso=new Date(now).toISOString();
   await db.batch([db.prepare('INSERT INTO members (user_id,created_at) VALUES (?,?) ON CONFLICT(user_id) DO NOTHING').bind(userId,iso),db.prepare('INSERT INTO subscriptions (user_id,status,updated_at) VALUES (?,\'inactive\',?) ON CONFLICT(user_id) DO NOTHING').bind(userId,iso)]);
-  const s=await db.prepare('SELECT * FROM subscriptions WHERE user_id=?').bind(userId).first();if(memberView(s,now).hasAccess)return memberJson({status:'already_active',message:'目前訂閱仍有效，不需要重新付款。'},409);
+  const s=await db.prepare('SELECT * FROM subscriptions WHERE user_id=?').bind(userId).first();if(siteOwner(env,userId))return memberJson({status:'already_active',message:'站長帳號不需要付款。'},409);if(memberView(s,now).hasAccess)return memberJson({status:'already_active',message:'目前訂閱仍有效，不需要重新付款。'},409);
   const plan=checkoutPlan(!s?.intro_used,now),orderNo=newebpayOrderNo(),origin=new URL(request.url).origin;
   await db.prepare('INSERT INTO payment_orders (order_no,user_id,provider,mode,status,first_amount,renewal_amount,period_point,created_at,updated_at) VALUES (?,?,\'newebpay\',?,\'created\',?,?,?,?,?)').bind(orderNo,userId,cfg.mode,plan.firstAmount,plan.renewalAmount,plan.periodPoint,iso,iso).run();
   const postData=await newebpayEncrypt(cfg,{RespondType:'JSON',TimeStamp:String(Math.floor(now/1000)),Version:'1.5',LangType:'zh-Tw',MerOrderNo:orderNo,ProdDesc:'產業星圖 月訂閱',PeriodAmt:String(plan.firstAmount),PeriodType:'M',PeriodPoint:plan.periodPoint,PeriodStartType:'2',PeriodTimes:'99',ReturnURL:origin+'/api/subscription/newebpay/return',NotifyURL:origin+'/api/subscription/newebpay/notify',BackURL:origin+'/account.html',PayerEmail:email,EmailModify:'1',PaymentInfo:'N',OrderInfo:'N',PeriodMemo:plan.intro?`首期NT$${plan.firstAmount} 之後每月NT$${plan.renewalAmount}`:`每月NT$${plan.renewalAmount}`});
