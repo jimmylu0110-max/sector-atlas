@@ -732,11 +732,13 @@ async function vapidAuth(keys,endpoint){
  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,new TextEncoder().encode(unsigned));
  return `vapid t=${unsigned}.${b64u(sig)}, k=${keys.public_raw}`;
 }
+async function pushNote(db,endpoint,status,note){try{await db.prepare('ALTER TABLE push_subs ADD COLUMN last_status INTEGER').run()}catch{}try{await db.prepare('ALTER TABLE push_subs ADD COLUMN last_note TEXT').run()}catch{}try{await db.prepare('ALTER TABLE push_subs ADD COLUMN last_at TEXT').run()}catch{}await db.prepare('UPDATE push_subs SET last_status=?,last_note=?,last_at=? WHERE endpoint=?').bind(status,note,new Date().toISOString(),endpoint).run().catch(()=>{})}
 async function sendPush(env,userIds){
  const db=env.DB;if(!db?.prepare||!userIds?.length)return {sent:0,failed:0};const keys=await vapidKeys(db);let sent=0,failed=0;
  for(const uid of [...new Set(userIds)]){const subs=((await db.prepare('SELECT endpoint FROM push_subs WHERE user_id=?').bind(uid).all()).results)||[];
   for(const {endpoint} of subs){try{const r=await fetch(endpoint,{method:'POST',headers:{Authorization:await vapidAuth(keys,endpoint),TTL:'3600',Urgency:'high','Content-Length':'0'},signal:AbortSignal.timeout(10000)});
-    if(r.status===404||r.status===410){await db.prepare('DELETE FROM push_subs WHERE endpoint=?').bind(endpoint).run();failed++}else if(r.ok)sent++;else{failed++;console.log('push',r.status,(await r.text()).slice(0,160))}}catch(e){failed++;console.log('push err',e?.message)}}}
+    const note=r.ok?'':(await r.text().catch(()=>'')).slice(0,200);await pushNote(db,endpoint,r.status,note);
+    if(r.status===404||r.status===410){await db.prepare('DELETE FROM push_subs WHERE endpoint=?').bind(endpoint).run();failed++}else if(r.ok)sent++;else{failed++;console.log('push',r.status,note)}}catch(e){failed++;await pushNote(db,endpoint,0,String(e?.message||e).slice(0,200));console.log('push err',e?.message)}}}
  return {sent,failed};
 }
 async function pushResponse(request,env){
