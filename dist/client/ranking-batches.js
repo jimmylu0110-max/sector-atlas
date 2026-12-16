@@ -10,9 +10,17 @@ chipScore=function(co){return rankingBatchPaint&&rankingBatchPublished.has(co.ya
 companyReportScores=function(co){return typeof sharedWeightedRows!=='undefined'&&sharedWeightedRows.get(co.yahoo)?.checkedAt?sharedWeightedReport(co):rankingBatchPaint&&rankingBatchPublished.has(co.yahoo)?rankingBatchPublished.get(co.yahoo).report:batchOriginalReport(co)};
 let rankingTouching=false;
 function batchInteractionBusy(){return rankingTouching||Date.now()-rankingLastInteraction<1500||typeof mobileInteractionBusy==='function'&&mobileInteractionBusy()}
+/* 手機：重畫一次排行榜要把全市場分數重算，手機上會卡住半秒到一秒。所以手機上：手指在螢幕上或剛滑完時不開始計算、不重畫；兩次自動重畫至少隔 12 秒。使用者自己點按（換分頁、排序）仍然立即更新。 */
+const rankingPhone=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
+const rankingPhoneMinGap=12000;let rankingLastPaint=0;
+function rankingWait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 let batchStatusTimer=0;function paintBatchStatus(){if(batchStatusTimer)return;batchStatusTimer=setTimeout(()=>{batchStatusTimer=0;if(typeof paintQuoteFreshness==='function')paintQuoteFreshness()},500)}
-function paintPublishedBoard(...args){rankingBatchPaint=true;try{preserveRankingViewport(momentumBoard,()=>batchOriginalRender(...args))}finally{rankingBatchPaint=false}paintBatchStatus();if(typeof paintQuoteFreshness==='function')paintQuoteFreshness();if(typeof syncMomentumSelection==='function')syncMomentumSelection()}
-renderMomentumBoard=function(...args){const userAction=args[0]?.userAction;if(userAction||!rankingBatchPublished.size&&!batchInteractionBusy())paintPublishedBoard(...args);rankingBatchPending=true;paintBatchStatus()};
+function paintPublishedBoard(...args){rankingLastPaint=Date.now();rankingBatchPaint=true;try{preserveRankingViewport(momentumBoard,()=>batchOriginalRender(...args))}finally{rankingBatchPaint=false}paintBatchStatus();if(typeof paintQuoteFreshness==='function')paintQuoteFreshness();if(typeof syncMomentumSelection==='function')syncMomentumSelection()}
+/* 第一輪整批評分還沒算完前，每次資料更新都會直接重畫；手機上同樣限制：滑動中不畫、至少隔 12 秒，最後一次更新會在間隔到時補畫。 */
+let rankingDeferredPaint=0;
+function rankingPhoneTooSoon(){return rankingPhone&&(batchInteractionBusy()||Date.now()-rankingLastPaint<rankingPhoneMinGap)}
+function deferPhonePaint(args){if(rankingDeferredPaint)return;rankingDeferredPaint=setTimeout(()=>{rankingDeferredPaint=0;if(rankingBatchPublished.size)return;if(rankingPhoneTooSoon()){deferPhonePaint(args);return}paintPublishedBoard(...args)},Math.max(500,rankingLastPaint+rankingPhoneMinGap-Date.now()))}
+renderMomentumBoard=function(...args){const userAction=args[0]?.userAction;if(userAction)paintPublishedBoard(...args);else if(!rankingBatchPublished.size&&!batchInteractionBusy()){if(rankingPhoneTooSoon())deferPhonePaint(args);else paintPublishedBoard(...args)}else if(!rankingBatchPublished.size&&rankingPhone)deferPhonePaint(args);rankingBatchPending=true;paintBatchStatus()};
 for(const event of ['pointerdown','pointermove','wheel','keydown','touchstart','touchmove','scroll'])document.addEventListener(event,e=>{if(event==='pointermove'&&e.buttons===0)return;rankingLastInteraction=Date.now()},{passive:true,capture:true});
 /* 手指還按著、或慣性捲動還在動（會持續觸發 scroll）時，排行榜都先不重畫，停下來再一次更新 */
 document.addEventListener('touchstart',()=>{rankingTouching=true},{passive:true,capture:true});for(const ev of ['touchend','touchcancel'])document.addEventListener(ev,()=>{rankingTouching=false;rankingLastInteraction=Date.now()},{passive:true,capture:true});
@@ -26,19 +34,22 @@ function calculateCompanyBatchEntry(co){
 }
 async function calculateRankingBatch(){
  if(rankingBatchRunning||!rankingBatchPending||document.hidden)return;
+ if(rankingPhone&&batchInteractionBusy())return;
  rankingBatchRunning=true;rankingBatchPending=false;rankingBatchErrors.clear();
  try{
   const companies=uniqCompanies().filter(co=>co.market==='TW'),next=new Map();rankingBatchTotal=companies.length;rankingBatchDone=0;
   const weightedVersion=typeof sharedWeightedSnapshot!=='undefined'?sharedWeightedSnapshot?.version:null;
   for(let i=0;i<companies.length;){
    if(document.hidden){rankingBatchPending=true;return}
+   while(rankingPhone&&batchInteractionBusy()&&!document.hidden)await rankingWait(150);
    const deadline=performance.now()+6;let processed=0;
    do{const co=companies[i++];next.set(co.yahoo,calculateCompanyBatchEntry(co));processed++}while(i<companies.length&&processed<16&&performance.now()<deadline);
    rankingBatchDone=i;paintBatchStatus();await new Promise(resolve=>setTimeout(resolve,0));
   }
   if(typeof sharedWeightedSnapshot!=='undefined'&&sharedWeightedSnapshot?.version!==weightedVersion&&typeof synchronizedWeightedReport==='function')for(const co of companies){const entry=next.get(co.yahoo);try{entry.report=synchronizedWeightedReport(co,entry)}catch{rankingBatchErrors.set(co.yahoo+':weighted',Date.now())}}
   const readyAt=Date.now();
-  while(batchInteractionBusy()&&Date.now()-readyAt<20000&&!document.hidden)await new Promise(resolve=>setTimeout(resolve,100));
+  const rankingHold=()=>batchInteractionBusy()||rankingPhone&&Date.now()-rankingLastPaint<rankingPhoneMinGap;
+  while(rankingHold()&&(Date.now()-readyAt<(rankingPhone?60000:20000)||rankingPhone&&rankingTouching)&&!document.hidden)await rankingWait(100);
   if(document.hidden){rankingBatchPending=true;return}
   // Nothing changed since the last frame: keep the table as it is (no repaint, no motion).
   let frameSig=(typeof selectedCompany!=='undefined'?selectedCompany||'':'')+'|'+(typeof momentumSourceSymbol!=='undefined'?momentumSourceSymbol||'':'')+'|'+(typeof rankFilters!=='undefined'?JSON.stringify(rankFilters):'')+'|'+(typeof dailyTiers!=='undefined'?dailyTiers?.asOf||'':'')+'|'+(typeof ownership!=='undefined'?Object.keys(ownership.weeks||{}).length:0)+'|';for(const [k,e]of next)frameSig+=k+':'+e.technical+':'+e.chips+':'+e.continuity+':'+(e.report?.total??'')+'|';

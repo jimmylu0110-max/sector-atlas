@@ -4,7 +4,9 @@ function beginQuoteRefresh(){Object.assign(quoteRefreshState,{running:true,reque
 function noteQuoteRefresh(requested,received){quoteRefreshState.requested+=requested;quoteRefreshState.received+=received;quoteRefreshState.failed+=Math.max(0,requested-received);quoteRefreshState.checkedAt=Date.now();paintQuoteFreshness()}
 function endQuoteRefresh(){quoteRefreshState.running=false;paintQuoteFreshness()}
 function quoteStatusTime(value){return new Date(value).toLocaleTimeString('zh-TW',{timeZone:'Asia/Taipei',hour12:false,hour:'2-digit',minute:'2-digit'})}
-let freshnessTimer=0;function paintQuoteFreshness(){if(!freshnessTimer)freshnessTimer=setTimeout(()=>{freshnessTimer=0;paintQuoteFreshnessNow()},250)}
+/* 這行狀態文字每次都要掃過全市場，手機上很吃力：最多每 8 秒算一次，滑動中先不算。 */
+let freshnessTimer=0,freshnessLast=0;function freshnessBusy(){return typeof batchInteractionBusy==='function'&&batchInteractionBusy()}
+function paintQuoteFreshness(){if(freshnessTimer)return;freshnessTimer=setTimeout(()=>{freshnessTimer=0;if(freshnessBusy()){paintQuoteFreshness();return}freshnessLast=Date.now();paintQuoteFreshnessNow()},Math.max(250,freshnessBusy()?1500:0,freshnessLast+8000-Date.now()))}
 function paintQuoteFreshnessNow(){
  const host=document.querySelector('.momentum-updated'),data=host?.querySelector('[data-quote-freshness]'),check=host?.querySelector('[data-quote-check]');if(!data||!check)return;
  check.hidden=true;check.textContent='';
