@@ -686,9 +686,10 @@ async function alertsResponse(request,env){
    if(url.searchParams.get('read')==='1')await db.prepare('UPDATE alert_events SET read_at=? WHERE user_id=? AND read_at IS NULL').bind(new Date().toISOString(),userId).run();
    else{if(!access)return memberJson({status:'members_only',message:'提醒通知是訂閱會員功能。'},402);
     const b=await request.json().catch(()=>({})),sym=String(b.symbol||''),kind=String(b.kind||''),th=Number(b.threshold);
-    if(!/^\d{4,6}[A-Z]?\.(TW|TWO)$/.test(sym)||!ALERT_KINDS[kind]||!Number.isFinite(th)||th<=0||th>1e7)return memberJson({status:'invalid',message:'提醒內容不正確。'},400);
+    let k2=kind;if(kind==='price_touch'){let px=null;try{const lr=await liveObject(env).fetch(new Request(url.origin+'/api/live-snapshot?symbols='+encodeURIComponent(sym)));const ld=await lr.json();const arr=ld.rows?.[sym];if(arr)px=arr[(ld.fields||[]).indexOf('price')]}catch{}k2=Number.isFinite(px)&&th<px?'price_below':'price_above'}
+    if(!/^\d{4,6}[A-Z]?\.(TW|TWO)$/.test(sym)||!ALERT_KINDS[k2]||!Number.isFinite(th)||th<=0||th>1e7)return memberJson({status:'invalid',message:'提醒內容不正確。'},400);
     const n=await db.prepare('SELECT COUNT(*) n FROM alerts WHERE user_id=? AND active=1').bind(userId).first();if((n?.n||0)>=ALERT_LIMIT)return memberJson({status:'limit',message:`最多 ${ALERT_LIMIT} 個提醒，請先刪除舊的。`},409);
-    await db.prepare('INSERT INTO alerts (user_id,symbol,name,kind,threshold,created_at) VALUES (?,?,?,?,?,?)').bind(userId,sym,String(b.name||'').slice(0,40),kind,th,new Date().toISOString()).run()}}
+    await db.prepare('INSERT INTO alerts (user_id,symbol,name,kind,threshold,created_at) VALUES (?,?,?,?,?,?)').bind(userId,sym,String(b.name||'').slice(0,40),k2,th,new Date().toISOString()).run()}}
   if(request.method==='DELETE')await db.prepare('DELETE FROM alerts WHERE id=? AND user_id=?').bind(Number(url.searchParams.get('id'))||0,userId).run();
   const alerts=(await db.prepare('SELECT id,symbol,name,kind,threshold,last_fired,created_at FROM alerts WHERE user_id=? AND active=1 ORDER BY id DESC').bind(userId).all()).results||[];
   const events=(await db.prepare('SELECT id,symbol,message,created_at,read_at FROM alert_events WHERE user_id=? ORDER BY id DESC LIMIT 50').bind(userId).all()).results||[];

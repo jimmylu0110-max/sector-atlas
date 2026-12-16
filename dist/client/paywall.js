@@ -1,0 +1,40 @@
+/* 會員內容：排行榜免費只顯示前 20 名（自選股、產業排行不限）；公司報告的「全面檢視」「題材與歷史」內容為會員功能。站長與訂閱會員不受限。 */
+(()=>{
+ const LIMIT=20;let access=null;
+ const css=document.createElement('style');
+ css.textContent=`.pw-hidden{display:none!important}
+.pw-lock{margin:12px 0;padding:16px 18px;border:1px dashed var(--accent,#147a64);border-radius:12px;background:var(--panel,#fff);color:var(--ink,#1d2b33);text-align:center;font-size:15px;line-height:1.7}
+.pw-lock b{font-size:16px}.pw-lock a{display:inline-block;margin:8px 6px 0;padding:6px 16px;border-radius:999px;text-decoration:none;font-weight:700}
+.pw-lock a.pw-main{background:var(--accent,#147a64);color:#fff}.pw-lock a.pw-sub{border:1px solid var(--edge,#ccd);color:var(--ink,#1d2b33)}`;
+ document.head.appendChild(css);
+ const lock=(title,signedIn)=>`<div class="pw-lock"><b>🔒 ${title}</b><br>訂閱會員才看得到。第一次訂閱 NT$29 可以用兩週，之後每月 NT$299，可隨時取消。<br><a class="pw-main" href="/account.html">${signedIn?'開始訂閱':'登入並訂閱'}</a><a class="pw-sub" href="/plans.html">看方案內容</a></div>`;
+ let signedIn=false;
+ async function load(){
+  try{const r=await fetch('/api/member',{credentials:'include',cache:'no-store'});if(r.status===401){signedIn=false;access=false}else if(r.ok){signedIn=true;const d=await r.json();access=!!d.subscription?.hasAccess}else access=null}catch{access=null}
+  if(new URLSearchParams(location.search).get('paywall')==='preview')access=false; /* 站長預覽免費版看到的樣子 */
+  window.atlasMemberAccess=access;apply();
+ }
+ function gateBoard(){
+  const board=typeof momentumBoard!=='undefined'?momentumBoard:null;if(!board?.isConnected)return;
+  const free=access!==false||typeof momentumMode==='undefined'||momentumMode==='watch'||momentumMode==='sector';
+  const rows=board.querySelectorAll('tr[data-momentum-stock]'),order=new Map();let hidden=0;
+  for(const tr of rows){const s=tr.dataset.momentumStock;if(!order.has(s))order.set(s,order.size);const hide=!free&&order.get(s)>=LIMIT;if(tr.classList.contains('pw-hidden')!==hide)tr.classList.toggle('pw-hidden',hide);if(hide)hidden++}
+  let card=board.querySelector('.pw-lock[data-pw=board]');
+  if(!hidden){card?.remove();return}
+  if(!card){const wraps=board.querySelectorAll('.momentum-table-wrap');const host=wraps[wraps.length-1]||board;const div=document.createElement('div');div.innerHTML=lock(`前 ${LIMIT} 名以後的完整排行`,signedIn);card=div.firstElementChild;card.dataset.pw='board';host.after(card)}
+ }
+ function gateReports(){
+  for(const rep of document.querySelectorAll('.factor-report')){
+   const head=rep.querySelector('.factor-report-heading');if(!head)continue;
+   const after=[];for(let el=head.nextElementSibling;el;el=el.nextElementSibling)if(!el.classList.contains('pw-lock'))after.push(el);
+   const locked=access===false;for(const el of after)if(el.classList.contains('pw-hidden')!==locked)el.classList.toggle('pw-hidden',locked);
+   let card=rep.querySelector('.pw-lock[data-pw=report]');
+   if(!locked){card?.remove();continue}
+   if(!card){const div=document.createElement('div');div.innerHTML=lock('全面檢視與題材歷史',signedIn);card=div.firstElementChild;card.dataset.pw='report';head.after(card)}
+  }
+ }
+ function apply(){try{gateBoard()}catch{}try{gateReports()}catch{}}
+ let pend=false;new MutationObserver(()=>{if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;apply()})}).observe(document.documentElement,{childList:true,subtree:true});
+ document.addEventListener('click',e=>{if(e.target.closest('[data-momentum-mode],[data-ranking-mode],button'))setTimeout(apply,50)},true);
+ load();setInterval(()=>{if(!document.hidden)load()},300000);
+})();

@@ -54,7 +54,7 @@ document.addEventListener('keydown',e=>{const axis=e.target.closest('[data-price
 priceAlertDialog.addEventListener('click',e=>{
  if(e.target.closest('[data-price-alert-close]'))priceAlertDialog.close();
  const del=e.target.closest('[data-price-alert-delete]'),toggle=e.target.closest('[data-price-alert-toggle]');
- if(del)priceAlerts=priceAlerts.filter(a=>a.id!==del.dataset.priceAlertDelete);
+ if(del){try{window.serverAlertSync?.('del',priceAlerts.find(a=>a.id===del.dataset.priceAlertDelete))}catch{}priceAlerts=priceAlerts.filter(a=>a.id!==del.dataset.priceAlertDelete)}
  if(toggle){const a=priceAlerts.find(a=>a.id===toggle.dataset.priceAlertToggle);if(a){a.enabled=!a.enabled;if(a.enabled){a.triggeredAt=null;a.lastObserved=null;a.lastPrice=null;a.lastSession=null;a.createdAt=Date.now()}}}
  if(del||toggle){savePriceAlerts();priceAlertDialog.querySelector('.price-alert-list').innerHTML=priceAlertList(priceAlertDialog.dataset.symbol);drawPriceAlerts()}
 });
@@ -64,7 +64,7 @@ priceAlertDialog.addEventListener('submit',async e=>{
  if(priceAlerts.some(a=>a.enabled&&a.symbol===symbol&&a.target===target&&a.direction===direction)){message.textContent='已有相同提醒。';return}
  if(priceAlerts.length>=30){message.textContent='最多30個提醒，請先刪除不需要的設定。';return}
  let browser=false;if(form.elements.browser.checked&&'Notification' in window){try{browser=(Notification.permission==='granted'?Notification.permission:await Notification.requestPermission())==='granted'}catch{}}
- priceAlerts.push({id:crypto.randomUUID(),symbol,target,direction,browser,enabled:true,createdAt:Date.now()});savePriceAlerts();message.textContent=browser?'已儲存；到價時顯示站內及瀏覽器通知。':form.elements.browser.checked?'已儲存站內提醒；瀏覽器通知未獲允許或不支援。':'已儲存站內提醒。';form.querySelector('.price-alert-list').innerHTML=priceAlertList(symbol);drawPriceAlerts();pollPriceAlerts();
+ priceAlerts.push({id:crypto.randomUUID(),symbol,target,direction,browser,enabled:true,createdAt:Date.now()});savePriceAlerts();try{window.serverAlertSync?.('add',priceAlerts.at(-1))}catch{}message.textContent=browser?'已儲存；到價時顯示站內及瀏覽器通知。':form.elements.browser.checked?'已儲存站內提醒；瀏覽器通知未獲允許或不支援。':'已儲存站內提醒。';form.querySelector('.price-alert-list').innerHTML=priceAlertList(symbol);drawPriceAlerts();pollPriceAlerts();
 });
 function priceAlertEligible(a,live,now=Date.now()){return a.enabled&&live?.status==='open'&&finite(live.price)&&finite(live.asOf)&&now/1000-live.asOf>=-60&&now/1000-live.asOf<=180&&live.asOf!==(a.lastObserved||0)}
 function evaluatePriceAlerts(rows,now=Date.now()){

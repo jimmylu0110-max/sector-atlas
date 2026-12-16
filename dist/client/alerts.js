@@ -51,7 +51,7 @@
    ${state.access?'':'<p class="muted">提醒通知是訂閱會員功能。<a href="/plans.html">看方案</a></p>'}
    ${pushSection()}
    <h4>最近通知</h4>${ev.length?`<ul>${ev.map(e=>`<li class="${e.read_at?'':'unread'}"><span>${esc(e.message)}<br><small>${esc(new Date(e.created_at).toLocaleString('zh-TW',{hour12:false}))}</small></span></li>`).join('')}</ul>`:'<p class="muted">還沒有通知。</p>'}
-   <h4>我的提醒（${al.length}/${state.limit}）</h4>${al.length?`<ul>${al.map(a=>`<li><span>${esc(a.name||a.symbol)} <small>${esc(a.symbol.split('.')[0])}</small><br><small>${esc(kindText(a.kind,a.threshold))}${a.last_fired?` · 最近通知 ${esc(a.last_fired)}`:''}</small></span><button data-alert-del="${a.id}">刪除</button></li>`).join('')}</ul>`:'<p class="muted">在個股的公司報告上方按「🔔 設提醒」新增。盤中每分鐘檢查一次，同一個提醒一天最多通知一次。</p>'}`);
+   <h4>我的提醒（${al.length}/${state.limit}）</h4>${al.length?`<ul>${al.map(a=>`<li><span>${esc(a.name||a.symbol)} <small>${esc(a.symbol.split('.')[0])}</small><br><small>${esc(kindText(a.kind,a.threshold))}${a.last_fired?` · 最近通知 ${esc(a.last_fired)}`:''}</small></span><button data-alert-del="${a.id}">刪除</button></li>`).join('')}</ul>`:'<p class="muted">用原本的「到價提醒」新增，會自動同步到這裡。盤中每分鐘檢查一次，同一個提醒一天最多通知一次。</p>'}`);
   m.addEventListener('click',async e=>{
    const msg=t=>{const p=m.querySelector('[data-push-msg]');if(p)p.textContent=t};
    if(e.target.closest('[data-push-on]')){msg('設定中…');try{await enablePush();openPanel()}catch(err){msg(err.message||'開啟失敗')}return}
@@ -76,13 +76,20 @@
    if(r.ok){state=r.data;paintBell();m.querySelector('[data-msg]').textContent='已新增。';setTimeout(()=>{close();if(!pushOn)openPanel()},700)}
    else m.querySelector('[data-msg]').textContent=r.data.message||'新增失敗，請稍後再試。'});
  }
- function injectButtons(){for(const rep of document.querySelectorAll('.factor-report[data-report-symbol]')){if(rep.querySelector('.alert-set'))continue;const b=document.createElement('button');b.type='button';b.className='alert-set';b.textContent='🔔 設提醒';b.addEventListener('click',()=>openSetter(rep.dataset.reportSymbol));rep.prepend(b)}}
+ function injectButtons(){}
+ /* 原本的「到價提醒」介面存的提醒，會員同步一份到伺服器，網頁關著也能推播 */
+ window.serverAlertSync=async(op,a)=>{try{
+  if(!state)await refresh();if(!state?.access||!a)return;
+  if(op==='add'&&!a.serverId){const r=await api('POST',{symbol:a.symbol,name:companyName(a.symbol),kind:'price_touch',threshold:a.target});if(r.ok){state=r.data;const mine=(state.alerts||[]).filter(x=>x.symbol===a.symbol&&Number(x.threshold)===Number(a.target)).sort((x,y)=>y.id-x.id)[0];if(mine){a.serverId=mine.id;try{savePriceAlerts()}catch{}}paintBell()}}
+  if(op==='del'&&a.serverId){const r=await api('DELETE',null,'?id='+a.serverId);if(r.ok){state=r.data;paintBell()}}
+ }catch{}};
+ async function syncExisting(){try{if(!state?.access||typeof priceAlerts==='undefined')return;const ids=new Set((state.alerts||[]).map(x=>x.id));for(const a of priceAlerts){if(a.serverId&&!ids.has(a.serverId))a.serverId=null;if(!a.serverId&&a.enabled!==false)await window.serverAlertSync('add',a)}}catch{}}
  async function refresh(){
   if(document.hidden)return;const r=await api().catch(()=>null);if(!r||!r.ok){state=null;paintBell();return}
   const prev=lastUnread;state=r.data;lastUnread=state.unread;paintBell();
   if(prev!==null&&state.unread>prev){const fresh=(state.events||[]).filter(e=>!e.read_at).slice(0,state.unread-prev);try{if(!pushOn&&'Notification'in window&&Notification.permission==='granted')for(const e of fresh)new Notification('產業星圖提醒',{body:e.message,tag:'alert-'+e.id})}catch{}}
  }
  let pend=false;new MutationObserver(()=>{if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;injectButtons()})}).observe(document.body,{childList:true,subtree:true});
- const start=()=>{pushStatus();try{navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='open-alerts')refresh().then(openPanel)})}catch{}if(location.hash==='#alerts')setTimeout(()=>refresh().then(()=>state&&openPanel()),1500);refresh();injectButtons();timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})};
+ const start=()=>{pushStatus();setTimeout(()=>refresh().then(syncExisting),3000);try{navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='open-alerts')refresh().then(openPanel)})}catch{}if(location.hash==='#alerts')setTimeout(()=>refresh().then(()=>state&&openPanel()),1500);refresh();injectButtons();timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})};
  if(document.readyState==='complete')start();else window.addEventListener('load',start);
 })();

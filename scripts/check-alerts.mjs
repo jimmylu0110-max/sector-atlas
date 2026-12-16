@@ -21,6 +21,7 @@ r=await call('google:owner','POST',{},'?read=1');assert.equal(r.data.unread,0);
 r=await call('google:other');assert.equal(r.data.alerts.length,0,'users only see their own');
 const id=(await call('google:owner')).data.alerts[0].id;await call('google:other','DELETE',null,'?id='+id);assert.equal((await call('google:owner')).data.alerts.length,2,'cannot delete others');
 r=await call('google:owner','DELETE',null,'?id='+id);assert.equal(r.data.alerts.length,1);
+r=await call('google:owner','POST',{symbol:'2330.TW',kind:'price_touch',threshold:1600});assert.equal(r.data.alerts[0].kind,'price_above');r=await call('google:owner','POST',{symbol:'2330.TW',kind:'price_touch',threshold:1000});assert.equal(r.data.alerts[0].kind,'price_below');
 console.log('Alerts passed: member gate, owner access, validation, once-per-day firing, market-closed skip, read state, per-user isolation.');
 
 // 推播：訂閱、送出帶 VAPID 簽章的空推播、可驗證簽章
