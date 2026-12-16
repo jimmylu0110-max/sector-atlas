@@ -60,6 +60,8 @@ function normalize(symbol,response){
  const meta=response?.meta||{},q=response?.indicators?.quote?.[0]||{},adj=response?.indicators?.adjclose?.[0]?.adjclose||[];
  const bars=(response?.timestamp||[]).flatMap((t,i)=>valid(q.close?.[i])&&q.close[i]>0&&(!/\.(TW|TWO)$/.test(symbol)||q.volume?.[i]!==0)?[{t,date:new Date((t+(meta.gmtoffset||0))*1000).toISOString().slice(0,10),o:valid(q.open?.[i])?q.open[i]:null,h:valid(q.high?.[i])?q.high[i]:null,l:valid(q.low?.[i])?q.low[i]:null,c:q.close[i],v:valid(q.volume?.[i])?q.volume[i]:null,adj:valid(adj[i])?adj[i]:null}]:[]);
  if(!bars.length)return null;
+ // 海外個股：Yahoo 日線常漏掉最近一個交易日，用最新成交價與時間補上那一天（台股另有官方資料，不在這裡補）
+ if(!/\.(TW|TWO)$/.test(symbol)&&valid(meta.regularMarketPrice)&&valid(meta.regularMarketTime)){const md=new Date((meta.regularMarketTime+(meta.gmtoffset||0))*1000).toISOString().slice(0,10),lb=bars.at(-1);if(md>lb.date)bars.push({t:meta.regularMarketTime,date:md,o:null,h:valid(meta.regularMarketDayHigh)?meta.regularMarketDayHigh:null,l:valid(meta.regularMarketDayLow)?meta.regularMarketDayLow:null,c:meta.regularMarketPrice,v:valid(meta.regularMarketVolume)?meta.regularMarketVolume:null,adj:valid(lb.adj)&&lb.c?meta.regularMarketPrice*lb.adj/lb.c:null})}
  if(!bars.every(b=>valid(b.adj)))bars.forEach(b=>b.adj=null);
  const last=bars.at(-1),closes=bars.map(b=>b.c),returns=bars.map(b=>b.adj??b.c),prior=bars.slice(-21,-1).map(b=>b.v).filter(valid),avg=prior.length===20?prior.reduce((a,b)=>a+b,0)/20:null;
  const back=n=>returns.length>n?returns.at(-1-n):null,metaDate=valid(meta.regularMarketTime)?new Date((meta.regularMarketTime+(meta.gmtoffset||0))*1000).toISOString().slice(0,10):null,reportedChange=valid(meta.regularMarketChangePercent)?meta.regularMarketChangePercent:meta.fulldayChangePercent,reportedDaily=metaDate===last.date&&valid(reportedChange)&&valid(meta.regularMarketPrice)&&Math.abs(meta.regularMarketPrice-last.c)<.0001?reportedChange:null;
@@ -74,7 +76,7 @@ async function quoteResponse(request){
   if(!symbols.length)return json({error:'symbols required'},400);
   // recent=N：只回最近 N 根日 K（排行只需要約一百根；個股圖表要完整歷史時不帶這個參數）
   const recent=Math.max(0,Math.min(400,Number(url.searchParams.get('recent'))||0));
-  const cache=caches.default,key=new Request(`${url.origin}/api/quotes-v5-cache?symbols=${symbols.join(',')}${recent?'&recent='+recent:''}`),cached=await cacheRead(cache,key);if(cached)return cached;
+  const cache=caches.default,key=new Request(`${url.origin}/api/quotes-v6-cache?symbols=${symbols.join(',')}${recent?'&recent='+recent:''}`),cached=await cacheRead(cache,key);if(cached)return cached;
   let quotesOut=await fetchSpark(symbols);if(recent>=20)quotesOut=Object.fromEntries(Object.entries(quotesOut||{}).map(([k,q])=>[k,q?.bars?.length>recent?{...q,bars:q.bars.slice(-recent),series:(q.series||[]).slice(-recent)}:q]));
   const response=json({quotes:quotesOut,source:'Yahoo Finance public market data',fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public, max-age=60');return cacheWrite(cache,key,response);
 }
@@ -1380,12 +1382,16 @@ function normalizeGlobalBenchmark(result){
  const meta=result?.meta,quote=result?.indicators?.quote?.[0],timestamps=result?.timestamp||[];
  const bars=timestamps.map((seconds,i)=>{const c=quote?.close?.[i];if(!valid(c)||c<=0)return null;const date=new Date(seconds*1000).toLocaleDateString('en-CA',{timeZone:meta?.exchangeTimezoneName||'UTC',year:'numeric',month:'2-digit',day:'2-digit'});return{date,o:valid(quote.open?.[i])?quote.open[i]:null,h:valid(quote.high?.[i])?quote.high[i]:null,l:valid(quote.low?.[i])?quote.low[i]:null,c,v:valid(quote.volume?.[i])?quote.volume[i]:null}}).filter(Boolean);
  if(!bars.length)return null;
- const latest=valid(meta?.regularMarketPrice)?meta.regularMarketPrice:bars.at(-1).c,previous=valid(meta?.previousClose)?meta.previousClose:bars.at(-2)?.c;
+ // Yahoo 的日線常漏掉最新一天（或該天收盤是空的），而 previousClose 也可能是更早的收盤：用最新成交時間補上當天的K棒，前一日收盤一律取K棒倒數第二根。
+ const tz=meta?.exchangeTimezoneName||'UTC',lastDay=valid(meta?.regularMarketTime)?new Date(meta.regularMarketTime*1000).toLocaleDateString('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}):null;
+ if(valid(meta?.regularMarketPrice)&&lastDay){const px=meta.regularMarketPrice,hi=valid(meta.regularMarketDayHigh)?meta.regularMarketDayHigh:null,lo=valid(meta.regularMarketDayLow)?meta.regularMarketDayLow:null,vo=valid(meta.regularMarketVolume)?meta.regularMarketVolume:null;
+  if(lastDay>bars.at(-1).date)bars.push({date:lastDay,o:null,h:hi,l:lo,c:px,v:vo});else if(lastDay===bars.at(-1).date)bars.at(-1).c=px}
+ const latest=bars.at(-1).c,previous=bars.at(-2)?.c;
  return{bars,price:latest,previous:valid(previous)?previous:null,asOf:valid(meta?.regularMarketTime)?new Date(meta.regularMarketTime*1000).toISOString():null,currency:meta?.currency||null,exchangeTimezone:meta?.exchangeTimezoneName||null};
 }
 async function globalBenchmarkResponse(request){
  const u=new URL(request.url),id=u.searchParams.get('id'),symbol=globalBenchmarks[id];if(!symbol)return json({error:'invalid benchmark'},400);
- const cache=caches.default,key=new Request(u.origin+'/api/global-benchmark-v2?id='+id),saved=await cacheRead(cache,key);if(saved)return saved;
+ const cache=caches.default,key=new Request(u.origin+'/api/global-benchmark-v3?id='+id),saved=await cacheRead(cache,key);if(saved)return saved;
  const cutoff=new Date();cutoff.setUTCFullYear(cutoff.getUTCFullYear()-3);let data=null;try{const d=await external(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?period1=${Math.floor(cutoff.getTime()/1000)}&period2=${Math.floor(Date.now()/1000)}&interval=1d`,10000);data=normalizeGlobalBenchmark(d?.chart?.result?.[0])}catch{}
  const response=json({id,symbol,status:data?'ok':'unavailable',data,source:'Yahoo Finance',fetchedAt:new Date().toISOString()},data?200:503);response.headers.set('cache-control',data?'public,max-age=15':'public,max-age=15');return data?cacheWrite(cache,key,response):response;
 }
