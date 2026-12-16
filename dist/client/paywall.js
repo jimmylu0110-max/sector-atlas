@@ -22,8 +22,10 @@
   const board=typeof momentumBoard!=='undefined'?momentumBoard:null;if(!board?.isConnected)return;
   if(typeof momentumMode!=='undefined'&&momentumMode==='sector'){gateSectors(board);return}board.querySelector('.pw-lock[data-pw=sector]')?.remove();
   const free=access!==false||typeof momentumMode==='undefined'||momentumMode==='watch';
+  /* 免費版不能翻頁（不然下一頁就是第 101 名以後）；萬一停在後面的頁，整頁都擋 */
+  let pageStart=1;for(const pg of board.querySelectorAll('.ranking-pagination')){setHidden(pg,!free);const m=(pg.querySelector('small')?.textContent||'').match(/^(\d+)/);if(m)pageStart=Number(m[1])}
   const rows=board.querySelectorAll('tr[data-momentum-stock]'),order=new Map();let hidden=0;
-  for(const tr of rows){const s=tr.dataset.momentumStock;if(!order.has(s))order.set(s,order.size);const hide=!free&&order.get(s)>=LIMIT;setHidden(tr,hide);if(hide)hidden++}
+  for(const tr of rows){const s=tr.dataset.momentumStock;if(!order.has(s))order.set(s,order.size);const hide=!free&&(pageStart>1||order.get(s)>=LIMIT);setHidden(tr,hide);if(hide)hidden++}
   let card=board.querySelector('.pw-lock[data-pw=board]');
   if(!hidden){card?.remove();return}
   if(!card){const wraps=board.querySelectorAll('.momentum-table-wrap');const host=wraps[wraps.length-1]||board;const div=document.createElement('div');div.innerHTML=lock(`前 ${LIMIT} 名以後的完整排行`,signedIn);card=div.firstElementChild;card.dataset.pw='board';host.after(card)}
