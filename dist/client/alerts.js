@@ -32,19 +32,39 @@
 .alert-card ul{list-style:none;margin:0;padding:0}.alert-card li{padding:8px 0;border-bottom:1px solid var(--edge,#eee);display:flex;gap:10px;justify-content:space-between;align-items:center}
 .alert-card li.unread{font-weight:700}.alert-card small{color:var(--muted,#6b7d88);font-weight:400}.alert-card button{cursor:pointer}
 .alert-card .muted{color:var(--muted,#6b7d88)}.alert-card form{display:grid;gap:10px}.alert-card select,.alert-card input{font-size:16px;padding:6px 8px;border-radius:8px;border:1px solid var(--edge,#ccd)}
-.alert-set{margin:0 0 8px;padding:4px 12px;border-radius:999px;border:1px solid var(--edge,#ccd);background:var(--panel,#fff);color:var(--ink,#1d2b33);cursor:pointer;font-size:14px}`;
+\n.price-alert-entry{position:relative}.alert-badge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#e5484d;color:#fff;font-size:11px;line-height:18px;text-align:center;padding:0 4px}\n.alert-extra{margin-top:12px;border-top:1px solid var(--edge,#ddd);padding-top:8px;font-size:15px}.alert-extra h4{margin:10px 0 6px}.alert-extra ul{list-style:none;margin:0;padding:0}.alert-extra li{padding:6px 0;border-bottom:1px solid var(--edge,#eee)}.alert-extra li.unread{font-weight:700}.alert-extra .muted,.alert-extra small{color:var(--muted,#6b7d88);font-weight:400}\n.alert-set{margin:0 0 8px;padding:4px 12px;border-radius:999px;border:1px solid var(--edge,#ccd);background:var(--panel,#fff);color:var(--ink,#1d2b33);cursor:pointer;font-size:14px}`;
  document.head.appendChild(css);
  async function api(method='GET',body,query=''){const r=await fetch('/api/alerts'+query,{method,credentials:'include',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const d=await r.json().catch(()=>({}));return {ok:r.ok,status:r.status,data:d}}
  function close(){document.querySelector('.alert-modal')?.remove()}
  function modal(html){close();const m=document.createElement('div');m.className='alert-modal';m.innerHTML=`<div class="alert-card" role="dialog">${html}</div>`;m.addEventListener('click',e=>{if(e.target===m||e.target.closest('[data-alert-close]'))close()});document.body.appendChild(m);return m}
  const kindText=(k,th)=>`${state?.kinds?.[k]||k} ${Number(th).toLocaleString('zh-TW')}${KIND_UNIT[k]||''}`;
  function paintBell(){
-  const nav=document.querySelector('.member-header-nav');if(!nav)return;let b=document.getElementById('alert-bell');
-  if(!state){b?.remove();return}
-  if(!b){b=document.createElement('a');b.id='alert-bell';b.className='alert-bell';b.href='#alerts';b.title='提醒通知';b.addEventListener('click',e=>{e.preventDefault();openPanel()});nav.prepend(b)}
-  b.innerHTML='🔔'+(state.unread?`<b>${state.unread}</b>`:'');
+  document.getElementById('alert-bell')?.remove();
+  const btn=document.querySelector('[data-price-alert-manager]');if(!btn)return;let b=btn.querySelector('.alert-badge');
+  const n=state?.unread||0;if(!n){b?.remove();return}
+  if(!b){b=document.createElement('b');b.className='alert-badge';btn.append(b)}b.textContent=n;
  }
- function openPanel(){
+ function extraHtml(){
+  const ev=state?.events||[];
+  return `<section class="alert-extra">${state?.access?pushSection():'<h4>手機／電腦通知</h4><p class="muted">訂閱會員的提醒會同步到伺服器，網頁關著時手機／電腦也會跳出通知。<a href="/plans.html">看方案</a></p>'}
+   <h4>最近通知</h4>${ev.length?`<ul>${ev.slice(0,20).map(e=>`<li class="${e.read_at?'':'unread'}"><span>${esc(e.message)}<br><small>${esc(new Date(e.created_at).toLocaleString('zh-TW',{hour12:false}))}</small></span></li>`).join('')}</ul>`:'<p class="muted">還沒有通知。</p>'}</section>`;
+ }
+ function decorateManager(){
+  const dlg=typeof priceAlertDialog!=='undefined'?priceAlertDialog:null;if(!dlg?.open||!state||dlg.dataset.symbol)return;
+  dlg.querySelector('.alert-extra')?.remove();
+  const note=dlg.querySelector('.data-note');if(note&&state.access)note.textContent='觸及目標價就提醒，每筆每天通知一次。你的提醒已同步到伺服器：網頁關著時，開啟通知的手機／電腦也會收到。';
+  dlg.insertAdjacentHTML('beforeend',extraHtml());
+  if(state.unread)api('POST',{},'?read=1').then(r=>{if(r.ok){state=r.data;lastUnread=0;paintBell()}});
+ }
+ if(typeof openPriceAlertManager==='function'){const orig=openPriceAlertManager;window.openPriceAlertManager=function(){const r=orig.apply(this,arguments);if(state)decorateManager();else refresh().then(decorateManager);return r}}
+ document.addEventListener('click',async e=>{
+  const box=e.target.closest('.alert-extra');if(!box)return;const msg=t=>{const p=box.querySelector('[data-push-msg]');if(p)p.textContent=t};
+  if(e.target.closest('[data-push-on]')){msg('設定中…');try{await enablePush();decorateManager()}catch(err){msg(err.message||'開啟失敗')}}
+  else if(e.target.closest('[data-push-off]')){await disablePush().catch(()=>{});decorateManager()}
+  else if(e.target.closest('[data-push-test]')){msg('傳送中…');const r=await fetch('/api/push/test',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.json()).catch(()=>({}));msg(r.sent?'已送出，幾秒內應該會跳出通知。':'送出失敗，請關閉後重新開啟通知。')}
+ });
+ function openPanel(){try{openPriceAlertManager()}catch{}}
+ function openPanelOld(){
   if(!state)return;
   const ev=state.events||[],al=state.alerts||[];
   const m=modal(`<h3>提醒通知<button data-alert-close aria-label="關閉">✕</button></h3>
