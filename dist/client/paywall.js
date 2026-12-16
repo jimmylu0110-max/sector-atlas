@@ -1,8 +1,9 @@
 /* 會員內容：個股排行免費只顯示前 20 名、產業排行前 10 名（自選股不限）；公司報告的「全面檢視」「題材與歷史」內容為會員功能。站長與訂閱會員不受限。 */
 (()=>{
  const LIMIT=20;let access=null;
+ const setHidden=(el,h)=>{if(el.classList.contains('pw-hidden')===h&&(!h||el.style.getPropertyValue('display')==='none'))return;el.classList.toggle('pw-hidden',h);if(h)el.style.setProperty('display','none','important');else el.style.removeProperty('display')};
  const css=document.createElement('style');
- css.textContent=`.pw-hidden{display:none!important}
+ css.textContent=`html body .pw-hidden{display:none!important}
 .pw-lock{margin:12px 0;padding:16px 18px;border:1px dashed var(--accent,#147a64);border-radius:12px;background:var(--panel,#fff);color:var(--ink,#1d2b33);text-align:center;font-size:15px;line-height:1.7}
 .pw-lock b{font-size:16px}.pw-lock a{display:inline-block;margin:8px 6px 0;padding:6px 16px;border-radius:999px;text-decoration:none;font-weight:700}
 .pw-lock a.pw-main{background:var(--accent,#147a64);color:#fff}.pw-lock a.pw-sub{border:1px solid var(--edge,#ccd);color:var(--ink,#1d2b33)}`;
@@ -22,7 +23,7 @@
   if(typeof momentumMode!=='undefined'&&momentumMode==='sector'){gateSectors(board);return}board.querySelector('.pw-lock[data-pw=sector]')?.remove();
   const free=access!==false||typeof momentumMode==='undefined'||momentumMode==='watch';
   const rows=board.querySelectorAll('tr[data-momentum-stock]'),order=new Map();let hidden=0;
-  for(const tr of rows){const s=tr.dataset.momentumStock;if(!order.has(s))order.set(s,order.size);const hide=!free&&order.get(s)>=LIMIT;if(tr.classList.contains('pw-hidden')!==hide)tr.classList.toggle('pw-hidden',hide);if(hide)hidden++}
+  for(const tr of rows){const s=tr.dataset.momentumStock;if(!order.has(s))order.set(s,order.size);const hide=!free&&order.get(s)>=LIMIT;setHidden(tr,hide);if(hide)hidden++}
   let card=board.querySelector('.pw-lock[data-pw=board]');
   if(!hidden){card?.remove();return}
   if(!card){const wraps=board.querySelectorAll('.momentum-table-wrap');const host=wraps[wraps.length-1]||board;const div=document.createElement('div');div.innerHTML=lock(`前 ${LIMIT} 名以後的完整排行`,signedIn);card=div.firstElementChild;card.dataset.pw='board';host.after(card)}
@@ -30,8 +31,8 @@
  const SECTOR_LIMIT=10;
  function gateSectors(board){
   const locked=access===false,rows=[...board.querySelectorAll('.sr-row')];let hidden=0;
-  rows.forEach((r,i)=>{const h=locked&&i>=SECTOR_LIMIT;if(r.classList.contains('pw-hidden')!==h)r.classList.toggle('pw-hidden',h);if(h)hidden++});
-  for(const m of board.querySelectorAll('.sr-more'))if(m.classList.contains('pw-hidden')!==locked)m.classList.toggle('pw-hidden',locked);
+  rows.forEach((r,i)=>{const h=locked&&i>=SECTOR_LIMIT;setHidden(r,h);if(h)hidden++});
+  for(const m of board.querySelectorAll('.sr-more'))setHidden(m,locked);
   let card=board.querySelector('.pw-lock[data-pw=sector]');
   if(!locked||!rows.length){card?.remove();return}
   if(!card){const div=document.createElement('div');div.innerHTML=lock(`前 ${SECTOR_LIMIT} 名以後的產業排行`,signedIn);card=div.firstElementChild;card.dataset.pw='sector';rows[Math.min(SECTOR_LIMIT,rows.length)-1].after(card)}
@@ -40,7 +41,7 @@
   for(const rep of document.querySelectorAll('.factor-report')){
    const head=rep.querySelector('.factor-report-heading');if(!head)continue;
    const after=[];for(let el=head.nextElementSibling;el;el=el.nextElementSibling)if(!el.classList.contains('pw-lock'))after.push(el);
-   const locked=access===false;for(const el of after)if(el.classList.contains('pw-hidden')!==locked)el.classList.toggle('pw-hidden',locked);
+   const locked=access===false;for(const el of after)setHidden(el,locked);
    let card=rep.querySelector('.pw-lock[data-pw=report]');
    if(!locked){card?.remove();continue}
    if(!card){const div=document.createElement('div');div.innerHTML=lock('全面檢視與題材歷史',signedIn);card=div.firstElementChild;card.dataset.pw='report';head.after(card)}
