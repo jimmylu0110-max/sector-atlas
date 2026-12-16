@@ -27,7 +27,8 @@ def day(task):
  if d.get('date')==c:
   t=d if m=='TWSE' else d.get('tables',[{}])[0]
   for r in t.get('data',[]):
-   k='foreign' if r[0].strip()==('外資及陸資(不含外資自營商)' if m=='TWSE' else '外資及陸資(不含自營商)') else 'trust' if r[0].strip()=='投信' else None
+   name=r[0].strip()
+   k='foreign' if name==('外資及陸資(不含外資自營商)' if m=='TWSE' else '外資及陸資(不含自營商)') else 'foreignDealer' if name=='外資自營商' else 'trust' if name=='投信' else None
    if k and all(num(x)!=None for x in r[1:4]) and abs(num(r[1])-num(r[2])-num(r[3]))<1:row[k]=num(r[3])
  url=f'https://www.twse.com.tw/exchangeReport/MI_MARGN?response=json&date={c}&selectType=ALL' if m=='TWSE' else f'https://www.tpex.org.tw/www/zh-tw/margin/balance?date={slash}&response=json'
  d=fetch(url)
@@ -38,9 +39,17 @@ def day(task):
      prev=num(r[4 if m=='TWSE' else 2]);bal=num(r[5 if m=='TWSE' else 6])
      if prev!=None and bal!=None:row.update(margin=bal*1000,marginChange=(bal-prev)*1000)
  return m,row
-tasks=[(m,b['date']) for m in ['TWSE','TPEX'] for b in out[m]['bars'] if not any(r['date']==b['date'] and all(isinstance(r.get(k),(int,float)) for k in ['foreign','trust','margin','marginChange']) for r in out[m]['days'])]
-with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
- for i,(m,row) in enumerate(pool.map(day,tasks)):
+import sys
+CAP=int(sys.argv[1]) if len(sys.argv)>1 else 300
+have={m:{r['date']:r for r in out[m]['days']} for m in ['TWSE','TPEX']}
+need=lambda m,d:not all(isinstance(have[m].get(d,{}).get(k),(int,float)) for k in ['foreign','trust','margin','marginChange','foreignDealer'])
+# 由新到舊補，每次最多 CAP 個（交易所有流量限制），每天跑會逐步把歷史補齊
+tasks=sorted([(m,b['date']) for m in ['TWSE','TPEX'] for b in out[m]['bars'] if b['date']>='2024-01-01' and need(m,b['date'])],key=lambda t:t[1],reverse=True)[:CAP]
+print('tasks',len(tasks),flush=True)
+def slow(t):
+ r=day(t);time.sleep(0.6);return r
+with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+ for i,(m,row) in enumerate(pool.map(slow,tasks)):
   if len(row)>1:
    existing={r['date']:r for r in out[m]['days']};existing[row['date']]={**existing.get(row['date'],{}),**row};out[m]['days']=sorted(existing.values(),key=lambda r:r['date'])
   if i%20==0:

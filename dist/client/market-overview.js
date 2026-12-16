@@ -46,10 +46,23 @@ function marketChipPoints(state,key,market=overviewMarket){
   return{date:bar.date,value:rows.length&&rows.every(finite)?key==='margin'?rows.at(-1):rows.reduce((a,b)=>a+b,0):null};
  }).slice(state.start,state.start+state.count);
 }
+function marketQuickTotals(market){
+ /* 跟券商一樣用「最近 N 個交易日」與「今年以來」累計，不受圖的範圍影響；有缺資料時直接標出來 */
+ const days=(marketOverview[market]?.days||[]).filter(r=>r.date).sort((a,b)=>a.date.localeCompare(b.date)),bars=(marketOverview[market]?.bars||[]).map(b=>b.date).filter(Boolean).sort(),last=bars.at(-1)||days.at(-1)?.date;if(!last)return '';
+ const by=new Map(days.map(r=>[r.date,r])),sum=(dates,k)=>{let t=0,miss=0;for(const d of dates){const v=by.get(d)?.[k];if(finite(v))t+=v;else miss++}return {t,miss}};
+ const sessions=bars.filter(d=>d<=last),year=last.slice(0,4),win=[['近5日',sessions.slice(-5)],['近20日',sessions.slice(-20)],['今年',sessions.filter(d=>d.startsWith(year))]];
+ const f=v=>(v>0?'+':'')+decimal(v/1e8,0)+'億';
+ return '累計（外資／投信）'+win.map(([n,ds])=>{const a=sum(ds,'foreign'),b=sum(ds,'trust'),miss=Math.max(a.miss,b.miss);return `${n} ${f(a.t)}／${f(b.t)}${miss?`（缺${miss}天）`:''}`}).join(' · ')+'　外資＝外資及陸資，不含外資自營商';
+}
 function marketCumulativePoints(points){let sum=0,missing=0;return points.map(p=>{if(!finite(p.value)){missing++;return{date:p.date,value:null,total:sum,missing}}sum+=p.value;return{date:p.date,value:sum,total:sum,missing}})}
 function marketInspectChips(state,market=state.marketKey||overviewMarket,root=state.marketChipHost||marketDialog.querySelector('.market-chip-host')){
  const i=chartClamp(state.cursor??state.count-1,0,state.count-1),x=16+(i+.5)*808/state.count;
  for(const panel of root.querySelectorAll('[data-market-chip-panel]')){
+  if(panel.dataset.marketChipPanel==='flows'){const F=marketChipPoints(state,'foreign',market),T=marketChipPoints(state,'trust',market),f=F[i],t=T[i],cf=marketCumulativePoints(F)[i],ct=marketCumulativePoints(T)[i],val=panel.querySelector('[data-chip-value]'),dt=panel.querySelector('[data-chip-date]'),fmt=v=>finite(v)?(v>0?'+':'')+decimal(v/1e8,2)+'億':'—';
+   val.innerHTML=`<span class="${finite(f?.value)?tone(f.value):'neutral'}">外資 ${fmt(f?.value)}</span>　<span class="${finite(t?.value)?tone(t.value):'neutral'}">投信 ${fmt(t?.value)}</span>`;
+   const period=state.interval==='day'?'當日':state.interval==='week'?'當週':'當月',miss=Math.max(cf?.missing||0,ct?.missing||0);
+   dt.textContent=`${f?.date||''} · ${period} · 圖上累計 外資 ${fmt(cf?.total)}／投信 ${fmt(ct?.total)}${miss?`（缺${miss}期資料，累計偏小）`:''}`;
+   const line=panel.querySelector('.market-chip-cursor');line?.setAttribute('x1',x);line?.setAttribute('x2',x);continue}
   const key=panel.dataset.marketChipPanel,points=marketChipPoints(state,key,market),point=points[i],value=panel.querySelector('[data-chip-value]'),date=panel.querySelector('[data-chip-date]');
   value.textContent=finite(point?.value)?decimal(point.value/1e8,2)+'億':'—';value.className=finite(point?.value)?tone(key==='margin'?marketChipPoints(state,'marginChange',market)[i]?.value:point.value):'neutral';
   const period=state.interval==='day'?'當日':state.interval==='week'?'當週':'當月';
@@ -71,7 +84,17 @@ function marketPaintChips(market=overviewMarket,host=marketDialog.querySelector(
  if(touchInspection?.id===chartId&&touchInspection.active)return;
  const state=tradeChartStore.get(chartId);if(!state){host.innerHTML='';return}
  const selected=chartClamp(state.cursor??state.count-1,0,state.count-1),x=i=>16+(i+.5)*808/state.count;
- host.innerHTML=[['foreign','外資買賣超'],['trust','投信買賣超'],['margin','融資餘額']].map(([key,label])=>{
+ host.innerHTML=[['flows','外資／投信買賣超'],['margin','融資餘額']].map(([key,label])=>{
+  if(key==='flows'){
+   /* 外資、投信畫在同一張圖（跟個股一樣）：柱＝每期買賣超（共用刻度），線＝從圖上第一天起的累計 */
+   const F=marketChipPoints(state,'foreign',market),T=marketChipPoints(state,'trust',market),vals=[...F,...T].map(p=>p.value).filter(finite);
+   const mx=vals.length?Math.max(...vals,0):1,mn=vals.length?Math.min(...vals,0):-1,sp=mx-mn||1,yy=v=>12+(mx-v)/sp*78,z=yy(0),bw=Math.max(1,Math.min(9,808/F.length*.36));
+   const bars=F.map((p,i)=>[[p,-.55,'#30b99b'],[T[i],.55,'#e0aa1a']].map(([q,off,col])=>finite(q?.value)?`<rect x="${(x(i)+off*bw-bw/2).toFixed(2)}" y="${Math.min(z,yy(q.value)).toFixed(2)}" width="${bw.toFixed(2)}" height="${Math.max(.6,Math.abs(yy(q.value)-z)).toFixed(2)}" fill="${col}" opacity=".8"/>`:'').join('')).join('');
+   const cF=marketCumulativePoints(F),cT=marketCumulativePoints(T),cv=[...cF,...cT].map(p=>p.value).filter(finite),clo=Math.min(0,...cv),chi=Math.max(0,...cv),cr=chi-clo||1,cy=v=>12+(chi-v)/cr*78;
+   const line=(c,col)=>{let d='',on=false;c.forEach((p,i)=>{if(!finite(p.value)){on=false;return}d+=(on?'L':'M')+x(i).toFixed(2)+','+cy(p.value).toFixed(2)+' ';on=true});return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`};
+   const period=state.interval==='day'?'每日':state.interval==='week'?'每週':'每月';
+   return `<section class="market-chip-panel" data-market-chip-panel="flows"><h3>${label} <span data-chip-value></span></h3><small data-chip-date></small><small class="market-cumulative-note"><b style="color:#169e87">■ 外資</b>　<b style="color:#c48a00">■ 投信</b>　柱：${period}買賣超（左軸）· 線：從圖上第一天累計（右軸 ${decimal(clo/1e8,0)}～${decimal(chi/1e8,0)}億）</small><small class="market-cumulative-note" data-chip-quick>${marketQuickTotals(market)}</small><svg data-market-chip="flows" viewBox="0 0 900 110" role="img" aria-label="外資與投信買賣超，柱為${period}買賣超、線為累計，與指數日期對齊">${[mn,0,mx].map(v=>`<line x1="16" x2="824" y1="${yy(v)}" y2="${yy(v)}" class="chart-grid"/><text x="832" y="${yy(v)+5}">${decimal(v/1e8,0)}億</text>`).join('')}${bars}${line(cF,'#169e87')}${line(cT,'#c48a00')}<line class="market-chip-cursor" x1="${x(selected)}" x2="${x(selected)}" y1="8" y2="92" stroke="var(--accent,#187c7a)" stroke-dasharray="4 4"/><text x="16" y="107">${F[0]?.date||''}</text><text x="824" y="107" text-anchor="end">${F.at(-1)?.date||''}</text></svg></section>`;
+  }
   const points=marketChipPoints(state,key,market),values=points.map(p=>p.value).filter(finite),max=values.length?Math.max(...values,0):1,min=key==='margin'&&values.length?Math.min(...values):Math.min(...values,0),span=max-min||Math.abs(max)*.01||1,y=v=>key==='margin'?8+(max-v)/span*24:12+(max-v)/span*75,zero=y(0),changePoints=key==='margin'?marketChipPoints(state,'marginChange',market):null;
   if(key==='margin')return `<section class="market-chip-panel" data-market-chip-panel="margin"><h3>${label} <span data-chip-value></span></h3><small data-chip-date></small><small class="market-margin-note">線：餘額（右軸）｜柱：增減（左軸），單位億元</small>${marketMarginPlot(points,changePoints,selected)}</section>`;
   let path='',started=false;for(let i=0;i<points.length;i++){if(!finite(points[i].value)){started=false;continue}path+=(started?'L':'M')+x(i).toFixed(2)+','+y(points[i].value).toFixed(2)+' ';started=true}
