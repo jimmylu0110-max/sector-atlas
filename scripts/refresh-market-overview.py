@@ -39,6 +39,27 @@ def day(task):
      prev=num(r[4 if m=='TWSE' else 2]);bal=num(r[5 if m=='TWSE' else 6])
      if prev!=None and bal!=None:row.update(margin=bal*1000,marginChange=(bal-prev)*1000)
  return m,row
+# 先併入 fetch-market-days 已存下的官方原始檔（data/market-day），不用再向交易所要一次
+def parse_flows(m,d,row):
+ t=d if m=='TWSE' else (d.get('tables') or [{}])[0]
+ for r in t.get('data',[]):
+  name=str(r[0]).strip()
+  k='foreign' if name==('外資及陸資(不含外資自營商)' if m=='TWSE' else '外資及陸資(不含自營商)') else 'foreignDealer' if name=='外資自營商' else 'trust' if name=='投信' else None
+  if k and all(num(x)!=None for x in r[1:4]) and abs(num(r[1])-num(r[2])-num(r[3]))<1:row[k]=num(r[3])
+def parse_margin(m,d,row):
+ for t in d.get('tables',[]):
+  for r in t.get('data' if m=='TWSE' else 'summary',[]) or []:
+   if (m=='TWSE' and r[0]=='融資金額(仟元)') or (m=='TPEX' and len(r)>6 and r[1]=='融資金(仟元)'):
+    prev=num(r[4 if m=='TWSE' else 2]);bal=num(r[5 if m=='TWSE' else 6])
+    if prev!=None and bal!=None:row.update(margin=bal*1000,marginChange=(bal-prev)*1000)
+for f in sorted(Path('dist/client/data/market-day').glob('*.json')):
+ try:
+  m,date=f.stem.split('-',1);d=json.loads(f.read_text());row={'date':date}
+  if isinstance(d.get('flows'),dict):parse_flows(m,d['flows'],row)
+  if isinstance(d.get('margin'),dict):parse_margin(m,d['margin'],row)
+  if len(row)>1:
+   ex={r['date']:r for r in out[m]['days']};ex[date]={**ex.get(date,{}),**row};out[m]['days']=sorted(ex.values(),key=lambda r:r['date'])
+ except Exception as e:print('skip',f.name,e)
 import sys
 CAP=int(sys.argv[1]) if len(sys.argv)>1 else 300
 have={m:{r['date']:r for r in out[m]['days']} for m in ['TWSE','TPEX']}
