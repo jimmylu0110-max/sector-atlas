@@ -201,10 +201,11 @@ async function mainForceCollect(env,opt={}){
  const today=now.toISOString().slice(0,10),targets=dates.filter(d=>d!==today||mins>=17*60);
  const uni=await db.prepare('SELECT payload FROM tier_days WHERE date=? AND rule=?').bind(dates[0],tierRule).first();const symbols=Object.keys(JSON.parse(uni.payload).rows||{}).filter(s=>/^\d{4}\.TWO?$/.test(s)).sort();
  const jobs=[],t=Date.now();
- for(const date of targets){if(jobs.length>=BATCH)break;
+ const want=BATCH*(opt.spread||1),cand=[];for(const date of targets){if(cand.length>=want)break;
   const have=new Set(((await db.prepare('SELECT symbol FROM main_force_history WHERE date=?').bind(date).all()).results||[]).map(r=>r.symbol));
   const miss=new Map(((await db.prepare('SELECT symbol,tries,last_at FROM main_force_miss WHERE date=?').bind(date).all()).results||[]).map(r=>[r.symbol,r]));
-  for(const s of symbols){if(have.has(s))continue;const m=miss.get(s);if(m&&(m.tries>=3||t-m.last_at<2*3600e3))continue;jobs.push([s,date]);if(jobs.length>=BATCH)break}}
+  for(const s of symbols){if(have.has(s))continue;const m=miss.get(s);if(m&&(m.tries>=3||t-m.last_at<2*3600e3))continue;cand.push([s,date]);if(cand.length>=want)break}}
+ const slot=opt.spread?Math.floor(Date.now()/60000)%opt.spread:0;jobs.push(...cand.slice(slot*BATCH,(slot+1)*BATCH));if(!jobs.length)jobs.push(...cand.slice(0,BATCH));
  let ok=0,none=0,err=0,i=0;const writes=[];
  const worker=async()=>{while(i<jobs.length){const [s,date]=jobs[i++];try{const res=await mfFetchDay(s,date);if(res.state==='ok'){ok++;const clean={...res.row};writes.push(db.prepare('INSERT INTO main_force_history(symbol,date,payload) VALUES(?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET payload=excluded.payload').bind(s,date,JSON.stringify(clean)))}else if(res.state!=='none'){err++}else{none++;const final=res.state==='none'&&date!==today?3:1;writes.push(db.prepare('INSERT INTO main_force_miss(symbol,date,tries,last_at) VALUES(?,?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET tries=tries+excluded.tries,last_at=excluded.last_at').bind(s,date,final,Date.now()))}}catch{err++}}};
  await Promise.all(Array.from({length:CONC},worker));
@@ -1849,7 +1850,7 @@ async function ghDispatchStatus(env){let rows=[];try{rows=(await env.DB.prepare(
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
  // 主力：每分鐘一批（全市場每日資料＋近 60 個交易日回補；補齊後每批只剩當天新增）。
- if(event.cron==='* * * * *'){ctx.waitUntil(mainForceCollect(env,{batch:400,conc:12}).then(r=>console.log('main force',JSON.stringify(r))).catch(e=>console.error('main force',e?.message)));return}
+ if(event.cron==='* * * * *'){ctx.waitUntil(mainForceCollect(env,{batch:300,conc:14,spread:4}).then(r=>console.log('main force',JSON.stringify(r))).catch(e=>console.error('main force',e?.message)));return}
  if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(dispatchGithubJobs(event,env).catch(e=>console.error('gh dispatch',e?.message)));
  if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(avStep(env,origin).catch(e=>console.error('av',e?.message)));
  if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}).then(()=>checkAlerts(env,origin)).catch(e=>console.error('alerts',e?.message)));return}
