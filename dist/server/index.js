@@ -214,13 +214,13 @@ async function mainForceCollect(env,opt={}){
 }
 // 排行榜一次讀全市場：每檔取最近一筆，另附近 5／20 個交易日合計。
 async function mainForceBoardResponse(request,env){
- const cache=caches.default,key=new Request(new URL('/api/main-force-board-v1',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
- try{await mfTables(env.DB);const dates=((await env.DB.prepare('SELECT date FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 20').bind(tierRule).all()).results||[]).map(r=>r.date);
+ const cache=caches.default,key=new Request(new URL('/api/main-force-board-v2',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ try{await mfTables(env.DB);const dates=((await env.DB.prepare('SELECT date FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 60').bind(tierRule).all()).results||[]).map(r=>r.date);
   const res=await env.DB.prepare("SELECT symbol,date,json_extract(payload,'$.buy') b,json_extract(payload,'$.sell') s FROM main_force_history WHERE date>=?").bind(dates.at(-1)).all();
   const pos=new Map([...dates].reverse().map((d,i)=>[d,i])),rows={};
   for(const r of res.results||[]){if(!valid(r.b)||!valid(r.s)||!pos.has(r.date))continue;const o=rows[r.symbol]??={date:'',buy:null,sell:null,v:Array(pos.size).fill(null)};const v=r.b-r.s;o.v[pos.get(r.date)]=v;if(r.date>o.date){o.date=r.date;o.buy=r.b;o.sell=r.s}}
   dates.reverse();
-  const out=json({status:'ok',dates,rows,source:'富邦證券分點日報',definition:'前15大買超券商合計－前15大賣超券商合計',unit:'張'});out.headers.set('cache-control','public,max-age=300');await cache.put(key,out.clone());return out;
+  const out=json({status:'ok',dates,rows,source:'富邦證券分點日報',definition:'前15大買超券商合計－前15大賣超券商合計',unit:'張'});out.headers.set('cache-control','public,max-age=900');await cache.put(key,out.clone());return out;
  }catch(e){return json({status:'unavailable',error:String(e?.message||e)},503)}
 }
 async function mainForceResponse(request,env){
