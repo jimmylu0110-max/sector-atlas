@@ -192,7 +192,8 @@ async function mfFetchDay(symbol,date){
  const row=parseMainForce(html,symbol);if(row.status==='ok'&&row.date===date)return {state:'ok',row};
  return {state:/查無/.test(html)?'none':'error'};
 }
-async function mainForceCollect(env){
+async function mainForceCollect(env,opt={}){
+ const BATCH=Math.min(600,opt.batch||MF_BATCH),CONC=Math.min(16,opt.conc||MF_CONC);
  const db=env.DB,now=new Date(Date.now()+8*3600e3),mins=now.getUTCHours()*60+now.getUTCMinutes(),wd=now.getUTCDay()%6!==0;
  if(wd&&mins>=8*60+50&&mins<14*60)return {skipped:'market hours'};
  await mfTables(db);
@@ -200,13 +201,13 @@ async function mainForceCollect(env){
  const today=now.toISOString().slice(0,10),targets=dates.filter(d=>d!==today||mins>=17*60);
  const uni=await db.prepare('SELECT payload FROM tier_days WHERE date=? AND rule=?').bind(dates[0],tierRule).first();const symbols=Object.keys(JSON.parse(uni.payload).rows||{}).filter(s=>/^\d{4}\.TWO?$/.test(s)).sort();
  const jobs=[],t=Date.now();
- for(const date of targets){if(jobs.length>=MF_BATCH)break;
+ for(const date of targets){if(jobs.length>=BATCH)break;
   const have=new Set(((await db.prepare('SELECT symbol FROM main_force_history WHERE date=?').bind(date).all()).results||[]).map(r=>r.symbol));
   const miss=new Map(((await db.prepare('SELECT symbol,tries,last_at FROM main_force_miss WHERE date=?').bind(date).all()).results||[]).map(r=>[r.symbol,r]));
-  for(const s of symbols){if(have.has(s))continue;const m=miss.get(s);if(m&&(m.tries>=3||t-m.last_at<2*3600e3))continue;jobs.push([s,date]);if(jobs.length>=MF_BATCH)break}}
+  for(const s of symbols){if(have.has(s))continue;const m=miss.get(s);if(m&&(m.tries>=3||t-m.last_at<2*3600e3))continue;jobs.push([s,date]);if(jobs.length>=BATCH)break}}
  let ok=0,none=0,err=0,i=0;const writes=[];
- const worker=async()=>{while(i<jobs.length){const [s,date]=jobs[i++];try{const res=await mfFetchDay(s,date);if(res.state==='ok'){ok++;const clean={...res.row};writes.push(db.prepare('INSERT INTO main_force_history(symbol,date,payload) VALUES(?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET payload=excluded.payload').bind(s,date,JSON.stringify(clean)))}else{res.state==='none'?none++:err++;const final=res.state==='none'&&date!==today?3:1;writes.push(db.prepare('INSERT INTO main_force_miss(symbol,date,tries,last_at) VALUES(?,?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET tries=tries+excluded.tries,last_at=excluded.last_at').bind(s,date,final,Date.now()))}}catch{err++}}};
- await Promise.all(Array.from({length:MF_CONC},worker));
+ const worker=async()=>{while(i<jobs.length){const [s,date]=jobs[i++];try{const res=await mfFetchDay(s,date);if(res.state==='ok'){ok++;const clean={...res.row};writes.push(db.prepare('INSERT INTO main_force_history(symbol,date,payload) VALUES(?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET payload=excluded.payload').bind(s,date,JSON.stringify(clean)))}else if(res.state!=='none'){err++}else{none++;const final=res.state==='none'&&date!==today?3:1;writes.push(db.prepare('INSERT INTO main_force_miss(symbol,date,tries,last_at) VALUES(?,?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET tries=tries+excluded.tries,last_at=excluded.last_at').bind(s,date,final,Date.now()))}}catch{err++}}};
+ await Promise.all(Array.from({length:CONC},worker));
  for(let k=0;k<writes.length;k+=50)await db.batch(writes.slice(k,k+50));
  return {jobs:jobs.length,ok,none,err,first:jobs[0]?.[1],last:jobs.at(-1)?.[1]};
 }
@@ -1847,12 +1848,13 @@ async function dispatchGithubJobs(event,env){
 async function ghDispatchStatus(env){let rows=[];try{rows=(await env.DB.prepare('SELECT * FROM gh_dispatch_log ORDER BY at DESC LIMIT 20').all()).results||[]}catch{}return json({tokenSet:!!env.GH_DISPATCH_TOKEN,slots:GH_DISPATCH_SLOTS,recent:rows})}
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
+ // 主力：每分鐘一批（全市場每日資料＋近 60 個交易日回補；補齊後每批只剩當天新增）。
+ if(event.cron==='* * * * *'){ctx.waitUntil(mainForceCollect(env,{batch:400,conc:12}).then(r=>console.log('main force',JSON.stringify(r))).catch(e=>console.error('main force',e?.message)));return}
  if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(dispatchGithubJobs(event,env).catch(e=>console.error('gh dispatch',e?.message)));
  if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(avStep(env,origin).catch(e=>console.error('av',e?.message)));
  if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}).then(()=>checkAlerts(env,origin)).catch(e=>console.error('alerts',e?.message)));return}
  // Official daily P/E files → D1 (backfill drains a batch every run).
  ctx.waitUntil(ingestPeDays(env,origin).catch(e=>console.error('pe ingest',e?.message)));
- ctx.waitUntil(mainForceCollect(env).then(r=>console.log('main force',JSON.stringify(r))).catch(e=>console.error('main force',e?.message)));
  // Keep the shared weighted ranking moving even when nobody has the page open.
  try{await sharedWeightedRankingResponse(new Request(origin+'/api/weighted-ranking'),env,ctx)}catch(e){console.error('weighted cron',e?.message)}
  if(new Date().getUTCMinutes()%15>=5)return;
@@ -1915,7 +1917,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/ownership')return ownershipResponse(request);
   if(url.pathname==='/api/ownership-series')return persistedOwnershipSeriesResponse(request,env);
   if(url.pathname==='/api/main-force-board')return mainForceBoardResponse(request,env);
-  if(url.pathname==='/api/main-force-collect'){if(!siteOwner(env,memberIdentity(request)))return json({status:'forbidden'},403);return json(await mainForceCollect(env))}
+  if(url.pathname==='/api/main-force-collect'){if(!siteOwner(env,memberIdentity(request)))return json({status:'forbidden'},403);return json(await mainForceCollect(env,{batch:Number(url.searchParams.get('n'))||0,conc:Number(url.searchParams.get('c'))||0}))}
   if(url.pathname==='/api/main-force')return mainForceResponse(request,env);
   if(url.pathname==='/api/forecast')return forecastResponse(request);
   if(url.pathname==='/api/gh-dispatch-status')return ghDispatchStatus(env);
