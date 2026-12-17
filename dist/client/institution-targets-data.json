@@ -1,7 +1,46 @@
 {
-  "checkedAt": "2026-12-16",
+  "checkedAt": "2026-12-17",
   "targets": {
     "2330.TW": [
+      {
+        "institution": "高盛",
+        "price": 3500,
+        "date": "2026-12-17",
+        "source": "https://news.google.com/rss/articles/CBMikAFBVV95cUxQVkxDM3JPOUdyMmIyX2hzZE4xSWNvR2s0cFNQeHJiQ3A2Qzgya0xTbGQzYnhBMWFxZTRzazR0NHRNa3NqaEFsOFRfM3Rlckx4Wmx2dTdWVEVRSXZTMDVJZWpHYU84RFV6cnY3V29UVmJ6eFRGUC1kblVWdDYybm5FeDgyZzZNUUVuMmJTQXVYU0Q?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "上修",
+        "previous": 3500,
+        "headline": "【即時新聞】台積電獲高盛調升目標價至3500元，估淨利年增33%，三大動能受矚！",
+        "auto": true
+      },
+      {
+        "institution": "高盛",
+        "price": 5000,
+        "date": "2026-12-17",
+        "source": "https://news.google.com/rss/articles/CBMiX0FVX3lxTE45TkE2MFlUV2lqcTd0cnhyS2x2TmxfRWNqdzRZaENMdE9vQ2tYTVJvV0JYZmZoWFpjZlJkVW5yczhNanMtaEtnbGRqVkZxLUFhRzdQV0Z3U1JuMmhzbExj?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": 3500,
+        "headline": "真雪中送炭！台積電目標價 高盛喊上5,000元",
+        "auto": true
+      },
+      {
+        "institution": "里昂",
+        "price": 3700,
+        "date": "2026-12-17",
+        "source": "https://news.google.com/rss/articles/CBMiTEFVX3lxTE9wTk1QSUlYRjZheHBjdjZkdDNpeFVhUzdwRm5iVTBNd1BKaVBfNFJick5uWjhnMmJ3aHk4emtfUDJ0R1lJbFluNUFNWGg?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": null,
+        "headline": "台積電目標價 里昂證券喊到3,700元",
+        "auto": true
+      },
       {
         "institution": "高盛",
         "price": 3500,
