@@ -38,8 +38,12 @@ const today=new Date().toISOString().slice(0,10),ago=d=>(Date.parse(today)-Date.
 const evidence={};
 // 人工排除：新聞把公司連到不符本業的板塊（6199 天品的液冷潔淨不是伺服器組裝）
 const BLOCK={'6199':['server']};
+// 不採計的標題：①公司本身是資安事件受害者（遭駭、個資外洩），不代表它做資安生意；②論壇／討論區貼文（散戶閒聊，不是新聞）。
+const VICTIM=/受駭|遭駭|被駭|遭殃|(爆|爆發|發生|驚傳|公告|傳出|證實)資安事件|資安事件應變|遭.{0,6}攻擊|(違法|未授權|未經授權)存取|(個資|資料).{0,6}外洩|勒索軟體攻擊/;
+const FORUM=/股市爆料同學會|討論牆|熱門話題｜|PTT|Mobile01/;
+const skipTitle=(gid,t,pub='')=>FORUM.test(t)||FORUM.test(pub)||(gid==='ref-cybersecurity'&&VICTIM.test(t));
 // 舊證據保留到 KEEP 天
-for(const [sym,groups] of Object.entries(prev))for(const [gid,list] of Object.entries(groups)){if(BLOCK[sym]?.includes(gid))continue;const keep=list.filter(x=>ago(x.date)<=KEEP);if(keep.length)((evidence[sym]??={})[gid]=keep)}
+for(const [sym,groups] of Object.entries(prev))for(const [gid,list] of Object.entries(groups)){if(BLOCK[sym]?.includes(gid))continue;const keep=list.filter(x=>ago(x.date)<=KEEP&&!skipTitle(gid,x.title,x.publisher));if(keep.length)((evidence[sym]??={})[gid]=keep)}
 for(const [code,entry] of Object.entries(heads)){
  const co=byCode.get(code);if(!co)continue;
  for(const h of entry.rows||[]){
@@ -47,7 +51,7 @@ for(const [code,entry] of Object.entries(heads)){
   const others=names.filter(n=>n!==co.name&&!co.name.includes(n)&&!n.includes(co.name)&&title.includes(n)).length;if(others>=2)continue;
   if(/買賣超|漲幅排行|跌幅排行|週轉率|成交量排行|注意股|處置股/.test(title))continue;
   const plain=title.split(co.name).join('＊');
-  for(const [gid,label,re] of THEMES){if(!re.test(plain)||BLOCK[code]?.includes(gid))continue;const list=((evidence[code]??={})[gid]??=[]);if(!list.some(x=>x.title===h.title))list.push({title:h.title,date:h.date,publisher:h.publisher||'',url:h.source||''})}
+  for(const [gid,label,re] of THEMES){if(!re.test(plain)||BLOCK[code]?.includes(gid)||skipTitle(gid,title,h.publisher||''))continue;const list=((evidence[code]??={})[gid]??=[]);if(!list.some(x=>x.title===h.title))list.push({title:h.title,date:h.date,publisher:h.publisher||'',url:h.source||''})}
  }
 }
 const rows={};
