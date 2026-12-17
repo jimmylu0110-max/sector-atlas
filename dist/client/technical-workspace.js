@@ -97,7 +97,7 @@ refreshAnalysisWorkspace=function(...args){
  const terminal=$('.stock-terminal'),co=analysisCompany(),technical=terminalExpanded&&terminalView==='technical';if(!terminal||!co)return technicalWorkspaceBase(...args);
  if(terminal.dataset.terminalView!==terminalView){const library=terminal.querySelector('.terminal-library-host');if(library)delete library.dataset.open}terminal.dataset.terminalView=terminalView;if(terminalExpanded&&terminalView==='finance')terminalWorkbenchOpen=true;loadMarginHistory(co);
  const saved=analysisLayout;
- if(!terminalExpanded)analysisLayout={...analysisLayout,'chips:main':analysisLayout['chips:main']==='below'?'below':'hidden','chips:margin':analysisLayout['chips:margin']==='hidden'?'hidden':'below'};
+ if(!terminalExpanded)analysisLayout={...analysisLayout,'chips:main':analysisLayout['chips:main']==='hidden'?'hidden':'below','chips:margin':analysisLayout['chips:margin']==='hidden'?'hidden':'below'};
  if(terminalExpanded&&terminalView==='finance')analysisLayout=Object.fromEntries(Object.keys(analysisDefinitions()).map(id=>[id,'hidden']));
  if(technical)analysisLayout={...Object.fromEntries(Object.keys(analysisDefinitions()).map(id=>[id,'hidden'])),...technicalLayout};
  if(co.market!=='TW'&&(!terminalExpanded||technical)){const base=analysisLayout;analysisLayout={...Object.fromEntries(Object.keys(analysisDefinitions()).map(id=>[id,base[id]&&base[id]!=='hidden'&&terminalModuleSupported(co,id)?base[id]:'hidden'])),'chips:macd':'left','chips:kd':'left'}}

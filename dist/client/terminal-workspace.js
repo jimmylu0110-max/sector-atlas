@@ -36,6 +36,8 @@ function setTerminalWorkbench(open){
 try{terminalPricePinned=localStorage.getItem('atlas-price-pinned-v1')!=='false'}catch{}
 try{const saved=JSON.parse(localStorage.getItem('atlas-analysis-layout-v3')||'null');analysisLayout=saved&&typeof saved==='object'?saved:{...Object.fromEntries(Object.keys(financeMetricDefs).map(k=>['finance:'+k,'hidden'])),...terminalChipDefaults}}catch{analysisLayout={...terminalChipDefaults}}
 const terminalAnalysisSave=analysisSave;
+// 主力區塊以前只有說明文字、預設隱藏；有了歷史圖後，對每位使用者重新打開一次。
+try{if(!localStorage.getItem('atlas-mainforce-shown-v1')){if(analysisLayout['chips:main']==='hidden')analysisLayout['chips:main']='below';localStorage.setItem('atlas-mainforce-shown-v1','1');try{localStorage.setItem('atlas-analysis-layout-v3',JSON.stringify(analysisLayout))}catch{}}}catch{}
 analysisSave=function(){terminalAnalysisSave();try{localStorage.setItem('atlas-analysis-layout-v3',JSON.stringify(analysisLayout))}catch{}};
 const terminalAnalysisSeries=analysisSeries;
 // 主力：個股頁讀伺服器存好的每日歷史（近 60 個交易日起，逐日累積）。
