@@ -26,6 +26,8 @@ const directory=JSON.parse(fs.readFileSync('dist/client/stock-directory.json','u
 let wanted=[];try{const t=await get('https://sector-atlas.jimmylu0110.workers.dev/api/daily-tiers');const rows=Object.entries(t?.rows||{});
  wanted=rows.filter(([,r])=>Number.isInteger(r.tr)&&r.tr<=200||Number.isInteger(r.cr)&&r.cr<=100||Number.isFinite(r.ls)&&r.ls>=85).sort((a,b)=>(a[1].tr??999)-(b[1].tr??999)).map(([s])=>s)}catch{}
 wanted=[...new Set(wanted)].filter(s=>byYahoo.has(s)).slice(0,maxStocks);
+// 有人開了新聞通知的自選股，一定要抓（不受前 300 名限制）。
+try{const n=await get('https://sector-atlas.jimmylu0110.workers.dev/api/notify-symbols');wanted=[...new Set([...(n?.symbols||[]).filter(s=>byYahoo.has(s)),...wanted])]}catch{}
 const headFile=path.join(dir,'headlines.json');let heads={};try{heads=JSON.parse(fs.readFileSync(headFile,'utf8')).rows||{}}catch{}
 const text=v=>String(v||'').replace(/<!\[CDATA\[|\]\]>/g,'').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim();
 let ok=0,fail=0;

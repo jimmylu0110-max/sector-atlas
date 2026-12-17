@@ -44,10 +44,17 @@
   const n=state?.unread||0;if(!n){b?.remove();return}
   if(!b){b=document.createElement('b');b.className='alert-badge';btn.append(b)}b.textContent=n;
  }
+
+ function notifySection(){const n=state?.notify||{};
+  return `<h4>財報／新聞通知（自選股）</h4><p class="muted">你的自選股有新財報、月營收、重大訊息或新聞時通知你。新聞與重大訊息約每天 8:20、14:20、20:20 更新；季報與月營收每天 13:35、18:35、22:35 檢查。</p>
+   <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" data-notify="reports" ${n.reports?'checked':''}> 財報通知（季報、月營收、財報相關重大訊息）</label>
+   <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" data-notify="news" ${n.news?'checked':''}> 新聞通知（新聞與其他重大訊息）</label>
+   <p class="muted" data-notify-msg>${pushOn?'':'這台裝置還沒開啟通知：要先按上面的「開啟通知」，手機通知欄才會出現。'}</p>`}
  function extraHtml(){
   const ev=state?.events||[];
   return `<section class="alert-extra">${state?.access?pushSection():'<h4>手機／電腦通知</h4><p class="muted">訂閱會員的提醒會同步到伺服器，網頁關著時手機／電腦也會跳出通知。<a href="/plans.html">看方案</a></p>'}
-   <h4>最近通知</h4>${ev.length?`<ul>${ev.slice(0,20).map(e=>`<li class="${e.read_at?'':'unread'}"><span>${esc(e.message)}<br><small>${esc(new Date(e.created_at).toLocaleString('zh-TW',{hour12:false}))}</small></span></li>`).join('')}</ul>`:'<p class="muted">還沒有通知。</p>'}</section>`;
+   ${state?.access?notifySection():''}
+   <h4>最近通知</h4>${ev.length?`<ul>${ev.slice(0,20).map(e=>`<li class="${e.read_at?'':'unread'}"><span>${e.url?`<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.message)}</a>`:esc(e.message)}<br><small>${esc(new Date(e.created_at).toLocaleString('zh-TW',{hour12:false}))}</small></span></li>`).join('')}</ul>`:'<p class="muted">還沒有通知。</p>'}</section>`;
  }
  function decorateManager(){
   const dlg=typeof priceAlertDialog!=='undefined'?priceAlertDialog:null;if(!dlg?.open||!state||dlg.dataset.symbol)return;
@@ -57,6 +64,7 @@
   if(state.unread)api('POST',{},'?read=1').then(r=>{if(r.ok){state=r.data;lastUnread=0;paintBell()}});
  }
  if(typeof openPriceAlertManager==='function'){const orig=openPriceAlertManager;window.openPriceAlertManager=function(){const r=orig.apply(this,arguments);if(state)decorateManager();else refresh().then(decorateManager);return r}}
+ document.addEventListener('change',async e=>{const c=e.target.closest('[data-notify]');if(!c)return;const box=c.closest('.alert-extra'),get=k=>!!box.querySelector(`[data-notify="${k}"]`)?.checked,msg=box.querySelector('[data-notify-msg]');if(msg)msg.textContent='儲存中…';const r=await api('POST',{reports:get('reports'),news:get('news')},'?notify=1');if(r.ok){state=r.data;if(msg)msg.textContent=(get('reports')||get('news'))?'已儲存。自選股有新消息會通知你'+(pushOn?'。':'（這台裝置要先開啟通知）。'):'已關閉財報／新聞通知。'}else if(msg)msg.textContent=r.data?.message||'儲存失敗，請再試一次。'});
  document.addEventListener('click',async e=>{
   const box=e.target.closest('.alert-extra');if(!box)return;const msg=t=>{const p=box.querySelector('[data-push-msg]');if(p)p.textContent=t};
   if(e.target.closest('[data-push-on]')){msg('設定中…');try{await enablePush();decorateManager()}catch(err){msg(err.message||'開啟失敗')}}

@@ -726,7 +726,8 @@ async function alertsResponse(request,env){
  if(request.method!=='GET'&&!memberWriteAllowed(request))return memberJson({status:'invalid_origin'},403);
  try{const db=memberDatabase(env);await ensureAlertTables(db);const access=await alertAccess(env,db,userId),url=new URL(request.url);
   if(request.method==='POST'){
-   if(url.searchParams.get('read')==='1')await db.prepare('UPDATE alert_events SET read_at=? WHERE user_id=? AND read_at IS NULL').bind(new Date().toISOString(),userId).run();
+   if(url.searchParams.get('notify')==='1'){if(!access)return memberJson({status:'members_only',message:'通知是訂閱會員功能。'},402);const b=await request.json().catch(()=>({}));await notifyTables(db);await db.prepare('INSERT INTO notify_settings(user_id,reports,news,since) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET reports=excluded.reports,news=excluded.news,since=CASE WHEN notify_settings.reports=0 AND notify_settings.news=0 THEN excluded.since ELSE notify_settings.since END').bind(userId,b.reports?1:0,b.news?1:0,Date.now()).run()}
+   else if(url.searchParams.get('read')==='1')await db.prepare('UPDATE alert_events SET read_at=? WHERE user_id=? AND read_at IS NULL').bind(new Date().toISOString(),userId).run();
    else{if(!access)return memberJson({status:'members_only',message:'提醒通知是訂閱會員功能。'},402);
     const b=await request.json().catch(()=>({})),sym=String(b.symbol||''),kind=String(b.kind||''),th=Number(b.threshold);
     let k2=kind;if(kind==='price_touch'){let px=null;try{const lr=await liveObject(env).fetch(new Request(url.origin+'/api/live-snapshot?symbols='+encodeURIComponent(sym)));const ld=await lr.json();const arr=ld.rows?.[sym];if(arr)px=arr[(ld.fields||[]).indexOf('price')]}catch{}k2=Number.isFinite(px)&&th<px?'price_below':'price_above'}
@@ -735,9 +736,56 @@ async function alertsResponse(request,env){
     await db.prepare('INSERT INTO alerts (user_id,symbol,name,kind,threshold,created_at) VALUES (?,?,?,?,?,?)').bind(userId,sym,String(b.name||'').slice(0,40),k2,th,new Date().toISOString()).run()}}
   if(request.method==='DELETE')await db.prepare('DELETE FROM alerts WHERE id=? AND user_id=?').bind(Number(url.searchParams.get('id'))||0,userId).run();
   const alerts=(await db.prepare('SELECT id,symbol,name,kind,threshold,last_fired,created_at FROM alerts WHERE user_id=? AND active=1 ORDER BY id DESC').bind(userId).all()).results||[];
-  const events=(await db.prepare('SELECT id,symbol,message,created_at,read_at FROM alert_events WHERE user_id=? ORDER BY id DESC LIMIT 50').bind(userId).all()).results||[];
-  return memberJson({status:'ok',access,limit:ALERT_LIMIT,kinds:ALERT_KINDS,alerts,events,unread:events.filter(e=>!e.read_at).length});
+  await notifyTables(db);const notify=await notifySettings(db,userId);const events=(await db.prepare('SELECT id,symbol,message,created_at,read_at,url FROM alert_events WHERE user_id=? ORDER BY id DESC LIMIT 50').bind(userId).all()).results||[];
+  return memberJson({status:'ok',access,notify,limit:ALERT_LIMIT,kinds:ALERT_KINDS,alerts,events,unread:events.filter(e=>!e.read_at).length});
  }catch(e){return memberJson({status:'temporarily_unavailable'},503)}
+}
+
+/* ===== 財報／新聞通知：使用者自選股有新財報、月營收、重大訊息或新聞時推播（可各自開關） ===== */
+const NOTIFY_REPORT_RE=/財務報告|財報|營收|自結|每股盈餘|EPS|損益|獲利|盈餘/;
+async function notifyTables(db){await db.batch([
+ db.prepare('CREATE TABLE IF NOT EXISTS notify_settings (user_id TEXT PRIMARY KEY,reports INTEGER NOT NULL DEFAULT 0,news INTEGER NOT NULL DEFAULT 0,since INTEGER NOT NULL)'),
+ db.prepare('CREATE TABLE IF NOT EXISTS notify_sent (user_id TEXT NOT NULL,event_id TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(user_id,event_id))'),
+ db.prepare('CREATE TABLE IF NOT EXISTS notify_mark (symbol TEXT NOT NULL,kind TEXT NOT NULL,mark TEXT NOT NULL,PRIMARY KEY(symbol,kind))'),
+ db.prepare('CREATE TABLE IF NOT EXISTS notify_state (key TEXT PRIMARY KEY,value TEXT NOT NULL)')]);
+ try{await db.prepare('ALTER TABLE alert_events ADD COLUMN url TEXT').run()}catch{}}
+async function notifySettings(db,userId){await notifyTables(db);const r=await db.prepare('SELECT reports,news FROM notify_settings WHERE user_id=?').bind(userId).first();return {reports:!!r?.reports,news:!!r?.news}}
+async function notifyAsset(env,origin,path,db,force){
+ const r=await env.ASSETS.fetch(new Request(origin+path));if(!r.ok)return null;const tag=r.headers.get('etag')||r.headers.get('last-modified')||'';
+ const prev=await db.prepare('SELECT value FROM notify_state WHERE key=?').bind('asset:'+path).first();if(!force&&tag&&prev?.value===tag){r.body?.cancel?.();return null}
+ const data=await r.json();return {data,save:db.prepare('INSERT INTO notify_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('asset:'+path,tag)};
+}
+async function notifyScan(env,origin){
+ const db=env.DB;await notifyTables(db);await ensureAlertTables(db);
+ const users=((await db.prepare('SELECT user_id,reports,news,since FROM notify_settings WHERE reports=1 OR news=1').all()).results)||[];if(!users.length)return {users:0};
+ const now=Date.now(),window=now-36*3600e3,lists=new Map(),union=new Set();
+ for(const u of users){if(!(await alertAccess(env,db,u.user_id)))continue;const w=((await db.prepare("SELECT pref_key FROM user_preferences WHERE user_id=? AND pref_key LIKE 'watch:%' AND value='true'").bind(u.user_id).all()).results||[]).map(r=>r.pref_key.slice(6));if(!w.length)continue;lists.set(u.user_id,{...u,watch:new Set(w)});w.forEach(x=>union.add(x))}
+ if(!lists.size)return {users:0};
+ // 自選股有變動（新加入的股票）時，財報／營收要先建基準，不能把舊資料當成新公布。
+ const fresh=(await db.prepare("SELECT value FROM notify_state WHERE key='union'").first())?.value!==[...union].sort().join(',');
+ const dir=(await (await env.ASSETS.fetch(new Request(origin+'/stock-directory.json'))).json()).rows||[],name=new Map(dir.map(r=>[r.yahoo,r.name])),byCode=new Map(dir.map(r=>[r.symbol,r.yahoo]));
+ const events=[],saves=[],nm=s=>`${name.get(s)||s.split('.')[0]}(${s.split('.')[0]})`;
+ const ann=await notifyAsset(env,origin,'/data/news/announcements.json',db,false);
+ if(ann){saves.push(ann.save);for(const [code,rows] of Object.entries(ann.data.rows||{})){const s=byCode.get(code);if(!s||!union.has(s))continue;for(const a of rows||[]){const ts=Date.parse(`${a.date}T${a.time||'00:00'}:00+08:00`);if(!(ts>=window))continue;const t=String(a.title||'').replace(/\s+/g,' ').trim();events.push({s,ts,kind:NOTIFY_REPORT_RE.test(t)?'reports':'news',id:'ann:'+String(a.id||a.date+t).slice(0,180),msg:`【${NOTIFY_REPORT_RE.test(t)?'財報':'重大訊息'}】${nm(s)} ${t.slice(0,80)}`,url:null})}}}
+ const hl=await notifyAsset(env,origin,'/data/news/headlines.json',db,false);
+ if(hl){saves.push(hl.save);for(const [code,v] of Object.entries(hl.data.rows||{})){const s=byCode.get(code);if(!s||!union.has(s))continue;for(const h of v.rows||[]){if(!(h.time>=window))continue;const t=String(h.title||'').trim();events.push({s,ts:h.time,kind:'news',id:'hl:'+code+':'+h.time+':'+t.slice(0,60),msg:`【新聞】${nm(s)} ${t.slice(0,90)}`,url:/^https:\/\//.test(h.source||'')?h.source:null})}}}
+ const marks=new Map(((await db.prepare('SELECT symbol,kind,mark FROM notify_mark').all()).results||[]).map(r=>[r.symbol+'|'+r.kind,r.mark])),setMark=(s,k,m)=>saves.push(db.prepare('INSERT INTO notify_mark(symbol,kind,mark) VALUES(?,?,?) ON CONFLICT(symbol,kind) DO UPDATE SET mark=excluded.mark').bind(s,k,m));
+ const mops=await notifyAsset(env,origin,'/data/mops/latest.json',db,fresh);
+ if(mops){saves.push(mops.save);for(const [code,q] of Object.entries(mops.data.rows||{})){const s=byCode.get(code);if(!s||!union.has(s))continue;const k=Object.keys(q||{}).sort().at(-1);if(!k)continue;const old=marks.get(s+'|q');if(old===k)continue;setMark(s,'q',k);if(old&&k>old){const e=q[k];events.push({s,ts:now,kind:'reports',id:'q:'+s+':'+k,msg:`【財報】${nm(s)} 公布 ${k} 財報${Number.isFinite(e?.eps)?`：EPS ${e.eps} 元`:''}`,url:null})}}}
+ const rev=await notifyAsset(env,origin,'/monthly-revenue.json',db,fresh);
+ if(rev){saves.push(rev.save);for(const [code,rows] of Object.entries(rev.data.rows||{})){const s=byCode.get(code)||(/\.TWO?$/.test(code)?code:null);if(!s||!union.has(s))continue;const last=(rows||[]).filter(r=>r?.date).sort((a,b)=>a.date.localeCompare(b.date)).at(-1);if(!last)continue;const old=marks.get(s+'|rev');if(old===last.date)continue;setMark(s,'rev',last.date);if(old&&last.date>old){const f=v=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(1)+'%':'—';events.push({s,ts:now,kind:'reports',id:'rev:'+s+':'+last.date,msg:`【營收】${nm(s)} ${Number(last.date.slice(5,7))}月營收${Number.isFinite(last.revenue)?' '+last.revenue.toFixed(1)+' 億':''}，月增 ${f(last.mom)}、年增 ${f(last.yoy)}`,url:null})}}}
+ saves.push(db.prepare("INSERT INTO notify_state(key,value) VALUES('union',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind([...union].sort().join(',')));
+ const pushTo=[],stmts=[],iso=new Date(now).toISOString();
+ for(const u of lists.values()){const mine=events.filter(e=>u.watch.has(e.s)&&u[e.kind]&&e.ts>=u.since).sort((a,b)=>b.ts-a.ts);if(!mine.length)continue;
+  const sent=new Set();for(let i=0;i<mine.length;i+=80){const ids=mine.slice(i,i+80).map(e=>e.id);const r=await db.prepare(`SELECT event_id FROM notify_sent WHERE user_id=? AND event_id IN (${ids.map(()=>'?').join(',')})`).bind(u.user_id,...ids).all();for(const x of r.results||[])sent.add(x.event_id)}
+  const todo=mine.filter(e=>!sent.has(e.id));if(!todo.length)continue;
+  for(const e of todo)stmts.push(db.prepare('INSERT OR IGNORE INTO notify_sent(user_id,event_id,at) VALUES(?,?,?)').bind(u.user_id,e.id,now));
+  for(const e of todo.slice(0,8).reverse())stmts.push(db.prepare('INSERT INTO alert_events (user_id,alert_id,symbol,message,created_at,url) VALUES (?,?,?,?,?,?)').bind(u.user_id,null,e.s,e.msg,iso,e.url));
+  if(todo.length>8)stmts.push(db.prepare('INSERT INTO alert_events (user_id,alert_id,symbol,message,created_at,url) VALUES (?,?,?,?,?,?)').bind(u.user_id,null,null,`【通知】另有 ${todo.length-8} 則自選股財報／新聞，點開網站查看`,iso,null));
+  pushTo.push(u.user_id)}
+ const all=[...saves,...stmts];for(let i=0;i<all.length;i+=50)await db.batch(all.slice(i,i+50));
+ if(pushTo.length)await sendPush(env,pushTo).catch(e=>console.log('notify push',e?.message));
+ return {users:lists.size,events:events.length,pushed:pushTo.length};
 }
 function alertHit(a,live,base,day){
  const price=live.price,pctv=live.changePct,vol=live.currentVolume,th=a.threshold,nm=a.name||a.symbol.split('.')[0],f=v=>Number(v).toLocaleString('zh-TW',{maximumFractionDigits:2});
@@ -1858,6 +1906,7 @@ async function siteScheduled(event,env,ctx){
  ctx.waitUntil(ingestPeDays(env,origin).catch(e=>console.error('pe ingest',e?.message)));
  // Keep the shared weighted ranking moving even when nobody has the page open.
  try{await sharedWeightedRankingResponse(new Request(origin+'/api/weighted-ranking'),env,ctx)}catch(e){console.error('weighted cron',e?.message)}
+ if(new Date().getUTCMinutes()%10<5)ctx.waitUntil(notifyScan(env,origin).then(r=>console.log('notify',JSON.stringify(r))).catch(e=>console.error('notify',e?.message)));
  if(new Date().getUTCMinutes()%15>=5)return;
  // Closing tiers, continuity and focus: compute any missing trading days (idempotent).
  ctx.waitUntil((env.MARKET_LIVE?liveObject(env).fetch(new Request(origin+'/tiers?limit=12')):runTierPipeline(env,origin,12)).catch(e=>console.error('tier cron',e?.message)));
@@ -1917,6 +1966,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/monthly-revenue')return monthlyRevenueResponse(request);
   if(url.pathname==='/api/ownership')return ownershipResponse(request);
   if(url.pathname==='/api/ownership-series')return persistedOwnershipSeriesResponse(request,env);
+  if(url.pathname==='/api/notify-symbols'){try{await notifyTables(env.DB);const rows=(await env.DB.prepare("SELECT DISTINCT p.pref_key k FROM user_preferences p JOIN notify_settings n ON n.user_id=p.user_id WHERE n.news=1 AND p.pref_key LIKE 'watch:%' AND p.value='true'").all()).results||[];const out=json({symbols:rows.map(x=>x.k.slice(6)).sort()});out.headers.set('cache-control','no-store');return out}catch{return json({symbols:[]})}}
   if(url.pathname==='/api/main-force-board')return mainForceBoardResponse(request,env);
   if(url.pathname==='/api/main-force-collect'){if(!siteOwner(env,memberIdentity(request)))return json({status:'forbidden'},403);return json(await mainForceCollect(env,{batch:Number(url.searchParams.get('n'))||0,conc:Number(url.searchParams.get('c'))||0}))}
   if(url.pathname==='/api/main-force')return mainForceResponse(request,env);
