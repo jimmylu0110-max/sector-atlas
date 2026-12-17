@@ -183,7 +183,7 @@ function parseMainForce(html,symbol){
 
 // ── 主力（前15大券商買超合計－賣超合計）全市場每日收集與歷史回補 ──
 // 每 5 分鐘一批：先補最新交易日（台灣時間 17:00 後），再往回補近 60 個交易日。資料來源：富邦證券分點（MoneyDJ）。
-const MF_BACK=60,MF_BATCH=90,MF_CONC=5;
+const MF_BACK=60,MF_BATCH=150,MF_CONC=6;
 async function mfTables(db){await db.batch([db.prepare('CREATE TABLE IF NOT EXISTS main_force_history (symbol TEXT NOT NULL,date TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(symbol,date))'),db.prepare('CREATE TABLE IF NOT EXISTS main_force_miss (symbol TEXT NOT NULL,date TEXT NOT NULL,tries INTEGER NOT NULL,last_at INTEGER NOT NULL,PRIMARY KEY(symbol,date))')])}
 async function mfFetchDay(symbol,date){
  const code=symbol.split('.')[0],[y,m,d]=date.split('-').map(Number),q=`${y}-${m}-${d}`;
