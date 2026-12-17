@@ -6,7 +6,7 @@ for part in old.get('parts',[]):
  for symbol,rows in json.loads((out.parent/part.lstrip('/')).read_text()).get('rows',{}).items():
   old['rows'].setdefault(symbol,[]).extend(rows)
 completed=set(old.get('completed',[]));failed=[]
-end=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date();start=datetime.date(end.year,1,1)
+end=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date();start=max(datetime.date(2025,1,1),end-datetime.timedelta(days=400))
 def get(job):
  market,d=job;k=market+':'+str(d)
  if k in completed:return k,None,None
@@ -29,11 +29,12 @@ def get(job):
    if attempt: return k,None,type(e).__name__
 jobs=[(m,start+datetime.timedelta(days=i)) for i in range((end-start).days+1) if (start+datetime.timedelta(days=i)).weekday()<5 for m in ['TWSE','TPEX']]
 by={s:{r['date']:r for r in rows} for s,rows in old['rows'].items()}
-with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
+with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
  for i,(k,rows,error) in enumerate(pool.map(get,jobs)):
   if error:failed.append({'request':k,'error':error})
   elif rows is not None:
-   if rows:completed.add(k)
+   # 只有拿到完整表格才算完成（上市約 1,000 檔以上、上櫃約 500 檔以上有融資）；資料還沒公布或只回一部分，下次再補。
+   if len(rows)>=(400 if k.startswith('TWSE') else 200):completed.add(k)
    for symbol,row in rows:by.setdefault(symbol,{})[row['date']]=row
   if i%50==0:print(i,len(jobs),len(by),len(failed),flush=True)
   if i%50==0 or i==len(jobs)-1:

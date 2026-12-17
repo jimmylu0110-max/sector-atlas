@@ -183,7 +183,7 @@ function parseMainForce(html,symbol){
 
 // ── 主力（前15大券商買超合計－賣超合計）全市場每日收集與歷史回補 ──
 // 每 5 分鐘一批：先補最新交易日（台灣時間 17:00 後），再往回補近 60 個交易日。資料來源：富邦證券分點（MoneyDJ）。
-const MF_BACK=60,MF_BATCH=150,MF_CONC=6;
+const MF_BACK=242,MF_BATCH=150,MF_CONC=6,MF_GIVEUP=10;
 async function mfTables(db){await db.batch([db.prepare('CREATE TABLE IF NOT EXISTS main_force_history (symbol TEXT NOT NULL,date TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(symbol,date))'),db.prepare('CREATE TABLE IF NOT EXISTS main_force_miss (symbol TEXT NOT NULL,date TEXT NOT NULL,tries INTEGER NOT NULL,last_at INTEGER NOT NULL,PRIMARY KEY(symbol,date))')])}
 async function mfFetchDay(symbol,date){
  const code=symbol.split('.')[0],[y,m,d]=date.split('-').map(Number),q=`${y}-${m}-${d}`;
@@ -192,22 +192,38 @@ async function mfFetchDay(symbol,date){
  const row=parseMainForce(html,symbol);if(row.status==='ok'&&row.date===date)return {state:'ok',row};
  return {state:/查無/.test(html)?'none':'error'};
 }
+let mfCal=null,mfUni=null;
+async function mfCalendar(env,db){
+ if(mfCal&&Date.now()-mfCal.at<3*3600e3)return mfCal.dates;
+ const set=new Set(((await db.prepare('SELECT date FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 10').bind(tierRule).all()).results||[]).map(r=>r.date));
+ try{const r=await env.ASSETS.fetch(new Request('https://assets.local/market-overview-snapshot.json'));if(r.ok){const bars=(await r.json())?.TWSE?.bars||[];for(const b of bars.slice(-MF_BACK))if(/^\d{4}-\d{2}-\d{2}$/.test(b.date))set.add(b.date)}}catch{}
+ const dates=[...set].sort().reverse().slice(0,MF_BACK);mfCal={at:Date.now(),dates};return dates;
+}
+async function mfUniverse(db,date){
+ if(mfUni&&Date.now()-mfUni.at<3*3600e3)return mfUni.symbols;
+ const uni=await db.prepare('SELECT payload FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 1').bind(tierRule).first();const symbols=Object.keys(JSON.parse(uni.payload).rows||{}).filter(s=>/^\d{4}\.TWO?$/.test(s)).sort();mfUni={at:Date.now(),symbols};return symbols;
+}
 async function mainForceCollect(env,opt={}){
  const BATCH=Math.min(600,opt.batch||MF_BATCH),CONC=Math.min(16,opt.conc||MF_CONC);
  const db=env.DB,now=new Date(Date.now()+8*3600e3),mins=now.getUTCHours()*60+now.getUTCMinutes(),wd=now.getUTCDay()%6!==0;
  if(wd&&mins>=8*60+50&&mins<14*60)return {skipped:'market hours'};
- await mfTables(db);
- const dates=((await db.prepare('SELECT date FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT ?').bind(tierRule,MF_BACK).all()).results||[]).map(r=>r.date);if(!dates.length)return {skipped:'no calendar'};
- const today=now.toISOString().slice(0,10),targets=dates.filter(d=>d!==today||mins>=17*60);
- const uni=await db.prepare('SELECT payload FROM tier_days WHERE date=? AND rule=?').bind(dates[0],tierRule).first();const symbols=Object.keys(JSON.parse(uni.payload).rows||{}).filter(s=>/^\d{4}\.TWO?$/.test(s)).sort();
- const jobs=[],t=Date.now();
+ await mfTables(db);await db.prepare('CREATE TABLE IF NOT EXISTS main_force_done (date TEXT PRIMARY KEY,at INTEGER NOT NULL)').run();
+ const dates=await mfCalendar(env,db);if(!dates.length)return {skipped:'no calendar'};
+ const today=now.toISOString().slice(0,10),done=new Set(((await db.prepare('SELECT date FROM main_force_done').all()).results||[]).map(r=>r.date));
+ const targets=dates.filter(d=>!done.has(d)&&(d!==today||mins>=17*60));
+ const symbols=await mfUniverse(db);
+ const jobs=[],t=Date.now(),doneNow=[];
  const want=BATCH*(opt.spread||1),cand=[];for(const date of targets){if(cand.length>=want)break;
   const have=new Set(((await db.prepare('SELECT symbol FROM main_force_history WHERE date=?').bind(date).all()).results||[]).map(r=>r.symbol));
   const miss=new Map(((await db.prepare('SELECT symbol,tries,last_at FROM main_force_miss WHERE date=?').bind(date).all()).results||[]).map(r=>[r.symbol,r]));
-  for(const s of symbols){if(have.has(s))continue;const m=miss.get(s);if(m&&(m.tries>=3||t-m.last_at<2*3600e3))continue;cand.push([s,date]);if(cand.length>=want)break}}
+  let open=0;
+  for(const s of symbols){if(have.has(s))continue;const m=miss.get(s);if(m?.tries>=MF_GIVEUP)continue;open++;if(m&&t-m.last_at<2*3600e3)continue;if(cand.length<want)cand.push([s,date])}
+  // 這一天所有股票都已有資料或確定查無：記為完成，之後不再每分鐘重掃。當天（和前一天）不記，避免傍晚資料還沒齊。
+  if(!open&&date<dates[1])doneNow.push(db.prepare('INSERT OR IGNORE INTO main_force_done(date,at) VALUES(?,?)').bind(date,t))}
+ if(doneNow.length)await db.batch(doneNow);
  const slot=opt.spread?Math.floor(Date.now()/60000)%opt.spread:0;jobs.push(...cand.slice(slot*BATCH,(slot+1)*BATCH));if(!jobs.length)jobs.push(...cand.slice(0,BATCH));
  let ok=0,none=0,err=0,i=0;const writes=[];
- const worker=async()=>{while(i<jobs.length){const [s,date]=jobs[i++];try{const res=await mfFetchDay(s,date);if(res.state==='ok'){ok++;const clean={...res.row};writes.push(db.prepare('INSERT INTO main_force_history(symbol,date,payload) VALUES(?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET payload=excluded.payload').bind(s,date,JSON.stringify(clean)))}else if(res.state!=='none'){err++}else{none++;const final=res.state==='none'&&date!==today?3:1;writes.push(db.prepare('INSERT INTO main_force_miss(symbol,date,tries,last_at) VALUES(?,?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET tries=tries+excluded.tries,last_at=excluded.last_at').bind(s,date,final,Date.now()))}}catch{err++}}};
+ const worker=async()=>{while(i<jobs.length){const [s,date]=jobs[i++];try{const res=await mfFetchDay(s,date);if(res.state==='ok'){ok++;const clean={...res.row};writes.push(db.prepare('INSERT INTO main_force_history(symbol,date,payload) VALUES(?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET payload=excluded.payload').bind(s,date,JSON.stringify(clean)))}else{res.state==='none'?none++:err++;const final=res.state==='none'&&date!==today?MF_GIVEUP:1;writes.push(db.prepare('INSERT INTO main_force_miss(symbol,date,tries,last_at) VALUES(?,?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET tries=tries+excluded.tries,last_at=excluded.last_at').bind(s,date,final,Date.now()))}}catch{err++}}};
  await Promise.all(Array.from({length:CONC},worker));
  for(let k=0;k<writes.length;k+=50)await db.batch(writes.slice(k,k+50));
  return {jobs:jobs.length,ok,none,err,first:jobs[0]?.[1],last:jobs.at(-1)?.[1]};

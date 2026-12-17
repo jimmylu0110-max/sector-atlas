@@ -27,5 +27,7 @@ jobs:
             gh workflow run "$wf.yml" --ref main && echo "dispatched $wf"
           }
           if [ "$last_day" != "$today" ]; then maybe market-days; fi
+          # 個股融資餘額歷史有缺交易日（交易所晚上才公布，當天 22:00 後才算）→ 也觸發 market-days 補
+          if ! node scripts/check-margin-history.mjs; then maybe market-days; fi
           pe_last=$(ls dist/client/data/pe | grep -E '^[0-9]{4}-' | sort | tail -1 | sed 's/\.json$//'); echo "pe last=$pe_last"
           if [ "$pe_last" != "$today" ]; then maybe pe-days; fi

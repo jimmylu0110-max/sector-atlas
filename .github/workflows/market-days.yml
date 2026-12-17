@@ -36,11 +36,15 @@ jobs:
         run: python3 scripts/refresh-market-overview.py ${{ inputs.overview_cap || '300' }}
         continue-on-error: true
         timeout-minutes: 25
+      - name: 個股融資餘額歷史（逐日補齊缺的交易日；只有拿到完整表格才算完成）
+        run: python3 scripts/refresh-margin-history.py && node scripts/check-margin-history.mjs
+        continue-on-error: true
+        timeout-minutes: 20
       - name: Commit if changed
         run: |
           git config user.name "market-days bot"
           git config user.email "bot@users.noreply.github.com"
-          git add dist/client/data/long dist/client/market-universe.json dist/client/weighted-seed.json dist/client/flows-history dist/client/data/flows-recent.json dist/client/data/days dist/client/data/ownership dist/client/data/index-days.json dist/client/data/market-day dist/client/data/tech-base.json dist/client/market-overview-snapshot.json
+          git add dist/client/data/long dist/client/market-universe.json dist/client/weighted-seed.json dist/client/flows-history dist/client/data/flows-recent.json dist/client/data/days dist/client/data/ownership dist/client/data/index-days.json dist/client/data/market-day dist/client/data/tech-base.json dist/client/market-overview-snapshot.json dist/client/margin-history.json dist/client/margin-history-*.json
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "每日官方行情與法人資料 $(date -u +%F)"
           for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
