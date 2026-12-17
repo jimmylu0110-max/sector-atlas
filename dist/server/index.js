@@ -1914,7 +1914,7 @@ async function ghDispatchStatus(env){let rows=[];try{rows=(await env.DB.prepare(
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
  // 主力：每分鐘一批（全市場每日資料＋近 60 個交易日回補；補齊後每批只剩當天新增）。
- if(event.cron==='* * * * *'){const t0=Date.now(),note=v=>env.DB.prepare("INSERT INTO notify_state(key,value) VALUES('mf:last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({...v,ms:Date.now()-t0,at:new Date().toISOString()})).run().catch(()=>{});ctx.waitUntil(mainForceCollect(env,{batch:300,conc:14,spread:4}).then(r=>note(r)).catch(e=>note({error:String(e?.message||e)})));return}
+ if(event.cron==='* * * * *'){const t0=Date.now(),note=v=>env.DB.prepare("INSERT INTO notify_state(key,value) VALUES('mf:last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({...v,ms:Date.now()-t0,at:new Date().toISOString()})).run().catch(()=>{});ctx.waitUntil(mainForceCollect(env,{batch:450,conc:14,spread:4}).then(r=>note(r)).catch(e=>note({error:String(e?.message||e)})));return}
  if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(dispatchGithubJobs(event,env).catch(e=>console.error('gh dispatch',e?.message)));
  if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(avStep(env,origin).catch(e=>console.error('av',e?.message)));
  if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}).then(()=>checkAlerts(env,origin)).catch(e=>console.error('alerts',e?.message)));return}
