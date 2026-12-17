@@ -2,7 +2,7 @@
 var terminalAddDataOpen=false;document.addEventListener('toggle',e=>{if(e.target?.classList?.contains('terminal-add-data'))terminalAddDataOpen=e.target.open},true);
 /* One financial library, one instance of each chip chart, and two analysis columns. */
 const terminalChipDefaults={'chips:over400':'left','chips:over1000':'left','chips:main':'right','chips:trust':'right','chips:foreign':'right'};
-chipModuleDefs.main={label:'主力／券商分點',unit:'張',color:'#fb923c'};
+chipModuleDefs.main={label:'主力買賣超（前15大券商）',unit:'張',color:'#fb923c'};
 let terminalWorkbenchOpen=false,terminalFinancePreview=null;
 const financialDragGroups={profits:{label:'毛利＋淨利',ids:['finance:grossProfit','finance:netIncome']},earnings:{label:'營收＋EPS',ids:['finance:revenue','finance:eps']}};
 function analysisDragMembers(id){return id?.startsWith('group:')?financialDragGroups[id.slice(6)]?.ids||[]:[id]}
@@ -38,7 +38,15 @@ try{const saved=JSON.parse(localStorage.getItem('atlas-analysis-layout-v3')||'nu
 const terminalAnalysisSave=analysisSave;
 analysisSave=function(){terminalAnalysisSave();try{localStorage.setItem('atlas-analysis-layout-v3',JSON.stringify(analysisLayout))}catch{}};
 const terminalAnalysisSeries=analysisSeries;
-analysisSeries=function(co,id){if(id==='chips:main')return [];return terminalAnalysisSeries(co,id)};
+// 主力：個股頁讀伺服器存好的每日歷史（近 60 個交易日起，逐日累積）。
+const mainForceFull=new Map();
+function mainForceSeries(co){
+ const row=mainForceRows.get(co.yahoo),hist=[...(row?.history||[])];if(finite(row?.value)&&row.date&&!hist.some(h=>h.date===row.date))hist.push({date:row.date,value:row.value});
+ const at=mainForceFull.get(co.yahoo);
+ if(co.market==='TW'&&(!at||Date.now()-at>300000)){mainForceFull.set(co.yahoo,Date.now());fetch('/api/main-force?symbol='+encodeURIComponent(co.yahoo),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.symbol!==co.yahoo||!d.history?.length)return;const prev=mainForceRows.get(co.yahoo),hist=d.history.filter(h=>finite(h.value)).slice(0,-1).map(h=>({date:h.date,value:h.value})),last=d.history.at(-1);mainForceRows.set(co.yahoo,{...(prev||{}),...d,value:last.value,buy:last.buy,sell:last.sell,date:last.date,history:hist});if(typeof refreshAnalysisWorkspace==='function')refreshAnalysisWorkspace()}).catch(()=>{})}
+ return hist.filter(h=>finite(h.value)).sort((a,b)=>a.date.localeCompare(b.date));
+}
+analysisSeries=function(co,id){if(id==='chips:main')return co.market==='TW'?mainForceSeries(co):[];return terminalAnalysisSeries(co,id)};
 
 function comparisonActiveOverlays(){
  const ids=[...analysisOverlays],defs=analysisDefinitions();
@@ -57,9 +65,8 @@ function terminalModuleSupported(co,id){return co.market==='TW'||!['over400','ov
 function terminalModuleCard(co,id,place){
  if(!terminalModuleSupported(co,id))return '';
  const def=analysisDefinitions()[id];if(!def)return '';
- if(id==='chips:main')return `<section class="terminal-data-module main-source-card" data-analysis-module="${id}" data-analysis-drag="${id}"><div class="terminal-module-heading">${terminalModuleTitle(id,'主力／券商分點')}${analysisActions(id,place)}</div><div class="terminal-module-body" ${terminalCollapsedModules.has(id)?'hidden':''}><p>尚未取得實際分點歷史資料。</p><small>外資、投信與大戶不等於主力；本欄不以量價代理冒充。</small></div></section>`;
  const state=analysisState(),bars=state?.all.slice(state.start,state.start+state.count)||[],points=bars.length?analysisModuleSeries(co,id,bars):[],cursor=def.type==='finance'?financeCardData(co,id.slice(8)).rows.at(-1):points[Math.max(0,Math.min(points.length-1,state?.cursor??points.length-1))],rows=analysisSeries(co,id),last=rows.at(-1);
- const cumulative=points.slice(0,(state?.cursor??points.length-1)+1).filter(Boolean).reduce((n,p)=>n+p.value,0),isFlow=id==='chips:trust'||id==='chips:foreign'||id==='chips:institutions';
+ const cumulative=points.slice(0,(state?.cursor??points.length-1)+1).filter(Boolean).reduce((n,p)=>n+p.value,0),isFlow=id==='chips:trust'||id==='chips:foreign'||id==='chips:institutions'||id==='chips:main';
  const isHolder=['chips:over400','chips:over1000'].includes(id),isMargin=id==='chips:margin';
  const coverage=['chips:foreign','chips:trust'].includes(id)&&typeof extendedFlowCoverageNote==='function'?extendedFlowCoverageNote(co,id.split(':')[1]):isHolder&&co.market==='TW'?ownershipCoverageNote(co):'';
  const note=isHolder?(id==='chips:over400'?'<small class="terminal-module-note" title="包含1,000張以上持股">含千張</small>':'')+coverage:isMargin?'':isFlow?'<small class="terminal-module-note" title="柱＝日買賣超（張）；線＝已取得資料累計（獨立刻度；缺值不補零）">柱：買賣超｜線：累計</small>'+coverage:'';

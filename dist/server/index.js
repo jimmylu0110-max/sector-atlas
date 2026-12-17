@@ -180,6 +180,47 @@ function parseMainForce(html,symbol){
  const identity=text.includes('('+symbol.split('.')[0]+')'),b=identity&&buy?Number(buy[1].replace(/,/g,'')):null,s=identity&&sell?Number(sell[1].replace(/,/g,'')):null;
  return {symbol,status:date&&valid(b)&&valid(s)?'ok':'unavailable',value:date&&valid(b)&&valid(s)?b-s:null,buy:b,sell:s,date:date?`${date[1]}-${date[2]}-${date[3]}`:null,source:'富邦證券分點日報',sourceUrl:`https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco_${symbol.split('.')[0]}.djhtm`,definition:'前15大買超券商合計－前15大賣超券商合計',unit:'張',fetchedAt:new Date().toISOString()};
 }
+
+// ── 主力（前15大券商買超合計－賣超合計）全市場每日收集與歷史回補 ──
+// 每 5 分鐘一批：先補最新交易日（台灣時間 17:00 後），再往回補近 60 個交易日。資料來源：富邦證券分點（MoneyDJ）。
+const MF_BACK=60,MF_BATCH=90,MF_CONC=5;
+async function mfTables(db){await db.batch([db.prepare('CREATE TABLE IF NOT EXISTS main_force_history (symbol TEXT NOT NULL,date TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(symbol,date))'),db.prepare('CREATE TABLE IF NOT EXISTS main_force_miss (symbol TEXT NOT NULL,date TEXT NOT NULL,tries INTEGER NOT NULL,last_at INTEGER NOT NULL,PRIMARY KEY(symbol,date))')])}
+async function mfFetchDay(symbol,date){
+ const code=symbol.split('.')[0],[y,m,d]=date.split('-').map(Number),q=`${y}-${m}-${d}`;
+ const r=await fetch(`https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco.djhtm?a=${code}&e=${q}&f=${q}`,{headers:{'user-agent':'Mozilla/5.0','accept':'text/html'},signal:AbortSignal.timeout(9000)});
+ if(!r.ok)return {state:'error'};const bytes=await r.arrayBuffer(),utf=new TextDecoder().decode(bytes),html=utf.includes('合計買超張數')||utf.includes('主力')?utf:new TextDecoder('big5').decode(bytes);
+ const row=parseMainForce(html,symbol);if(row.status==='ok'&&row.date===date)return {state:'ok',row};
+ return {state:/查無/.test(html)?'none':'error'};
+}
+async function mainForceCollect(env){
+ const db=env.DB,now=new Date(Date.now()+8*3600e3),mins=now.getUTCHours()*60+now.getUTCMinutes(),wd=now.getUTCDay()%6!==0;
+ if(wd&&mins>=8*60+50&&mins<14*60)return {skipped:'market hours'};
+ await mfTables(db);
+ const dates=((await db.prepare('SELECT date FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT ?').bind(tierRule,MF_BACK).all()).results||[]).map(r=>r.date);if(!dates.length)return {skipped:'no calendar'};
+ const today=now.toISOString().slice(0,10),targets=dates.filter(d=>d!==today||mins>=17*60);
+ const uni=await db.prepare('SELECT payload FROM tier_days WHERE date=? AND rule=?').bind(dates[0],tierRule).first();const symbols=Object.keys(JSON.parse(uni.payload).rows||{}).filter(s=>/^\d{4}\.TWO?$/.test(s)).sort();
+ const jobs=[],t=Date.now();
+ for(const date of targets){if(jobs.length>=MF_BATCH)break;
+  const have=new Set(((await db.prepare('SELECT symbol FROM main_force_history WHERE date=?').bind(date).all()).results||[]).map(r=>r.symbol));
+  const miss=new Map(((await db.prepare('SELECT symbol,tries,last_at FROM main_force_miss WHERE date=?').bind(date).all()).results||[]).map(r=>[r.symbol,r]));
+  for(const s of symbols){if(have.has(s))continue;const m=miss.get(s);if(m&&(m.tries>=3||t-m.last_at<2*3600e3))continue;jobs.push([s,date]);if(jobs.length>=MF_BATCH)break}}
+ let ok=0,none=0,err=0,i=0;const writes=[];
+ const worker=async()=>{while(i<jobs.length){const [s,date]=jobs[i++];try{const res=await mfFetchDay(s,date);if(res.state==='ok'){ok++;const clean={...res.row};writes.push(db.prepare('INSERT INTO main_force_history(symbol,date,payload) VALUES(?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET payload=excluded.payload').bind(s,date,JSON.stringify(clean)))}else{res.state==='none'?none++:err++;const final=res.state==='none'&&date!==today?3:1;writes.push(db.prepare('INSERT INTO main_force_miss(symbol,date,tries,last_at) VALUES(?,?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET tries=tries+excluded.tries,last_at=excluded.last_at').bind(s,date,final,Date.now()))}}catch{err++}}};
+ await Promise.all(Array.from({length:MF_CONC},worker));
+ for(let k=0;k<writes.length;k+=50)await db.batch(writes.slice(k,k+50));
+ return {jobs:jobs.length,ok,none,err,first:jobs[0]?.[1],last:jobs.at(-1)?.[1]};
+}
+// 排行榜一次讀全市場：每檔取最近一筆，另附近 5／20 個交易日合計。
+async function mainForceBoardResponse(request,env){
+ const cache=caches.default,key=new Request(new URL('/api/main-force-board-v1',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ try{await mfTables(env.DB);const dates=((await env.DB.prepare('SELECT date FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 20').bind(tierRule).all()).results||[]).map(r=>r.date);
+  const res=await env.DB.prepare("SELECT symbol,date,json_extract(payload,'$.buy') b,json_extract(payload,'$.sell') s FROM main_force_history WHERE date>=?").bind(dates.at(-1)).all();
+  const pos=new Map([...dates].reverse().map((d,i)=>[d,i])),rows={};
+  for(const r of res.results||[]){if(!valid(r.b)||!valid(r.s)||!pos.has(r.date))continue;const o=rows[r.symbol]??={date:'',buy:null,sell:null,v:Array(pos.size).fill(null)};const v=r.b-r.s;o.v[pos.get(r.date)]=v;if(r.date>o.date){o.date=r.date;o.buy=r.b;o.sell=r.s}}
+  dates.reverse();
+  const out=json({status:'ok',dates,rows,source:'富邦證券分點日報',definition:'前15大買超券商合計－前15大賣超券商合計',unit:'張'});out.headers.set('cache-control','public,max-age=300');await cache.put(key,out.clone());return out;
+ }catch(e){return json({status:'unavailable',error:String(e?.message||e)},503)}
+}
 async function mainForceResponse(request,env){
  const url=new URL(request.url),symbol=(url.searchParams.get('symbol')||'').toUpperCase();if(!/^[0-9]{4,6}\.(TW|TWO)$/.test(symbol))return json({error:'invalid symbol'},400);
  const db=env?.DB;let history=[];
@@ -1811,6 +1852,7 @@ async function siteScheduled(event,env,ctx){
  if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}).then(()=>checkAlerts(env,origin)).catch(e=>console.error('alerts',e?.message)));return}
  // Official daily P/E files → D1 (backfill drains a batch every run).
  ctx.waitUntil(ingestPeDays(env,origin).catch(e=>console.error('pe ingest',e?.message)));
+ ctx.waitUntil(mainForceCollect(env).then(r=>console.log('main force',JSON.stringify(r))).catch(e=>console.error('main force',e?.message)));
  // Keep the shared weighted ranking moving even when nobody has the page open.
  try{await sharedWeightedRankingResponse(new Request(origin+'/api/weighted-ranking'),env,ctx)}catch(e){console.error('weighted cron',e?.message)}
  if(new Date().getUTCMinutes()%15>=5)return;
@@ -1872,6 +1914,8 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/monthly-revenue')return monthlyRevenueResponse(request);
   if(url.pathname==='/api/ownership')return ownershipResponse(request);
   if(url.pathname==='/api/ownership-series')return persistedOwnershipSeriesResponse(request,env);
+  if(url.pathname==='/api/main-force-board')return mainForceBoardResponse(request,env);
+  if(url.pathname==='/api/main-force-collect'){if(!siteOwner(env,memberIdentity(request)))return json({status:'forbidden'},403);return json(await mainForceCollect(env))}
   if(url.pathname==='/api/main-force')return mainForceResponse(request,env);
   if(url.pathname==='/api/forecast')return forecastResponse(request);
   if(url.pathname==='/api/gh-dispatch-status')return ghDispatchStatus(env);
