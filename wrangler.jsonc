@@ -11,5 +11,5 @@
   "migrations": [{"tag": "v1-market-live", "new_sqlite_classes": ["MarketLive"]}],
   "keep_vars": true,
   "vars": {"NEWEBPAY_CHECKOUT": "open", "SITE_OWNERS": "google:109675173971451604211", "GOOGLE_CLIENT_ID": "806988478890-53hri8vi46f4t3dfpke0j2e9jk1hi42b.apps.googleusercontent.com"},
-  "triggers": {"crons": ["* 0-6 * * 1-5", "*/5 * * * *", "* * * * *"]}
+  "triggers": {"crons": ["* 0-6 * * MON-FRI", "*/5 * * * *", "* * * * *"]}
 }
