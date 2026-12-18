@@ -1,21 +1,21 @@
 /* 排行榜分頁列和股票列表中間：加權、櫃買指數即時卡片（數字＋漲跌＋當日走勢小圖），
-   做法仿券商 App。即時值每 5 秒（伺服器快取 4 秒），走勢點每分鐘更新；頁面在背景時不更新，省手機資源。點卡片開「大盤」。 */
+   做法仿券商 App。即時值每 5 秒（伺服器快取 4 秒），走勢每 20 秒更新（證交所每分鐘一點）；頁面在背景時不更新，省手機資源。點卡片開「大盤」。 */
 (()=>{
  const css=`.index-strip{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 8px}
-.index-card{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;padding:7px 10px 6px;border-radius:10px;background:var(--card,rgba(127,127,127,.08));border:1px solid var(--edge,rgba(127,127,127,.2));min-width:0}
+.index-card{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;padding:8px 10px 4px;border-radius:12px;background:var(--card,rgba(127,127,127,.08));border:1px solid var(--edge,rgba(127,127,127,.2));min-width:0;overflow:hidden}
 .index-card:focus-visible{outline:2px solid var(--accent,#3b82f6)}
-.index-card .ic-name{font-size:12px;color:var(--sub,#8a8f98);white-space:nowrap}
-.index-card .ic-val{font-size:19px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
-.index-card .ic-chg{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.index-card svg{grid-column:2;grid-row:1/3;width:100%;height:40px;min-width:60px}
-.index-card .ic-left{display:flex;flex-direction:column;gap:1px;min-width:0}
+.index-card .ic-name{font-size:13px;font-weight:600;color:var(--ink,inherit);white-space:nowrap}
+.index-card .ic-code{font-size:11px;color:var(--sub,#8a8f98);margin-left:4px}
+.index-card .ic-val{font-size:22px;font-weight:700;line-height:1.2;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.index-card .ic-chg{font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.index-card svg{display:block;width:100%;height:46px;margin-top:4px}
 .index-card.up .ic-val,.index-card.up .ic-chg{color:var(--rise,#d64550)}
 .index-card.down .ic-val,.index-card.down .ic-chg{color:var(--fall,#2f9e6e)}
-.index-card .ic-time{font-size:10px;color:var(--sub,#8a8f98);opacity:.85}`;
+@media (max-width:380px){.index-card .ic-val{font-size:19px}}`;
  const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
  const NAMES={TWSE:['加權指數','TSE'],TPEX:['櫃買指數','OTC']};
  const strip=document.createElement('div');strip.className='index-strip';strip.setAttribute('aria-label','大盤即時指數');
- strip.innerHTML=Object.entries(NAMES).map(([m,[n,c]])=>`<button type="button" class="index-card" data-index-card="${m}" aria-label="${n}，點開大盤"><div class="ic-left"><span class="ic-name">${n} · ${c}</span><span class="ic-val">—</span><span class="ic-chg">&nbsp;</span></div><svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg></button>`).join('');
+ strip.innerHTML=Object.entries(NAMES).map(([m,[n,c]])=>`<button type="button" class="index-card" data-index-card="${m}" aria-label="${n}，點開大盤"><div><span class="ic-name">${n}</span><span class="ic-code">${c}</span></div><span class="ic-val">—</span><span class="ic-chg">&nbsp;</span><svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg></button>`).join('');
  let live={},day={rows:{}},liveDate='';
  const fmt=(v,d=2)=>Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
  function draw(){
@@ -44,7 +44,7 @@
  async function tick(){
   if(document.hidden)return;const now=Date.now(),open=inSession();
   if(now-lastLive>=(open?5000:300000)){lastLive=now;try{const d=await fetch('/api/market-live',{cache:'no-store'}).then(r=>r.json());if(d?.rows&&Object.keys(d.rows).length){live=d.rows}}catch{}}
-  if(now-lastDay>=(open?60000:600000)){lastDay=now;try{const d=await fetch('/api/index-intraday',{cache:'no-store'}).then(r=>r.json());if(d?.status==='ok')day=d}catch{}}
+  if(now-lastDay>=(open?20000:600000)){lastDay=now;try{const d=await fetch('/api/index-intraday',{cache:'no-store'}).then(r=>r.json());if(d?.status==='ok')day=d}catch{}}
   draw();
  }
  strip.addEventListener('click',e=>{const c=e.target.closest('[data-index-card]');if(!c)return;document.querySelector('[data-market-open]')?.click();setTimeout(()=>document.querySelector(`[data-overview-market="${c.dataset.indexCard}"]`)?.click(),60)});

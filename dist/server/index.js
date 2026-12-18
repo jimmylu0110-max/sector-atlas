@@ -1543,13 +1543,29 @@ async function backfillTwseIntraday(db,day,have){
   const merged=new Map(byMin);for(const [t,v] of have)merged.set(t,v);return [...merged.entries()].sort((a,b)=>a[0]-b[0]);
  }catch{return have}
 }
+// 證交所「基本市況報導」網站自己的當日走勢檔（加權 mis_ohlc_TSE、櫃買 mis_ohlc_OTC，每分鐘一點，盤中即時）。
+// 這個機房被擋時改走背景即時報價服務代抓；都失敗才用伺服器自己每分鐘記的點。
+async function misJson(url){
+ try{return await external(url,6000)}catch{}
+ if(liveEnvRef?.MARKET_LIVE){try{const relay=await liveObject(liveEnvRef).fetch(new Request('https://live.local/egress',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url,method:'GET',headers:{'user-agent':'Mozilla/5.0 SectorAtlas/2.0','accept':'application/json'}}),signal:AbortSignal.timeout(9000)}));if(relay.ok&&relay.headers.get('x-egress')==='ok')return await relay.json()}catch{}}
+ return null;
+}
+function parseMisOhlc(d){
+ const info=d?.infoArray?.[0]||{},day=/^\d{8}$/.test(info.d||'')?info.d.slice(0,4)+'-'+info.d.slice(4,6)+'-'+info.d.slice(6):null,ref=Number(info.y);
+ const pts=[];for(const r of d?.ohlcArray||[]){const ts=String(r.ts||''),c=Number(r.c);if(!/^\d{6}$/.test(ts)||!Number.isFinite(c)||c<=0)continue;const t=Number(ts.slice(0,2))*60+Number(ts.slice(2,4));const last=pts.at(-1);if(last&&last[0]===t)last[1]=c;else if(!last||t>last[0])pts.push([t,c])}
+ return day&&pts.length?{date:day,ref:Number.isFinite(ref)&&ref>0?ref:null,pts}:null;
+}
 async function indexIntradayResponse(request,env){
- const cache=caches.default,key=new Request(new URL('/api/index-intraday-v1',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
- const db=env.DB;await indexIntradayTable(db);const latest=await db.prepare('SELECT max(date) d FROM index_intraday').first();const day=latest?.d;
- const out={status:'ok',date:day||null,rows:{}};
- if(day){const rs=(await db.prepare('SELECT market,ref,pts FROM index_intraday WHERE date=?').bind(day).all()).results||[];
-  for(const r of rs){let pts=JSON.parse(r.pts);if(r.market==='TWSE'&&(!pts.length||pts[0][0]>9*60+3)){const filled=await backfillTwseIntraday(db,day,pts);if(filled.length>pts.length){pts=filled;await db.prepare('UPDATE index_intraday SET pts=? WHERE date=? AND market=?').bind(JSON.stringify(pts),day,r.market).run()}}out.rows[r.market]={ref:r.ref,pts}}}
- const res=json(out);res.headers.set('cache-control','public,max-age=30');await cache.put(key,res.clone());return res;
+ const cache=caches.default,key=new Request(new URL('/api/index-intraday-v2',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ const out={status:'ok',date:null,rows:{},source:'證交所基本市況報導（每分鐘）'};
+ const files=await Promise.all([['TWSE','TSE'],['TPEX','OTC']].map(async([m,f])=>[m,parseMisOhlc(await misJson('https://mis.twse.com.tw/stock/data/mis_ohlc_'+f+'.txt?_='+Date.now()))]));
+ for(const [m,r] of files)if(r){out.rows[m]={ref:r.ref,pts:r.pts};out.date=out.date&&out.date>r.date?out.date:r.date}
+ if(Object.keys(out.rows).length<2){
+  const db=env.DB;await indexIntradayTable(db);const latest=await db.prepare('SELECT max(date) d FROM index_intraday').first();
+  if(latest?.d){for(const r of (await db.prepare('SELECT market,ref,pts FROM index_intraday WHERE date=?').bind(latest.d).all()).results||[]){if(!out.rows[r.market]){out.rows[r.market]={ref:r.ref,pts:JSON.parse(r.pts)};out.date=out.date||latest.d}}}
+  out.source+='／伺服器記錄（備援）';
+ }
+ const res=json(out);res.headers.set('cache-control','public,max-age=20');await cache.put(key,res.clone());return res;
 }
 async function marketLiveResponse(request){if(new URL(request.url).searchParams.get('raw')==='1'){try{const d=await external('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw%7Cotc_o00.tw&json=1&delay=0&_='+Date.now(),8000);return json({raw:(d?.msgArray||[]).map(r=>({ex:r.ex,c:r.c,d:r.d,t:r.t,o:r.o,h:r.h,l:r.l,z:r.z,y:r.y})),rtcode:d?.rtcode,keys:Object.keys(d||{})})}catch(e){return json({error:String(e?.message||e)})}}const cache=caches.default,key=new Request(new URL(request.url).origin+'/api/market-live-v1'),saved=await cacheRead(cache,key);if(saved)return saved;let rows={};const misUrl='https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw%7Cotc_o00.tw&json=1&delay=0&_='+Date.now();try{rows=normalizeLiveIndices(await external(misUrl,6000))}catch{}
  // 這個機房被 MIS 拒絕時，改由背景即時報價服務（Durable Object，個股即時報價也是走這裡）代抓。
