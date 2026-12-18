@@ -1941,10 +1941,16 @@ async function ghDispatchStatus(env){let rows=[];try{rows=(await env.DB.prepare(
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
  // 主力：每分鐘一批（全市場每日資料＋近 60 個交易日回補；補齊後每批只剩當天新增）。
- if(event.cron==='* * * * *'){const t0=Date.now(),note=v=>env.DB.prepare("INSERT INTO notify_state(key,value) VALUES('mf:last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({...v,ms:Date.now()-t0,at:new Date().toISOString()})).run().catch(()=>{});ctx.waitUntil(mainForceCollect(env,{batch:450,conc:14,spread:4}).then(r=>note(r)).catch(e=>note({error:String(e?.message||e)})));return}
+ if(event.cron==='* * * * *'){const t0=Date.now(),note=v=>env.DB.prepare("INSERT INTO notify_state(key,value) VALUES('mf:last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({...v,ms:Date.now()-t0,at:new Date().toISOString()})).run().catch(()=>{});ctx.waitUntil(mainForceCollect(env,{batch:450,conc:14,spread:4}).then(r=>note(r)).catch(e=>note({error:String(e?.message||e)})));}
+
+ // 只用一個「每分鐘」排程（兩個排程同一分鐘重疊時不可靠）：盤中任務看台灣時間是否為平日交易時段；其餘每 5 分鐘一次。
+ const at=new Date((event.scheduledTime||Date.now())+8*3600e3),twMin=at.getUTCHours()*60+at.getUTCMinutes(),twDay=at.getUTCDay(),marketWindow=twDay>=1&&twDay<=5&&twMin>=8*60&&twMin<15*60;
+ const legacy=event.cron!=='* * * * *',isMarket=legacy?/^\* 0-6 /.test(event.cron):marketWindow,isFive=legacy?!/^\* 0-6 /.test(event.cron):at.getUTCMinutes()%5===0;
+ if(legacy&&!isMarket&&!isFive)return;
+ if(isMarket){ctx.waitUntil(recordIndexIntraday(env,origin).catch(e=>console.error('index intraday',e?.message)));if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}).then(()=>checkAlerts(env,origin)).catch(e=>console.error('alerts',e?.message)))}
+ if(!isFive)return;
  if(!/^\* 0-6 /.test(event.cron))ctx.waitUntil(dispatchGithubJobs(event,env).catch(e=>console.error('gh dispatch',e?.message)));
  if(!/^\* 0-6 /.test(event.cron))ctx.waitUntil(avStep(env,origin).catch(e=>console.error('av',e?.message)));
- if(/^\* 0-6 /.test(event.cron)){ctx.waitUntil(recordIndexIntraday(env,origin).catch(e=>console.error('index intraday',e?.message)));if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}).then(()=>checkAlerts(env,origin)).catch(e=>console.error('alerts',e?.message)));return}
  // Official daily P/E files → D1 (backfill drains a batch every run).
  ctx.waitUntil(ingestPeDays(env,origin).catch(e=>console.error('pe ingest',e?.message)));
  // Keep the shared weighted ranking moving even when nobody has the page open.
