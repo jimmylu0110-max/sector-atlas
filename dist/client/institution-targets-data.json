@@ -16,6 +16,19 @@
         "auto": true
       },
       {
+        "institution": "摩根大通",
+        "price": 3300,
+        "date": "2026-12-18",
+        "source": "https://news.google.com/rss/articles/CBMiekFVX3lxTE5hRG1ENzRETVRVampvclllRng2djFLU0ZSUUhid1ZncFE4UTh5aDJ5dkdfN1ZHOTJPcHlOSC13WE41WEh3cnpidlhQaWpZM1V4dU81ZFMzbWlVYXhyZS1na3lPTHpSTVZXR1NuTEtBS1lBRmhvazBod2tR?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": 3300,
+        "headline": "摩根大通看台積電：CoWoS產能擴至2028年，目標價3,300元",
+        "auto": true
+      },
+      {
         "institution": "高盛",
         "price": 3500,
         "date": "2026-12-17",
