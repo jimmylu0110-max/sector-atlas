@@ -32,10 +32,16 @@
    if(pts.length<2||!ref){svg.innerHTML='';continue}
    const x0=9*60,x1=13*60+30,vals=pts.map(p=>p[1]).concat([ref]),lo=Math.min(...vals),hi=Math.max(...vals),span=hi-lo||1;
    const X=t=>((Math.min(Math.max(t,x0),x1)-x0)/(x1-x0))*120,Y=v=>37-((v-lo)/span)*34;
-   const line=pts.map((p,i)=>`${i?'L':'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(''),col=cur>ref?'var(--rise,#d64550)':cur<ref?'var(--fall,#2f9e6e)':'var(--sub,#8a8f98)',gid='icg'+m;
-   svg.innerHTML=`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
-<line x1="0" x2="120" y1="${Y(ref).toFixed(1)}" y2="${Y(ref).toFixed(1)}" stroke="var(--sub,#8a8f98)" stroke-width=".6" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>
-<path d="${line}L${X(pts.at(-1)[0]).toFixed(1)} 40L${X(pts[0][0]).toFixed(1)} 40Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="${col}" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+   const line=pts.map((p,i)=>`${i?'L':'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(''),yr=Y(ref).toFixed(1),xa=X(pts[0][0]).toFixed(1),xb=X(pts.at(-1)[0]).toFixed(1);
+   // 昨收虛線以上用紅色、以下用綠色（同一條線按位置切成兩色），面積填在線和昨收之間。
+   const R='var(--rise,#d64550)',G='var(--fall,#2f9e6e)',area=`${line}L${xb} ${yr}L${xa} ${yr}Z`,ca='ica'+m,cb='icb'+m,ga='iga'+m,gb='igb'+m;
+   svg.innerHTML=`<defs><clipPath id="${ca}"><rect x="0" y="0" width="120" height="${yr}"/></clipPath><clipPath id="${cb}"><rect x="0" y="${yr}" width="120" height="${(40-yr).toFixed(1)}"/></clipPath>
+<linearGradient id="${ga}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${R}" stop-opacity=".35"/><stop offset="1" stop-color="${R}" stop-opacity=".05"/></linearGradient>
+<linearGradient id="${gb}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${G}" stop-opacity=".35"/><stop offset="1" stop-color="${G}" stop-opacity=".05"/></linearGradient></defs>
+<path d="${area}" fill="url(#${ga})" clip-path="url(#${ca})"/><path d="${area}" fill="url(#${gb})" clip-path="url(#${cb})"/>
+<path d="${line}" fill="none" stroke="${R}" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linejoin="round" clip-path="url(#${ca})"/>
+<path d="${line}" fill="none" stroke="${G}" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linejoin="round" clip-path="url(#${cb})"/>
+<line x1="0" x2="120" y1="${yr}" y2="${yr}" stroke="var(--sub,#8a8f98)" stroke-width=".6" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>`;
   }
  }
  // 盤中：每 5 秒更新數字；收盤後與假日：每 5 分鐘確認一次即可。
