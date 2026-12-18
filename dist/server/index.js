@@ -1533,9 +1533,13 @@ async function recordIndexIntraday(env,origin){
   await db.prepare('INSERT INTO index_intraday(date,market,ref,pts) VALUES(?,?,?,?) ON CONFLICT(date,market) DO UPDATE SET pts=excluded.pts,ref=excluded.ref').bind(day,market,valid(b.reference)?b.reference:null,JSON.stringify(pts)).run()}
 }
 // 加權指數當天前段若沒記到（例如剛上線），用證交所「每5秒指數」補（取每分鐘最後一筆）。
+let twseBackfillAt=0;
 async function backfillTwseIntraday(db,day,have){
- try{const raw=await external('https://www.twse.com.tw/exchangeReport/MI_5MINS_INDEX?response=json&date='+day.replaceAll('-',''),12000);const rows=raw?.data||[];if(!rows.length)return have;
-  const byMin=new Map();for(const r of rows){const t=twMinute(r[0]),v=Number(String(r[1]).replace(/,/g,''));if(t!=null&&Number.isFinite(v)&&v>0)byMin.set(t,v)}
+ const n=new Date(Date.now()+8*3600e3),today=n.toISOString().slice(0,10),mins=n.getUTCHours()*60+n.getUTCMinutes();
+ // 證交所收盤後才公布當天每 5 秒指數；盤中不問，收盤後最多每 15 分鐘試一次。
+ if((day===today&&mins<13*60+40)||Date.now()-twseBackfillAt<15*60e3)return have;twseBackfillAt=Date.now();
+ try{const raw=await external('https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_INDEX?response=json&date='+day.replaceAll('-',''),12000);const rows=raw?.data||[];if(!rows.length)return have;
+  const byMin=new Map();for(const r of rows){const t=twMinute(String(r[0]).trim()),v=Number(String(r[1]).replace(/,/g,''));if(t!=null&&Number.isFinite(v)&&v>0)byMin.set(t,v)}
   const merged=new Map(byMin);for(const [t,v] of have)merged.set(t,v);return [...merged.entries()].sort((a,b)=>a[0]-b[0]);
  }catch{return have}
 }
