@@ -2021,6 +2021,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/market-index')return marketIndexResponse(request,env);
   if(url.pathname==='/api/market-day')return marketDayResponse(request,env);
   if(url.pathname==='/api/market-live')return marketLiveResponse(request);
+  if(url.pathname==='/api/index-intraday'&&url.searchParams.get('record')==='1'){if(!siteOwner(env,memberIdentity(request)))return json({status:'forbidden'},403);try{const out=await recordIndexIntraday(env,url.origin);return json({ok:true,out:out??null})}catch(e){return json({ok:false,error:String(e?.stack||e)})}}
   if(url.pathname==='/api/index-intraday')return indexIntradayResponse(request,env);
   if(url.pathname==='/api/global-benchmark')return globalBenchmarkResponse(request);
   if(url.pathname==='/api/quotes')return quoteResponse(request);
