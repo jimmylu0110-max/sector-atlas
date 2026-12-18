@@ -1520,6 +1520,33 @@ async function marketIndexResponse(request,env){
  const response=json({market,bars,status:bars.length?'ok':'unavailable',source:'FinMind · 交易所指數歷史（缺日以證交所／櫃買中心月查詢補齊）',fetchedAt:new Date().toISOString()});response.headers.set('cache-control',bars.length?'public,max-age='+(pending?300:1800):'public,max-age=60');return cacheWrite(cache,key,response);
 }
 function normalizeLiveIndices(d){const rows={};for(const r of d?.msgArray||[]){const market=r.ex==='tse'&&r.c==='t00'?'TWSE':r.ex==='otc'&&r.c==='o00'?'TPEX':null;if(!market||!/^\d{8}$/.test(r.d||''))continue;const date=r.d.slice(0,4)+'-'+r.d.slice(4,6)+'-'+r.d.slice(6),bar={date,o:marketNumber(r.o),h:marketNumber(r.h),l:marketNumber(r.l),c:marketNumber(r.z),reference:marketNumber(r.y),time:r.t};if([bar.o,bar.h,bar.l,bar.c].every(v=>valid(v)&&v>0)&&bar.h>=Math.max(bar.o,bar.c)&&bar.l<=Math.min(bar.o,bar.c))rows[market]=bar}return rows}
+
+/* ===== 大盤即時小圖：交易時間每分鐘記一點（加權、櫃買），供排行榜上方的指數卡片畫當日走勢 ===== */
+async function indexIntradayTable(db){await db.prepare('CREATE TABLE IF NOT EXISTS index_intraday (date TEXT NOT NULL,market TEXT NOT NULL,ref REAL,pts TEXT NOT NULL,PRIMARY KEY(date,market))').run()}
+const twMinute=t=>{const m=/^(\d{1,2}):(\d{2})/.exec(t||'');return m?Number(m[1])*60+Number(m[2]):null};
+async function recordIndexIntraday(env,origin){
+ const now=new Date(Date.now()+8*3600e3),mins=now.getUTCHours()*60+now.getUTCMinutes();if(mins<9*60||mins>13*60+35)return;
+ const d=await (await marketLiveResponse(new Request(origin+'/api/market-live'))).json();const db=env.DB;await indexIntradayTable(db);
+ for(const [market,b] of Object.entries(d.rows||{})){const t=twMinute(b.time),day=b.date;if(t==null||!valid(b.c)||day!==now.toISOString().slice(0,10))continue;
+  const row=await db.prepare('SELECT pts FROM index_intraday WHERE date=? AND market=?').bind(day,market).first();const pts=row?JSON.parse(row.pts):[];
+  const last=pts.at(-1);if(last&&last[0]===t){last[1]=b.c}else if(!last||t>last[0])pts.push([t,b.c]);else continue;
+  await db.prepare('INSERT INTO index_intraday(date,market,ref,pts) VALUES(?,?,?,?) ON CONFLICT(date,market) DO UPDATE SET pts=excluded.pts,ref=excluded.ref').bind(day,market,valid(b.reference)?b.reference:null,JSON.stringify(pts)).run()}
+}
+// 加權指數當天前段若沒記到（例如剛上線），用證交所「每5秒指數」補（取每分鐘最後一筆）。
+async function backfillTwseIntraday(db,day,have){
+ try{const raw=await external('https://www.twse.com.tw/exchangeReport/MI_5MINS_INDEX?response=json&date='+day.replaceAll('-',''),12000);const rows=raw?.data||[];if(!rows.length)return have;
+  const byMin=new Map();for(const r of rows){const t=twMinute(r[0]),v=Number(String(r[1]).replace(/,/g,''));if(t!=null&&Number.isFinite(v)&&v>0)byMin.set(t,v)}
+  const merged=new Map(byMin);for(const [t,v] of have)merged.set(t,v);return [...merged.entries()].sort((a,b)=>a[0]-b[0]);
+ }catch{return have}
+}
+async function indexIntradayResponse(request,env){
+ const cache=caches.default,key=new Request(new URL('/api/index-intraday-v1',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ const db=env.DB;await indexIntradayTable(db);const latest=await db.prepare('SELECT max(date) d FROM index_intraday').first();const day=latest?.d;
+ const out={status:'ok',date:day||null,rows:{}};
+ if(day){const rs=(await db.prepare('SELECT market,ref,pts FROM index_intraday WHERE date=?').bind(day).all()).results||[];
+  for(const r of rs){let pts=JSON.parse(r.pts);if(r.market==='TWSE'&&(!pts.length||pts[0][0]>9*60+3)){const filled=await backfillTwseIntraday(db,day,pts);if(filled.length>pts.length){pts=filled;await db.prepare('UPDATE index_intraday SET pts=? WHERE date=? AND market=?').bind(JSON.stringify(pts),day,r.market).run()}}out.rows[r.market]={ref:r.ref,pts}}}
+ const res=json(out);res.headers.set('cache-control','public,max-age=30');await cache.put(key,res.clone());return res;
+}
 async function marketLiveResponse(request){if(new URL(request.url).searchParams.get('raw')==='1'){try{const d=await external('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw%7Cotc_o00.tw&json=1&delay=0&_='+Date.now(),8000);return json({raw:(d?.msgArray||[]).map(r=>({ex:r.ex,c:r.c,d:r.d,t:r.t,o:r.o,h:r.h,l:r.l,z:r.z,y:r.y})),rtcode:d?.rtcode,keys:Object.keys(d||{})})}catch(e){return json({error:String(e?.message||e)})}}const cache=caches.default,key=new Request(new URL(request.url).origin+'/api/market-live-v1'),saved=await cacheRead(cache,key);if(saved)return saved;let rows={};const misUrl='https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw%7Cotc_o00.tw&json=1&delay=0&_='+Date.now();try{rows=normalizeLiveIndices(await external(misUrl,6000))}catch{}
  // 這個機房被 MIS 拒絕時，改由背景即時報價服務（Durable Object，個股即時報價也是走這裡）代抓。
  if(!Object.keys(rows).length&&liveEnvRef?.MARKET_LIVE)try{const relay=await liveObject(liveEnvRef).fetch(new Request('https://live.local/egress',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:misUrl,method:'GET',headers:{'user-agent':'Mozilla/5.0 SectorAtlas/2.0','accept':'application/json'}}),signal:AbortSignal.timeout(9000)}));if(relay.ok&&relay.headers.get('x-egress')==='ok')rows=normalizeLiveIndices(await relay.json())}catch{}
@@ -1917,7 +1944,7 @@ async function siteScheduled(event,env,ctx){
  if(event.cron==='* * * * *'){const t0=Date.now(),note=v=>env.DB.prepare("INSERT INTO notify_state(key,value) VALUES('mf:last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({...v,ms:Date.now()-t0,at:new Date().toISOString()})).run().catch(()=>{});ctx.waitUntil(mainForceCollect(env,{batch:450,conc:14,spread:4}).then(r=>note(r)).catch(e=>note({error:String(e?.message||e)})));return}
  if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(dispatchGithubJobs(event,env).catch(e=>console.error('gh dispatch',e?.message)));
  if(event.cron!=='* 0-6 * * 1-5')ctx.waitUntil(avStep(env,origin).catch(e=>console.error('av',e?.message)));
- if(event.cron==='* 0-6 * * 1-5'){if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}).then(()=>checkAlerts(env,origin)).catch(e=>console.error('alerts',e?.message)));return}
+ if(event.cron==='* 0-6 * * 1-5'){ctx.waitUntil(recordIndexIntraday(env,origin).catch(e=>console.error('index intraday',e?.message)));if(env.MARKET_LIVE)ctx.waitUntil(liveObject(env).fetch(new Request(origin+'/api/live-snapshot/kick')).catch(()=>{}).then(()=>checkAlerts(env,origin)).catch(e=>console.error('alerts',e?.message)));return}
  // Official daily P/E files → D1 (backfill drains a batch every run).
  ctx.waitUntil(ingestPeDays(env,origin).catch(e=>console.error('pe ingest',e?.message)));
  // Keep the shared weighted ranking moving even when nobody has the page open.
@@ -1994,6 +2021,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/market-index')return marketIndexResponse(request,env);
   if(url.pathname==='/api/market-day')return marketDayResponse(request,env);
   if(url.pathname==='/api/market-live')return marketLiveResponse(request);
+  if(url.pathname==='/api/index-intraday')return indexIntradayResponse(request,env);
   if(url.pathname==='/api/global-benchmark')return globalBenchmarkResponse(request);
   if(url.pathname==='/api/quotes')return quoteResponse(request);
   if(url.pathname==='/api/limit-quotes')return limitQuoteResponse(request);
