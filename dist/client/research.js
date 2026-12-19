@@ -24,7 +24,8 @@ function mergeQuoteObservation(symbol,incoming){
  // can fill a missing session without rolling back the latest price.
  const older=prior&&((incoming.date||'')<(prior.date||'')||incoming.date===prior.date&&(incoming.asOf||0)<(prior.asOf||0));
  const latest=older?prior:incoming,byDate=new Map();
- for(const q of older?[incoming,prior]:[prior,incoming])for(const bar of q?.bars||[])if(bar.date&&finite(bar.c)&&bar.c>0)byDate.set(bar.date,bar);
+ // 證交所／櫃買官方日資料（伺服器標 official）一旦有，就不再被即時或 Yahoo 的同日數字蓋掉。
+ for(const q of older?[incoming,prior]:[prior,incoming])for(const bar of q?.bars||[])if(bar.date&&finite(bar.c)&&bar.c>0){const cur=byDate.get(bar.date);if(cur?.official&&!bar.official)continue;byDate.set(bar.date,bar)}
  const bars=[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date));
  if(older&&bars.length===prior.bars?.length&&bars.every((bar,i)=>bar===prior.bars[i]))return prior;
  const next={...latest,bars,series:bars.slice(-90).map(b=>b.c)};
@@ -35,7 +36,7 @@ function mergeQuoteObservation(symbol,incoming){
 function mergeIntradayCandle(symbol,row){
  if(!row||row.currentVolume===0||row.status==='no_trade'||row.status==='preopen'||row.preopen||!/^\d{4}-\d{2}-\d{2}$/.test(row.sessionDate)||!finite(row.price)||row.price<=0)return false;
  const q=quotes[symbol],date=row.sessionDate;if(q&&(date<q.date||date===q.date&&(row.asOf||0)<(q.asOf||0)))return false;
- const old=q?.bars?.find(b=>b.date===date),positive=v=>finite(v)&&v>0;
+ const old=q?.bars?.find(b=>b.date===date),positive=v=>finite(v)&&v>0;if(old?.official)return false;
  const bar={date,t:row.asOf,o:positive(row.sessionOpen)?row.sessionOpen:old?.o??null,h:positive(row.sessionHigh)?row.sessionHigh:old?.h??null,l:positive(row.sessionLow)?row.sessionLow:old?.l??null,c:row.price,v:finite(row.currentVolume)?row.currentVolume:old?.v??null,referencePrice:row.previousClose??row.referencePrice??old?.referencePrice??null,partial:row.status!=='closed',source:row.source};
  if(positive(bar.h))bar.h=Math.max(bar.h,bar.c);if(positive(bar.l))bar.l=Math.min(bar.l,bar.c);
  mergeQuoteObservation(symbol,{...q,symbol,currency:q?.currency||'TWD',date,asOf:row.asOf,price:row.price,r1:row.changePct??null,rvol:row.relativeVolume??null,partial:bar.partial,bars:[bar]});return true;
