@@ -41,12 +41,30 @@ loadOwnershipWeeks();setInterval(()=>{if(!document.hidden)loadOwnershipWeeks()},
   return baseBatch(...args)};
 })();
 
-/* 欄位設定：按住方塊拖曳（把手已隱藏）。移動超過 6px 才開始拖，單純點擊仍可編輯。 */
-(()=>{let pend=null;
- document.addEventListener('pointerdown',e=>{const box=e.target.closest?.('.ranking-options-dialog .frame-box');if(!box||e.button!==0||e.target.closest('input,[data-grip]'))return;if(!box.closest('.filter-strip'))e.preventDefault();pend={box,x:e.clientX,y:e.clientY,id:e.pointerId,started:false}},true);
- document.addEventListener('pointermove',e=>{if(!pend||pend.started||e.pointerId!==pend.id)return;if(Math.hypot(e.clientX-pend.x,e.clientY-pend.y)<6)return;const grip=pend.box.querySelector('[data-grip]');if(!grip)return;pend.started=true;document.body.classList.add('frame-dragging');try{getSelection().removeAllRanges()}catch{}
-  grip.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerId:e.pointerId,clientX:e.clientX,clientY:e.clientY,button:0,buttons:1,pointerType:e.pointerType,isPrimary:true}))},true);
- document.addEventListener('pointerup',()=>{document.body.classList.remove('frame-dragging');if(pend?.started){const stop=ev=>{ev.stopPropagation();ev.preventDefault()};window.addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>window.removeEventListener('click',stop,true),60)}pend=null},true);
+/* 欄位設定：按住方塊拖曳（把手已隱藏）。
+   滑鼠：移動超過 6px 才開始拖，單純點擊仍可編輯。
+   手機／平板：直接滑＝左右捲動那一排；按住約 0.35 秒（方塊浮起、輕震）再移動＝拖曳排序，拖曳中不捲動頁面。
+   原因：觸控移動時瀏覽器會先當成捲動並取消拖曳（pointercancel），所以觸控要先長按「認領」手指。 */
+(()=>{let pend=null,touchDrag=false;
+ const st=document.createElement('style');st.textContent='.ranking-options-dialog .frame-box{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.ranking-options-dialog .frame-box.frame-armed{transform:scale(1.06);box-shadow:0 8px 20px rgba(0,0,0,.22)!important;transition:transform .12s}.frame-touch-hint{font-size:12px;opacity:.75;margin:2px 0 6px}';document.head.appendChild(st);
+ function start(e){const grip=pend.box.querySelector('[data-grip]');if(!grip)return false;pend.started=true;document.body.classList.add('frame-dragging');try{getSelection().removeAllRanges()}catch{}
+  grip.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerId:pend.id,clientX:e.clientX,clientY:e.clientY,button:0,buttons:1,pointerType:pend.type,isPrimary:true}));return true}
+ function clear(){if(pend?.timer)clearTimeout(pend.timer);pend?.box?.classList.remove('frame-armed');touchDrag=false;document.body.classList.remove('frame-dragging')}
+ document.addEventListener('pointerdown',e=>{const box=e.target.closest?.('.ranking-options-dialog .frame-box');if(!box||e.button!==0||e.target.closest('input,[data-grip]'))return;
+  const touch=e.pointerType==='touch'||e.pointerType==='pen';
+  if(!touch&&!box.closest('.filter-strip'))e.preventDefault();
+  pend={box,x:e.clientX,y:e.clientY,id:e.pointerId,type:e.pointerType,started:false,touch,timer:0};
+  if(touch&&!box.closest('.filter-strip'))pend.timer=setTimeout(()=>{if(!pend||pend.started)return;touchDrag=true;box.classList.add('frame-armed');try{navigator.vibrate?.(12)}catch{}start({clientX:pend.x,clientY:pend.y})},350)},true);
+ document.addEventListener('pointermove',e=>{if(!pend||pend.started||e.pointerId!==pend.id)return;const d=Math.hypot(e.clientX-pend.x,e.clientY-pend.y);
+  if(pend.touch){if(d>8){clearTimeout(pend.timer);pend=null}else{pend.x=e.clientX;pend.y=e.clientY}return}
+  if(d<6)return;start(e)},true);
+ // 觸控拖曳中擋掉捲動（必須是非被動監聽才擋得住）
+ document.addEventListener('touchmove',e=>{if(touchDrag)e.preventDefault()},{passive:false,capture:true});
+ const end=()=>{const was=pend?.started;clear();if(was){const stop=ev=>{ev.stopPropagation();ev.preventDefault()};window.addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>window.removeEventListener('click',stop,true),60)}pend=null};
+ document.addEventListener('pointerup',end,true);document.addEventListener('pointercancel',end,true);
+ document.addEventListener('contextmenu',e=>{if(e.target.closest?.('.ranking-options-dialog .frame-box'))e.preventDefault()},true);
+ // 觸控裝置在欄位設定上方加一句操作提示
+ if(typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches){new MutationObserver(()=>{const ed=document.querySelector('.ranking-options-dialog .rank-frame-editor');if(ed&&!ed.querySelector('.frame-touch-hint')){const p=document.createElement('p');p.className='frame-touch-hint';p.textContent='長按方塊約半秒、浮起後再拖曳即可調整順序；直接滑動是左右捲動。';ed.prepend(p)}}).observe(typeof rankOptionsDialog!=='undefined'&&rankOptionsDialog||document.querySelector('.ranking-options-dialog')||document.body,{childList:true,subtree:true})}
 })();
 /* 欄位設定的兩排：細捲動條，可點、可拖動 */
 (()=>{function sync(strip){let t=strip.nextElementSibling;if(!t||!t.classList.contains('settings-track')){t=document.createElement('div');t.className='settings-track';t.innerHTML='<i></i>';strip.after(t);bind(t,strip)}
