@@ -57,22 +57,29 @@
  function loadHistory(){if(histLoading||(hist&&Date.now()-histAt<30*60e3))return;if(typeof market!=='undefined'&&market!=='TW')return;histLoading=true;
   const groups={};for(const g of eligibleGroups()){const m=visibleCompanies(g).map(c=>c.yahoo).filter(y=>/\.TWO?$/.test(y));if(m.length)groups[g.id]=m}
   fetch('/api/industry-history',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({groups})}).then(r=>r.json()).then(d=>{if(d.status==='ok'){hist=d;histAt=Date.now();trendCache.clear();if(inSector()&&typeof paintSectorRanking==='function')paintSectorRanking();if(typeof scheduleMapRankingStrip==='function')scheduleMapRankingStrip()}}).catch(()=>{}).finally(()=>{histLoading=false})}
- const trendCache=new Map();
+ const trendCache=new Map();let medCache=null;
+ /* 全部產業 5 日分數變化的中位數＝「大盤」。升溫／降溫改看跟大盤比，不看絕對值：大盤一起漲時，原本九成產業都會被標成升溫。 */
+ function d5Of(h){const s=h?.s||[];let last=s.length-1;while(last>=0&&s[last]===null)last--;if(last<0)return null;let j=last-5;while(j>=0&&s[j]===null)j--;return j>=0?s[last]-s[j]:null}
+ function marketD5(){if(medCache&&medCache.h===hist)return medCache.v;const v=Object.values(hist.groups||{}).map(d5Of).filter(x=>Number.isFinite(x)).sort((a,b)=>a-b);const m=v.length?v[Math.floor(v.length/2)]:0;medCache={h:hist,v:m};return m}
  window.sectorTrendInfo=function(id){loadHistory();if(!hist)return null;if(trendCache.has(id))return trendCache.get(id);const h=hist.groups[id];if(!h){trendCache.set(id,null);return null}
   const s=h.s,r=h.r,L=s.length-1;let last=L;while(last>=0&&s[last]===null)last--;if(last<0){trendCache.set(id,null);return null}
   const back=i=>{let j=i;while(j>=0&&s[j]===null)j--;return j},p5=back(last-5),d5=p5>=0?s[last]-s[p5]:null;
   let streak=0;for(let i=last;i>=0&&r[i]!==null&&r[i]<=10;i--)streak++;
-  const rank=r[last];let state='flat',label='持平';
-  if(rank!==null&&rank<=10&&streak>=5&&!(d5<=-3)){state='strong';label=`強勢延續・前10 連${streak}天`}
-  else if(d5!==null&&d5>=3){state='warm';label='升溫'}
-  else if(rank!==null&&rank<=15&&d5!==null&&d5<=-3){state='fade';label='高檔轉弱'}
-  else if(d5!==null&&d5<=-3){state='cool';label='降溫'}
+  const rank=r[last],med=marketD5(),rel=d5!==null?d5-med:null;
   let rb=last-5;while(rb>=0&&r[rb]===null)rb--;const rankPrev=rb>=0?r[rb]:null,move=rank!==null&&rankPrev!==null?rankPrev-rank:null;
-  const info={state,label,d5,streak,rank,rankPrev,move,prevDate:rb>=0?hist.dates[rb]:null,spark:s.slice(Math.max(0,last-19),last+1),dates:hist.dates.slice(Math.max(0,last-19),last+1),up:h.up,date:hist.dates[last]};trendCache.set(id,info);return info};
+  const breadth=h.up&&h.up[1]?h.up[0]/h.up[1]:null;let state='flat',label=d5!==null&&Math.abs(d5)>=3?'隨大盤':'持平';
+  // 強勢延續：連 5 天以上在前 10 名，且沒有明顯落後大盤
+  if(rank!==null&&rank<=10&&streak>=5&&!(rel<=-3)){state='strong';label=`強勢延續・前10 連${streak}天`}
+  // 升溫：5 日分數比大盤多漲 3 分以上，名次進步 5 名以上，且六成以上成員分數上升
+  else if(rel!==null&&rel>=3&&move!==null&&move>=5&&(breadth===null||breadth>=0.6)){state='warm';label='升溫'}
+  // 降溫：比大盤少 3 分以上，名次退步 5 名以上；原本在前 15 名的叫「高檔轉弱」
+  else if(rel!==null&&rel<=-3&&move!==null&&move<=-5){if(rank!==null&&rank<=15){state='fade';label='高檔轉弱'}else{state='cool';label='降溫'}}
+  const info={state,label,d5,rel,med,breadth,streak,rank,rankPrev,move,prevDate:rb>=0?hist.dates[rb]:null,spark:s.slice(Math.max(0,last-19),last+1),dates:hist.dates.slice(Math.max(0,last-19),last+1),up:h.up,date:hist.dates[last]};trendCache.set(id,info);return info};
  window.sectorTrendHtml=function(id){const t=window.sectorTrendInfo(id);if(!t)return '<span class="sr-trend-empty">—</span>';
   const v=t.spark.filter(finite),lo=Math.min(...v),hi=Math.max(...v),span=Math.max(1,hi-lo),pts=t.spark.map((x,i)=>finite(x)?`${(i/(Math.max(1,t.spark.length-1))*56).toFixed(1)},${(14-(x-lo)/span*12).toFixed(1)}`:null).filter(Boolean).join(' ');
-  const tip=`${t.date} 收盤｜產業分 5 日 ${finite(t.d5)?(t.d5>0?'+':'')+decimal(t.d5,1):'—'}｜名次 ${t.rank??'—'}${t.up?`｜成員 5 日分數上升 ${t.up[0]}/${t.up[1]} 檔`:''}`;
-  return `<span class="sr-trend" data-trend="${t.state}" title="${esc(tip)}"><b>${esc(t.label)}</b><svg viewBox="0 0 56 16" aria-hidden="true"><polyline points="${pts}"/></svg><small>${finite(t.d5)?(t.d5>0?'+':'')+decimal(t.d5,1):''}${t.up?` ↑${t.up[0]}/${t.up[1]}`:''}</small></span>`};
+  const sg=v=>finite(v)?(v>0?'+':'')+decimal(v,1):'—';
+  const tip=`${t.date} 收盤｜產業分 5 日 ${sg(t.d5)}（所有產業中位數 ${sg(t.med)}，相對 ${sg(t.rel)}）｜名次 ${t.rank??'—'}${finite(t.move)&&t.move?`（5 日${t.move>0?'進步':'退步'} ${Math.abs(t.move)} 名）`:''}${t.up?`｜成員 5 日分數上升 ${t.up[0]}/${t.up[1]} 檔`:''}｜升溫＝比大盤多 3 分、名次進步 5 名、六成成員上升`;
+  return `<span class="sr-trend" data-trend="${t.state}" title="${esc(tip)}"><b>${esc(t.label)}</b><svg viewBox="0 0 56 16" aria-hidden="true"><polyline points="${pts}"/></svg><small>${finite(t.rel)?'相對'+(t.rel>0?'+':'')+decimal(t.rel,1):''}${t.up?` ↑${t.up[0]}/${t.up[1]}`:''}</small></span>`};
  /* 名次變化：收盤綜合產業分的名次，和 5 個交易日前比（↑ 進步、↓ 退步），不看盤中跳動 */
  window.sectorRankMoveHtml=function(id){const t=window.sectorTrendInfo(id);if(!t||!finite(t.move)||t.move===0)return '';
   const md=d=>d?d.slice(5).replace('-','/'):'';
