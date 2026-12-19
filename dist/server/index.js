@@ -93,6 +93,14 @@ function applyOfficialBars(symbol,q,days){
  const last=q.bars.at(-1),prior=q.bars.slice(-21,-1).map(b=>b.v).filter(valid),avg=prior.length===20?prior.reduce((a,b)=>a+b,0)/20:null;
  return {...q,price:last.c,rvol:avg>0&&valid(last.v)?last.v/avg:q.rvol,series:q.bars.slice(-90).map(b=>b.c)};
 }
+
+// 全市場近 25 個交易日官方成交量（股），給瀏覽器把 Yahoo 偏低的成交量一次改正，量比前後一致。
+async function officialVolumesResponse(request,env){
+ const days=await officialDays(env);if(!days?.size)return json({status:'unavailable'},503);
+ const dates=[...days.keys()].sort(),cache=caches.default,key=new Request(new URL('/api/official-volumes-v1?d='+dates.at(-1),request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ const v={};dates.forEach((d,i)=>{for(const [sym,a] of Object.entries(days.get(d)||{})){if(!/^\d{4}\.TWO?$/.test(sym)||!Array.isArray(a)||!(a[3]>0)||!(a[4]>=0))continue;(v[sym]??=Array(dates.length).fill(null))[i]=a[4]}});
+ const res=json({status:'ok',dates,v,source:'證交所 MI_INDEX／櫃買每日收盤行情（一般交易成交股數）'});res.headers.set('cache-control','public,max-age=1800');await cache.put(key,res.clone());return res;
+}
 async function quoteResponse(request){
   const url=new URL(request.url),symbols=[...new Set((url.searchParams.get('symbols')||'').split(',').map(s=>s.trim().toUpperCase()).filter(s=>/^[A-Z0-9.^=-]{1,16}$/.test(s)))].slice(0,12);
   if(!symbols.length)return json({error:'symbols required'},400);
@@ -2073,6 +2081,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/index-intraday')return indexIntradayResponse(request,env);
   if(url.pathname==='/api/global-benchmark')return globalBenchmarkResponse(request);
   if(url.pathname==='/api/quotes')return quoteResponse(request);
+  if(url.pathname==='/api/official-volumes')return officialVolumesResponse(request,env);
   if(url.pathname==='/api/limit-quotes')return limitQuoteResponse(request);
   if(url.pathname==='/api/market-intraday')return marketIntradayResponse(request,env);
   if(url.pathname==='/api/intraday')return intradayResponse(request);
