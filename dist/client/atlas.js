@@ -389,7 +389,7 @@ function renderMomentumBoard(){
  const stamp=intradayUpdatedAt?new Date(intradayUpdatedAt).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'行情同步中';
  const weightedRanking=rankingSortStates.get(scope)?.key==='weightedTotal';
  const labels={rank:weightedRanking?'含基本面 · 加權總分排行':'動能強勢股',volume:'成交量排行',turnover:'成交額排行',watch:'自選股'};
- const watchMomentumRanks=momentumMode==='watch'?overallMomentumRanks():null;
+ const watchMomentumRanks=momentumMode==='watch'||momentumMode==='focus'?overallMomentumRanks():null;
  const body=rows.map((item,index)=>{
   const {co,q,tech,chips,combined,live,currentVolume,currentTurnover,activity}=item,cm=coMoveMetric(co),change=liveMetric(co,q).change??q?.r1;
   const globalRank=all.findIndex(x=>x.co.yahoo===co.yahoo),rank=globalRank,selected=selectedCompany===co.yahoo||momentumSourceSymbol===co.yahoo,related=!!active&&(activeMembers?activeMembers.has(co.yahoo):active===co.groupId);
