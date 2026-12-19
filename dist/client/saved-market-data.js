@@ -20,7 +20,14 @@ function saveFinancialCheckpoint(){
 }
 
 // A zero-volume Taiwan equity bar is not a completed trading observation.
+// 同一份報價（同一物件、K 線數與最後一根不變）重複呼叫時直接用上次結果；排行榜一次重畫會呼叫上萬次。
+const tradingQuoteMemo=new WeakMap();
 function tradingQuoteOnly(symbol,q){
+ if(!q||!Array.isArray(q.bars))return q;const lb=q.bars.at(-1),m=tradingQuoteMemo.get(q);
+ if(m&&m.n===q.bars.length&&m.c===lb?.c&&m.v===lb?.v&&m.d===lb?.date&&m.s===symbol)return m.r;
+ const r=tradingQuoteOnlyRaw(symbol,q);tradingQuoteMemo.set(q,{n:q.bars.length,c:lb?.c,v:lb?.v,d:lb?.date,s:symbol,r});return r;
+}
+function tradingQuoteOnlyRaw(symbol,q){
  if(!q||! /\.(TW|TWO)$/.test(symbol)||!Array.isArray(q.bars)||!q.bars.some(b=>b.v===0))return q;
  const bars=q.bars.filter(b=>b.v!==0),last=bars.at(-1);if(!last)return {...q,bars:[],series:[],rvol:null};
  const prior=bars.slice(-21,-1),average=prior.length===20&&prior.every(b=>Number.isFinite(b.v))?prior.reduce((n,b)=>n+b.v,0)/20:null;
