@@ -71,14 +71,36 @@ function normalize(symbol,response){
 async function fetchSpark(symbols){
  const out={};await Promise.all(symbols.map(async symbol=>{try{const d=await external(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=5y&interval=1d&events=div%2Csplits`);const q=normalize(symbol,d?.chart?.result?.[0]);if(q)out[symbol]=q}catch{}}));return out;
 }
+
+// 台股日 K：近 25 個交易日若有證交所／櫃買官方當日資料（data/days），開高低收與成交量以官方為準。
+// Yahoo 的當日量常少算收盤集合競價（台積電約少 3%～10%），會讓量比、成交量排行偏低。
+let officialDaysCache=null;
+async function officialDays(env){
+ if(!env?.ASSETS)return null;
+ if(officialDaysCache&&Date.now()-officialDaysCache.at<10*60e3)return officialDaysCache.map;
+ try{const idx=await (await env.ASSETS.fetch(new Request('https://assets.local/data/days/index.json'))).json();const days=(idx.days||[]).slice(-25),key=days.at(-1);
+  if(officialDaysCache?.key===key){officialDaysCache.at=Date.now();return officialDaysCache.map}
+  const map=new Map();await Promise.all(days.map(async d=>{try{const r=await env.ASSETS.fetch(new Request('https://assets.local/data/days/'+d+'.json'));if(!r.ok)return;const j=await r.json();if(j?.quotes)map.set(d,j.quotes)}catch{}}));
+  officialDaysCache={at:Date.now(),key,map};return map;
+ }catch{return officialDaysCache?.map||null}
+}
+function applyOfficialBars(symbol,q,days){
+ if(!q?.bars?.length||!days||!/\.(TW|TWO)$/.test(symbol))return q;
+ const code=symbol.split('.')[0];let changed=false;
+ for(const b of q.bars){const o=days.get(b.date)?.[code]||days.get(b.date)?.[symbol];if(!Array.isArray(o)||!(o[3]>0))continue;
+  const ratio=valid(b.adj)&&b.c?b.adj/b.c:null;b.o=valid(o[0])?o[0]:b.o;b.h=valid(o[1])?o[1]:b.h;b.l=valid(o[2])?o[2]:b.l;b.c=o[3];if(valid(o[4])&&o[4]>0)b.v=o[4];if(ratio!==null)b.adj=o[3]*ratio;b.official=true;changed=true}
+ if(!changed)return q;
+ const last=q.bars.at(-1),prior=q.bars.slice(-21,-1).map(b=>b.v).filter(valid),avg=prior.length===20?prior.reduce((a,b)=>a+b,0)/20:null;
+ return {...q,price:last.c,rvol:avg>0&&valid(last.v)?last.v/avg:q.rvol,series:q.bars.slice(-90).map(b=>b.c)};
+}
 async function quoteResponse(request){
   const url=new URL(request.url),symbols=[...new Set((url.searchParams.get('symbols')||'').split(',').map(s=>s.trim().toUpperCase()).filter(s=>/^[A-Z0-9.^=-]{1,16}$/.test(s)))].slice(0,12);
   if(!symbols.length)return json({error:'symbols required'},400);
   // recent=N：只回最近 N 根日 K（排行只需要約一百根；個股圖表要完整歷史時不帶這個參數）
   const recent=Math.max(0,Math.min(400,Number(url.searchParams.get('recent'))||0));
-  const cache=caches.default,key=new Request(`${url.origin}/api/quotes-v6-cache?symbols=${symbols.join(',')}${recent?'&recent='+recent:''}`),cached=await cacheRead(cache,key);if(cached)return cached;
-  let quotesOut=await fetchSpark(symbols);if(recent>=20)quotesOut=Object.fromEntries(Object.entries(quotesOut||{}).map(([k,q])=>[k,q?.bars?.length>recent?{...q,bars:q.bars.slice(-recent),series:(q.series||[]).slice(-recent)}:q]));
-  const response=json({quotes:quotesOut,source:'Yahoo Finance public market data',fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public, max-age=60');return cacheWrite(cache,key,response);
+  const cache=caches.default,key=new Request(`${url.origin}/api/quotes-v7-cache?symbols=${symbols.join(',')}${recent?'&recent='+recent:''}`),cached=await cacheRead(cache,key);if(cached)return cached;
+  let quotesOut=await fetchSpark(symbols);const offDays=await officialDays(liveEnvRef);if(offDays)quotesOut=Object.fromEntries(Object.entries(quotesOut||{}).map(([k,q])=>[k,applyOfficialBars(k,q,offDays)]));if(recent>=20)quotesOut=Object.fromEntries(Object.entries(quotesOut||{}).map(([k,q])=>[k,q?.bars?.length>recent?{...q,bars:q.bars.slice(-recent),series:(q.series||[]).slice(-recent)}:q]));
+  const response=json({quotes:quotesOut,source:'Yahoo Finance public market data；台股近 25 日以證交所／櫃買官方日資料為準',fetchedAt:new Date().toISOString()});response.headers.set('cache-control','public, max-age=60');return cacheWrite(cache,key,response);
 }
 function normalizeIntraday(symbol,response,now=Date.now()){
  const meta=response?.meta||{},quote=response?.indicators?.quote?.[0]||{},timestamps=response?.timestamp||[],tz=meta.exchangeTimezoneName||(/\.(TW|TWO)$/.test(symbol)?'Asia/Taipei':'America/New_York'),open=/\.(TW|TWO)$/.test(symbol)?9*60:9*60+30;
