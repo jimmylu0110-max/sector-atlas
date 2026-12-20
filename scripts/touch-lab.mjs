@@ -74,21 +74,21 @@ const SCENARIOS={
   const after=await page.evaluate(()=>[...document.querySelectorAll('.ind-ov-go')].map(b=>b.dataset.ovSelect));const act2=await page.evaluate(()=>active);
   log(`點 × 移除「${chips[0]}」：剩 ${after.length} 條，選取${act2===act?'不變':'被改了'}`,!after.includes(chips[0])&&act2===act);
  },
- // 焦點實測標籤：點標籤跳出完整原因、不會打開個股；點別處關閉（樣本 tests/fixtures/api/daily-tiers.json）
- async 'focus-trial-tag'(page,f,log){
+ // 焦點實測分組：符合／差一點／剔除 的標題列撐滿寬度、各列保留產業；點標題不會打開個股，按在標題上滑得動（樣本 tests/fixtures/api/daily-tiers.json）
+ async 'focus-trial-groups'(page,f,log){
   await page.evaluate(()=>document.querySelector('[data-momentum-mode="focus"]')?.click());
-  await page.waitForSelector('.trial-tag',{timeout:20000}).catch(()=>{});
-  const n=await page.evaluate(()=>document.querySelectorAll('.trial-tag').length);if(!n)throw new Error('焦點沒有出現實測標籤');
-  await page.evaluate(()=>document.querySelector('.trial-tag').scrollIntoView({block:'center'}));await f.wait(600);
-  if(process.env.TL_DEBUG){const c=await center(page,'.trial-tag');console.log('center',c,await page.evaluate(([x,y])=>{const e=document.elementFromPoint(x,y);window.__clk=[];for(const ev of ['touchstart','pointerdown','pointerup','pointercancel','touchend','click'])document.addEventListener(ev,e2=>__clk.push(ev+':'+(e2.target.className||e2.target.tagName)+(e2.defaultPrevented?'(prevented)':'')),true);return e?.outerHTML.slice(0,120)},c))}
-  const before=await page.evaluate(()=>typeof selectedCompany!=='undefined'?selectedCompany:null);
-  await f.tap(await center(page,'.trial-tag'));await f.wait(700);
-  const pop=await page.evaluate(()=>{const p=document.querySelector('.trial-pop');if(!p)return null;const r=p.getBoundingClientRect();return {text:p.textContent,inView:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}});
-  const after=await page.evaluate(()=>typeof selectedCompany!=='undefined'?selectedCompany:null);
-  if(process.env.TL_DEBUG)console.log(await page.evaluate(()=>window.__clk));
-  log(`點標籤 → 跳出說明（${pop?pop.text.split('\n')[0]:'沒出現'}），完整在畫面內：${pop?.inView}，個股${after===before?'沒被打開':'被打開了'}`,!!pop&&pop.inView&&after===before);
-  await f.tap([20,Math.round((await page.evaluate(()=>innerHeight))*0.3)]);await f.wait(500);
-  const gone=await page.evaluate(()=>!document.querySelector('.trial-pop'));log(`點別處 → 說明${gone?'關閉':'還在'}`,gone);
+  await page.waitForSelector('tr.trial-group',{timeout:20000}).catch(()=>{});
+  const info=await page.evaluate(()=>{const hs=[...document.querySelectorAll('tr.trial-group')],wrap=document.querySelector('.momentum-table-wrap');return {n:hs.length,titles:hs.map(h=>h.querySelector('b')?.textContent),full:hs.every(h=>h.getBoundingClientRect().width>=wrap.clientWidth*0.9),sector:[...document.querySelectorAll('tr[data-momentum-stock] .momentum-sector')].filter(e=>e.offsetHeight>0).length}});
+  if(!info.n)throw new Error('焦點沒有出現分組標題');
+  log(`分組 ${info.n} 組（${info.titles.join('、')}），標題撐滿寬度：${info.full}`,info.full&&info.titles[0]?.startsWith('符合')!==undefined);
+  log(`各列產業有顯示：${info.sector} 列`,info.sector>0);
+  await page.evaluate(()=>document.querySelectorAll('tr.trial-group')[1]?.scrollIntoView({block:'center'})||document.querySelector('tr.trial-group').scrollIntoView({block:'center'}));await f.wait(600);
+  const sel='tr.trial-group:nth-of-type(n) td';const before=await page.evaluate(()=>typeof selectedCompany!=='undefined'?selectedCompany:null);
+  const p=await page.evaluate(()=>{const h=[...document.querySelectorAll('tr.trial-group')].find(x=>{const r=x.getBoundingClientRect();return r.top>60&&r.bottom<innerHeight-80});const r=h.getBoundingClientRect();return [Math.round(r.left+40),Math.round(r.top+r.height/2)]});
+  await f.tap(p);await f.wait(700);const after=await page.evaluate(()=>typeof selectedCompany!=='undefined'?selectedCompany:null);
+  log(`點分組標題：個股${after===before?'沒被打開':'被打開了'}`,after===before);
+  const y0=await page.evaluate(()=>scrollY+(document.querySelector('.momentum-table-wrap')?.scrollTop||0));await f.swipe(p,[p[0],p[1]-250],300);await f.wait(700);
+  const y1=await page.evaluate(()=>scrollY+(document.querySelector('.momentum-table-wrap')?.scrollTop||0));log(`按在標題上往上滑：捲動 ${Math.round(y1-y0)}px`,y1-y0>40);
  },
  // 排行榜上下滑動：不跳動、不卡住
  async 'ranking-scroll'(page,f,log){
