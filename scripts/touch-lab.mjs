@@ -111,6 +111,14 @@ const SCENARIOS={
   log(`再點一次：由大到小 ${desc}，個股${sel1===sel0?'沒被打開':'被打開了'}`,desc&&sel1===sel0);
   await f.wait(300);const c3=await chipAt('');if(!c3)console.log('miss',await page.evaluate(()=>window.__miss),await page.evaluate(()=>JSON.stringify((window.__mut||[]).slice(-12))));await f.tap(c3);await f.wait(1000);
   const g3=await groupsOf(),ranks=await page.evaluate(g=>g.map(x=>dailyTiers.rows[x]?.t?.rank),g3[0].s),inRank=ranks.every((r,k)=>k===0||r>=ranks[k-1]);log(`點「恢復名次排序」：組內依技術名次 ${ranks.join(' ≤ ')}：${inRank}`,inRank);
+  // 切到「排行」再切回「焦點」（用手指點）：排行裡不能殘留焦點的分組列；切回焦點時表格裡只能有焦點名單的股票
+  const tapMode=async m=>{const p=await page.evaluate(m=>{const b=[...document.querySelectorAll(`[data-momentum-mode="${m}"]`)].find(x=>x.getBoundingClientRect().width>0);if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]},m);if(p){await f.tap(p);await f.wait(1500)}return !!p};
+  await tapMode('rank');await f.wait(1500);
+  const leak=await page.evaluate(()=>({mode:momentumMode,extra:document.querySelectorAll('#momentumBoard tr.trial-group,#momentumBoard tr.trial-why').length}));
+  log(`切到「${leak.mode}」：殘留焦點分組列 ${leak.extra} 列`,leak.mode!=='focus'&&leak.extra===0);
+  await tapMode('focus');await f.wait(2500);
+  const back=await page.evaluate(()=>{const rows=[...document.querySelectorAll('#momentumBoard tr[data-momentum-stock]')];return {mode:momentumMode,rows:rows.length,heads:document.querySelectorAll('#momentumBoard tr.trial-group').length,firstIsHead:document.querySelector('#momentumBoard tbody tr')?.classList.contains('trial-group')}});
+  log(`切回焦點：${back.rows} 檔、分組 ${back.heads} 組、第一列是分組標題 ${back.firstIsHead}`,back.mode==='focus'&&back.heads>0&&back.firstIsHead);
  },
  // 排行榜上下滑動：不跳動、不卡住
  async 'ranking-scroll'(page,f,log){

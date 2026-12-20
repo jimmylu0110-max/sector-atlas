@@ -38,7 +38,7 @@
  let trialSort=(()=>{try{return JSON.parse(localStorage.getItem('atlas-focus-trial-sort')||'null')}catch{return null}})();
  function sortBar(){return '<span class="trial-sorts">'+SORTS.map(([k,label])=>{const on=trialSort?.key===k,arrow=on?(trialSort.dir>0?'↑':'↓'):'↕';return `<button type="button" class="trial-sort${on?' on':''}" data-trial-sort="${k}" aria-pressed="${on}">${esc(label)} <i>${arrow}</i></button>`}).join('')+(trialSort?'<button type="button" class="trial-sort" data-trial-sort="">恢復名次排序</button>':'')+'</span>'}
  // 大盤日線（每天收盤後由排程更新）
- let indexDays=null;fetch('/data/index-days.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{indexDays=d?.TWSE||null;if(indexDays&&momentumMode==='focus'&&typeof renderMomentumBoard==='function')renderMomentumBoard()}).catch(()=>{});
+ let indexDays=null;fetch('/data/index-days.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{indexDays=d?.TWSE||null;if(indexDays&&momentumMode==='focus'&&typeof renderMomentumBoard==='function')renderMomentumBoard({userAction:true})}).catch(()=>{});
  function build(){
   const asOf=dailyTiers?.asOf||'',rows=dailyTiers?.rows||{},list=[],counts={pass:0,near:0,out:0,wait:0};
   if(!tiersReady())return last={list,counts,asOf};
@@ -67,6 +67,9 @@
   last.hidden=list.length-rows.length;rows.sort((a,b)=>gk.get(a.co.yahoo)-gk.get(b.co.yahoo));
   return out;
  };
+ // 離開焦點時清掉分組與原因列（有些重畫路徑只搬動原本的列，不會整個表格重建）
+ const trialLayoutPrev=applyRankingLayout;
+ applyRankingLayout=function(...args){const out=trialLayoutPrev.apply(this,args);if(momentumMode!=='focus')momentumBoard?.querySelectorAll('tr.trial-group,tr.trial-why,.trial-note').forEach(n=>n.remove());return out};
  const prevPaint=paintFocusBoard;
  paintFocusBoard=function(){
   prevPaint();
@@ -76,7 +79,10 @@
   const wrap=momentumBoard.querySelector('.momentum-table-wrap');if(!wrap)return;
   wrap.querySelectorAll('.focus-empty').forEach(n=>n.remove());
   if(tiersReady()&&!list.length)wrap.insertAdjacentHTML('afterbegin','<p class="focus-empty">日線資料讀取中，稍候自動顯示。</p>');
-  const by=new Map(list.map(x=>[x.symbol,x])),sizes=new Map();for(const it of list){const k=groupKey(it);sizes.set(k,(sizes.get(k)||0)+1)}
+  const by=new Map(list.map(x=>[x.symbol,x])),sizes=new Map();
+  // 手機會延後重畫：表格可能還是切換前（或資料更新前）的那批股票。只要表格裡有不在焦點名單的列，就先不加分組，等正確的表格畫出來
+  const stockRows=[...wrap.querySelectorAll('tr[data-momentum-stock]')];
+  if(!stockRows.length||stockRows.some(tr=>!by.has(tr.dataset.momentumStock))){wrap.querySelectorAll('tr.trial-group,tr.trial-why').forEach(n=>n.remove());return}for(const it of list){const k=groupKey(it);sizes.set(k,(sizes.get(k)||0)+1)}
   // 排行版面會監看表格增減列並重排，所以標題列只在「不對」時才動，避免互相觸發
   let prev='';const want=[];for(const tr of wrap.querySelectorAll('tr[data-momentum-stock]')){
    const it=by.get(tr.dataset.momentumStock);if(!it)continue;tr.querySelector('.trial-extra')?.remove();
@@ -116,5 +122,5 @@
  document.head.appendChild(st);
  // 主力、大盤資料晚到時重畫一次
  const sig=x=>(x.mkt?.above??'')+x.list.map(i=>i.symbol+i.status+i.miss.map(m=>m.key).join('')+i.warn.length).join(',');
- setInterval(()=>{if(document.hidden||momentumMode!=='focus'||typeof renderMomentumBoard!=='function')return;const before=sig(last),now=build();if(sig(now)!==before)renderMomentumBoard()},8000);
+ setInterval(()=>{if(document.hidden||momentumMode!=='focus'||typeof renderMomentumBoard!=='function')return;const before=sig(last),now=build();if(sig(now)!==before)renderMomentumBoard({userAction:true})},8000);
 })();
