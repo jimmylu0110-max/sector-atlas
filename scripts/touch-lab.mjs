@@ -82,6 +82,8 @@ const SCENARIOS={
   if(!info.n)throw new Error('焦點沒有出現分組標題');
   log(`分組 ${info.n} 組（${info.titles.join('、')}），標題撐滿寬度：${info.full}`,info.full&&info.titles[0]?.startsWith('符合')!==undefined);
   log(`各列產業有顯示：${info.sector} 列`,info.sector>0);
+  const why=await page.evaluate(()=>{let g='',miss=0,n=0;for(const tr of document.querySelectorAll('#momentumBoard tr')){if(tr.classList.contains('trial-group')){g=tr.className;continue}if(!tr.dataset.momentumStock||/trial-g-pass/.test(g))continue;n++;const nx=tr.nextElementSibling;if(!nx?.classList.contains('trial-why')||!nx.textContent.trim())miss++}const w=document.querySelector('tr.trial-why');return {n,miss,full:w?w.getBoundingClientRect().width>=document.querySelector('.momentum-table-wrap').clientWidth*.9:false}});
+  log(`差一點／剔除 ${why.n} 檔，每檔下面都有自己的原因：${why.miss===0}，原因列撐滿寬度：${why.full}`,why.n>0&&why.miss===0&&why.full);
   await page.evaluate(()=>document.querySelectorAll('tr.trial-group')[1]?.scrollIntoView({block:'center'})||document.querySelector('tr.trial-group').scrollIntoView({block:'center'}));await f.wait(600);
   const sel='tr.trial-group:nth-of-type(n) td';const before=await page.evaluate(()=>typeof selectedCompany!=='undefined'?selectedCompany:null);
   const p=await page.evaluate(()=>{const hs=[...document.querySelectorAll('tr.trial-group')],h=hs[1]||hs[0];h.scrollIntoView({block:'center'});const r=h.getBoundingClientRect();return [Math.round(r.left+40),Math.round(r.top+Math.min(18,r.height/2))]});await f.wait(400);

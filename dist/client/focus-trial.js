@@ -1,5 +1,5 @@
-/* 焦點改用「實測條件」（規則在 focus-trial-rule.js）：
-   名單＝收盤技術層級在領先／前段／預備的股票，依 符合 → 差一點 → 剔除 排，每列標出缺哪一項、風險在哪。 */
+/* 焦點改用「實測條件」規則 A（規則在 focus-trial-rule.js，回測後選定）：
+   名單＝收盤技術層級在領先／前段／預備的股票，依 符合 → 差一點 → 剔除 分組；差一點、剔除的每檔下面寫出自己的原因；大盤在 20 日線下時整批暫停進場。 */
 (()=>{
  let groupMap=null,groupMapSize=0,last={list:[],counts:{pass:0,near:0,out:0},asOf:''};
  const tierOf=s=>dailyTiers?.rows?.[s];
@@ -18,24 +18,27 @@
   const pts=[...(r.history||[]),{date:r.date,value:r.value}].filter(p=>p.date<=asOf&&Number.isFinite(p.value)).sort((a,b)=>a.date<b.date?-1:1).slice(-5);
   return pts.length?pts.reduce((s,p)=>s+p.value,0):null;
  }
- // 分組用的主要原因：致命項在前（波動、追高、降級、趨勢、成交額），其次是板塊、籌碼、起漲已久
- const ORDER=['vol','ext','剛降級','trend','liq','sector','chip','tech'];
- function reasonOrder(key,short){if(!key)return -1;const i=ORDER.indexOf(short==='剛降級'?'剛降級':key);return i<0?99:i}
- const GROUP_NOTE={vol:'每日波動超過 5%，7% 停損很容易被正常震盪洗出場',ext:'已比突破點高 7% 以上，停損價沒有支撐保護',剛降級:'技術層級剛降級，動能正在轉弱',trend:'延續分太低或跌破 60 日線，趨勢不健康',liq:'20 日平均成交額不到 3,000 萬，停損時可能賣不掉',sector:'所屬板塊沒有升溫，比較像單打獨鬥，續航較弱',chip:'籌碼和主力都沒跟上，只有價格在漲，容易假突破',tech:'起漲已經一段時間，進場位置偏晚'};
- function groupKey(it){return it.status+'|'+(it.main?(it.main.short==='剛降級'?'剛降級':it.main.key):'')}
+ // 分組用的主要原因：致命項在前（追高、剛降級、跌破 60 日線、成交額、技術未進前三級），其次是起漲已久、籌碼
+ const ORDER=['ext','down','trend','liq','tech!','tech','chip'];
+ function reasonOrder(key,short,fatal){if(!key)return -1;const i=ORDER.indexOf(key==='tech'&&fatal?'tech!':key);return i<0?99:i}
+ const GROUP_NOTE={ext:'已比突破點高 15% 以上，停損價離支撐太遠',down:'技術層級剛降級，動能正在轉弱',trend:'收盤在 60 日線下，趨勢轉弱',liq:'20 日平均成交額不到 3,000 萬，停損時可能賣不在預期價位','tech!':'技術層級不在前三級',tech:'在這一級超過 10 天，進場位置偏晚',chip:'籌碼和主力都沒跟上，只有價格在漲，容易假突破'};
+ function mainKey(m){return m?(m.key==='tech'&&m.fatal?'tech!':m.key):''}
+ function groupKey(it){return it.status+'|'+mainKey(it.main)}
  function groupHead(it,n){
-  if(it.status==='pass')return `<b>符合</b>　下列條件全部通過 · ${n} 檔`;
-  const k=it.main?.short==='剛降級'?'剛降級':it.main?.key;
+  if(it.status==='pass'){const m=last.mkt;const mk=!m?'':m.above?`大盤：加權 ${Math.round(m.close).toLocaleString()} 在 20 日線上（${m.gap>=0?'+':''}${m.gap.toFixed(1)}%），可以進場`:`大盤：加權 ${Math.round(m.close).toLocaleString()} 在 20 日線下（${m.gap.toFixed(1)}%），<b>暫停進場</b>，等站回 20 日線`;return `<b>符合${m&&!m.above?'（暫停進場）':''}</b>　下列條件全部通過 · ${n} 檔${mk?`<span class="trial-mkt${m.above?'':' off'}">${mk}</span>`:''}`}
+  const k=mainKey(it.main);
   return `<b>${it.status==='near'?'差一點':'剔除'}・${esc(it.main?.short||'')}</b>　${esc(GROUP_NOTE[k]||'')} · ${n} 檔${it.status==='out'?'（同組有些還有其他問題）':''}`;
  }
  // 排行表第一欄有固定寬度（含 !important），標題列用行內 important 撐滿可見寬度並固定在左側
  function fullWidth(h,wrap){const w=Math.max(200,wrap.clientWidth-2)+'px',set=(el,css)=>{for(const [k,v] of Object.entries(css))if(el.style.getPropertyValue(k)!==v)el.style.setProperty(k,v,'important')};
   set(h,{display:'block',width:w,'max-width':w,'min-width':w,height:'auto','max-height':'none','min-height':'0',position:'sticky',left:'0'});
   const td=h.firstElementChild;if(td)set(td,{display:'block',width:w,'max-width':w,'min-width':w,height:'auto','max-height':'none',overflow:'visible','white-space':'normal'})}
- // 「符合」標題列上的七項條件，點一下依該項排序（各組內排序，分組不變）；再點一次反向
- const SORTS=[['turn','成交額 ≥ 3,000 萬',-1],['cont','延續分 ≥ 55',-1],['tech','技術剛晉級（名次）',1],['chip','籌碼前 200（名次）',1],['mf','或主力 5 日買超',-1],['sector','板塊升溫（相對大盤）',-1],['vol','每日波動 ≤ 3.5%',1],['ext','離突破點 ≤ +7%',1]];
+ // 「符合」標題列上的條件，點一下依該項排序（各組內排序，分組不變）；再點一次反向。大盤是整體條件，不排序，點一下依該項排序（各組內排序，分組不變）；再點一次反向
+ const SORTS=[['turn','成交額 ≥ 3,000 萬',-1],['tech','技術前三級・10 天內（名次）',1],['chip','籌碼前 200（名次）',1],['mf','或主力 5 日買超',-1],['ext','離突破點 ≤ +15%',1],['vol','波動（大要少買）',1]];
  let trialSort=(()=>{try{return JSON.parse(localStorage.getItem('atlas-focus-trial-sort')||'null')}catch{return null}})();
  function sortBar(){return '<span class="trial-sorts">'+SORTS.map(([k,label])=>{const on=trialSort?.key===k,arrow=on?(trialSort.dir>0?'↑':'↓'):'↕';return `<button type="button" class="trial-sort${on?' on':''}" data-trial-sort="${k}" aria-pressed="${on}">${esc(label)} <i>${arrow}</i></button>`}).join('')+(trialSort?'<button type="button" class="trial-sort" data-trial-sort="">恢復名次排序</button>':'')+'</span>'}
+ // 大盤日線（每天收盤後由排程更新）
+ let indexDays=null;fetch('/data/index-days.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{indexDays=d?.TWSE||null;if(indexDays&&momentumMode==='focus'&&typeof renderMomentumBoard==='function')renderMomentumBoard()}).catch(()=>{});
  function build(){
   const asOf=dailyTiers?.asOf||'',rows=dailyTiers?.rows||{},list=[],counts={pass:0,near:0,out:0,wait:0};
   if(!tiersReady())return last={list,counts,asOf};
@@ -44,13 +47,12 @@
    const co=typeof companyForSymbol==='function'?companyForSymbol(sym):null,bars=co?quoteFor(co)?.bars:null;
    const ps=focusTrialPriceStats((bars||[]).filter(b=>!asOf||String(b.date).slice(0,10)<=asOf));
    if(!ps){counts.wait++;continue}
-   const sec=sectorState(sym)||{state:null,rel:null};
-   const j=focusTrialJudge({...ps,cont:r.cont?.score,broken:!!r.cont?.broken,tier:t.tier,tmove:t.move,tdays:t.days,crank:r.c?.rank,mf5:mf5(sym,asOf),sector:sec.state});
-   counts[j.status]++;list.push({symbol:sym,rank:t.rank,...j,v:{turn:ps.turn20,cont:r.cont?.score,tech:t.rank,chip:r.c?.rank,mf:mf5(sym,asOf),sector:sec.rel,vol:ps.atr,ext:ps.ext}});
+   const m5=mf5(sym,asOf),j=focusTrialJudge({...ps,broken:r.cont?.broken==null?ps.below60:!!r.cont.broken,tier:t.tier,tmove:t.move,tdays:t.days,crank:r.c?.rank,mf5:m5});
+   counts[j.status]++;list.push({symbol:sym,rank:t.rank,...j,v:{turn:ps.turn20,tech:t.rank,chip:r.c?.rank,mf:m5,vol:ps.atr,ext:ps.ext}});
   }
-  for(const it of list)it.main=[...it.miss].sort((a,b)=>reasonOrder(a.key,a.short)-reasonOrder(b.key,b.short))[0]||null;
-  const w={pass:0,near:1,out:2};list.sort((a,b)=>w[a.status]-w[b.status]||reasonOrder(a.main?.key,a.main?.short)-reasonOrder(b.main?.key,b.main?.short)||a.rank-b.rank);
-  return last={list,counts,asOf};
+  for(const it of list)it.main=[...it.miss].sort((a,b)=>reasonOrder(a.key,a.short,a.fatal)-reasonOrder(b.key,b.short,b.fatal))[0]||null;
+  const w={pass:0,near:1,out:2};list.sort((a,b)=>w[a.status]-w[b.status]||reasonOrder(a.main?.key,a.main?.short,a.main?.fatal)-reasonOrder(b.main?.key,b.main?.short,b.main?.fatal)||a.rank-b.rank);
+  return last={list,counts,asOf,mkt:typeof focusTrialMarket==='function'&&indexDays?focusTrialMarket(indexDays,asOf):null,hidden:last.hidden};
  }
  const trialSortPrev=sortRankingRows;
  sortRankingRows=function(rows,scope,defaultSort){
@@ -70,24 +72,23 @@
   prevPaint();
   const {list,counts,asOf}=last.asOf===dailyTiers?.asOf&&last.list.length?last:build();
   const sub=momentumBoard.querySelector('.momentum-title-line small');
-  if(sub)sub.textContent=asOf?`${asOf} 收盤 · 實測條件：符合 ${counts.pass}／差一點 ${counts.near}／剔除 ${counts.out}`:'每日收盤後產生';
+  const mk=last.mkt;if(sub)sub.textContent=asOf?`${asOf} 收盤 · 符合 ${counts.pass}／差一點 ${counts.near}／剔除 ${counts.out}${mk?` · 大盤${mk.above?'在 20 日線上':'在 20 日線下，暫停進場'}`:''}`:'每日收盤後產生';
   const wrap=momentumBoard.querySelector('.momentum-table-wrap');if(!wrap)return;
   wrap.querySelectorAll('.focus-empty').forEach(n=>n.remove());
   if(tiersReady()&&!list.length)wrap.insertAdjacentHTML('afterbegin','<p class="focus-empty">日線資料讀取中，稍候自動顯示。</p>');
   const by=new Map(list.map(x=>[x.symbol,x])),sizes=new Map();for(const it of list){const k=groupKey(it);sizes.set(k,(sizes.get(k)||0)+1)}
   // 排行版面會監看表格增減列並重排，所以標題列只在「不對」時才動，避免互相觸發
   let prev='';const want=[];for(const tr of wrap.querySelectorAll('tr[data-momentum-stock]')){
-   const it=by.get(tr.dataset.momentumStock);if(!it)continue;
-   // 小字顯示這檔另外還缺哪些（不含分組標題那一項）
-   const others=it.miss.filter(m=>m!==it.main).map(m=>m.short).concat(it.warn.map(m=>m.short)),cell=tr.querySelector('.rank-identity-layout');
-   if(cell){const old=cell.querySelector('.trial-extra'),txt=others.length?'另：'+others.join('、'):'';if((old?.textContent||'')!==txt){old?.remove();if(txt){cell.insertAdjacentHTML('beforeend',`<small class="trial-extra">${esc(txt)}</small>`);if(cell.scrollHeight>cell.clientHeight+1)cell.querySelector('.trial-extra')?.remove()}}}
-   const k=groupKey(it);if(k===prev)continue;prev=k;want.push({tr,cls:'trial-g-'+it.status,html:groupHead(it,sizes.get(k))+(want.length?'':sortBar())+(want.length||!last.hidden?'':`<span class="trial-hidden">目前的篩選條件藏掉 ${last.hidden} 檔</span>`)});
+   const it=by.get(tr.dataset.momentumStock);if(!it)continue;tr.querySelector('.trial-extra')?.remove();
+   const k=groupKey(it);if(k!==prev){prev=k;want.push({tr,where:'before',cls:'trial-group trial-g-'+it.status,html:groupHead(it,sizes.get(k))+(want.some(w=>w.where==='before')?'':sortBar())+(want.length||!last.hidden?'':`<span class="trial-hidden">目前的篩選條件藏掉 ${last.hidden} 檔</span>`)})}
+   // 每檔自己的原因（差一點、剔除寫缺哪些；符合的只寫提醒）
+   const parts=it.miss.map(m=>`<b>${esc(m.short)}</b>：${esc(m.text)}`).concat(it.warn.map(m=>`<b class="w">${esc(m.short)}</b>：${esc(m.text)}`));
+   if(parts.length)want.push({tr,where:'after',cls:'trial-why trial-w-'+it.status,html:parts.join('<br>')});
   }
-  wrap.style.setProperty('--trial-w',Math.max(200,wrap.clientWidth-2)+'px');
-  const have=[...wrap.querySelectorAll('tr.trial-group')];
-  const ok=have.length===want.length&&want.every((w,i)=>have[i].nextElementSibling===w.tr&&have[i].firstElementChild?.innerHTML===w.html&&have[i].classList.contains(w.cls));
-  if(!ok){have.forEach(n=>n.remove());for(const w of want){const h=document.createElement('tr');h.className='momentum-outside-sep trial-group '+w.cls;h.innerHTML=`<td colspan="99">${w.html}</td>`;fullWidth(h,wrap);w.tr.before(h)}}else have.forEach(h=>fullWidth(h,wrap))
-  if(!wrap.querySelector('.trial-note'))wrap.insertAdjacentHTML('beforeend','<details class="trial-note"><summary>實測條件說明（做多、7% 停損、移動停利）</summary><ol><li>20 日平均成交額 3,000 萬以上</li><li>延續分 55 以上、沒跌破 60 日線</li><li>技術層級前段／預備且剛晉級或第 5 天內（領先只收前 3 天，剛降級不收）</li><li>籌碼前 200 名，或主力近 5 日買超</li><li>所屬板塊升溫或強勢延續</li><li>每日平均波動 3.5% 以下（3.5–5% 要少買，超過 5% 剔除）</li><li>離前 20 日高點（突破點）不超過 +7%</li></ol><p>全部通過＝符合；只差一項且不是致命項＝差一點；其餘＝剔除。依收盤資料，篩選用，不是買進建議。</p></details>');
+  const have=[...wrap.querySelectorAll('tr.trial-group,tr.trial-why')];
+  const ok=have.length===want.length&&want.every((w,i)=>(w.where==='before'?have[i].nextElementSibling===w.tr:have[i].previousElementSibling===w.tr)&&have[i].firstElementChild?.innerHTML===w.html&&have[i].className==='momentum-outside-sep '+w.cls);
+  if(!ok){have.forEach(n=>n.remove());for(const w of want){const h=document.createElement('tr');h.className='momentum-outside-sep '+w.cls;h.innerHTML=`<td colspan="99">${w.html}</td>`;fullWidth(h,wrap);w.tr[w.where](h)}}else have.forEach(h=>fullWidth(h,wrap));
+  if(!wrap.querySelector('.trial-note'))wrap.insertAdjacentHTML('beforeend','<details class="trial-note"><summary>實測條件說明（規則 A，回測後選定）</summary><p><b>進場</b>（收盤判斷，隔天開盤買；開高超過 3% 不追）</p><ol><li>大盤：加權指數在 20 日線上；在線下時暫停進場</li><li>20 日平均成交額 3,000 萬以上</li><li>沒跌破 60 日線</li><li>技術層級在領先／前段／預備，進這一級 10 天內，不是剛降級</li><li>籌碼前 200 名，或主力近 5 日買超</li><li>離前 20 日高點（突破點）不超過 +15%</li></ol><p><b>出場</b>：收盤跌破買進價 7% 停損；賺 10% 後收盤跌破近 10 日低點；跌破 60 日線。</p><p>2025/12–2026/12 全市場回測（資金分 10 份）：12–6 月 +273%、最大回落 −14%；7–12 月 +29%、最大回落 −7%。延續分、板塊升溫、波動上限在回測裡沒有幫助，已拿掉；每日波動超過 5% 只提醒少買。全部通過＝符合；只差一項且不是致命項＝差一點；其餘＝剔除。回測不代表未來，也不是買進建議。</p></details>');
  };
  // 排行表有自己的觸控處理（點兩下開個股等），手機上按鈕收不到 click；改由「按下→沒移動就放開」判斷點擊
  let sortDown=null,sortAt=0;const chipOf=e=>e.target.closest?.('[data-trial-sort]');
@@ -111,9 +112,9 @@
   // 排行榜平常會延後重畫（手機防跳動）；使用者按的排序要立刻生效
   try{rankingLastInteraction=Date.now()}catch{}renderMomentumBoard({userAction:true})}
  const st=document.createElement('style');
- st.textContent='.momentum-table tr.trial-group{display:block!important;height:auto!important;max-height:none!important}.momentum-table tr.trial-group>td{position:sticky!important;left:0!important;display:block!important;width:var(--trial-w,100%)!important;max-width:none!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important;white-space:normal!important;font-size:12px!important;font-weight:500!important}.trial-group td{line-height:1.45}.trial-group b{margin-right:4px}.trial-g-pass td{color:var(--rise,#e5484d)!important;border-top-color:var(--rise,#e5484d)!important;background:rgba(229,72,77,.08)!important}.trial-g-near td{color:#d9a441!important;border-top-color:#d9a441!important;background:rgba(217,164,65,.09)!important}.trial-g-out td{color:var(--sub,#8a94a6)!important;border-top-color:var(--edge,#3a4656)!important;background:rgba(138,148,166,.07)!important;font-weight:600!important}.trial-sorts{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.trial-group .trial-sort{font:inherit!important;font-size:11px!important;font-weight:600!important;padding:3px 8px!important;min-height:26px!important;border-radius:999px!important;border:1px solid currentColor!important;background:transparent!important;color:inherit!important;cursor:pointer;opacity:.85;touch-action:manipulation;line-height:1.4!important}.trial-group .trial-sort.on{background:rgba(229,72,77,.22)!important;opacity:1}.trial-sort i{font-style:normal}.trial-hidden{display:block;margin-top:4px;color:#d9a441;font-size:11px}.trial-extra{color:#d9a441!important;font-size:10px!important;line-height:1.2}.trial-note{margin:10px 4px;font-size:.82em;color:var(--muted,#8a94a6)}.trial-note ol{margin:6px 0 6px 18px;padding:0}.trial-note summary{cursor:pointer}';
+ st.textContent='.momentum-table tr.trial-group{display:block!important;height:auto!important;max-height:none!important}.momentum-table tr.trial-group>td{position:sticky!important;left:0!important;display:block!important;width:var(--trial-w,100%)!important;max-width:none!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important;white-space:normal!important;font-size:12px!important;font-weight:500!important}.trial-group td{line-height:1.45}.trial-group b{margin-right:4px}.trial-g-pass td{color:var(--rise,#e5484d)!important;border-top-color:var(--rise,#e5484d)!important;background:rgba(229,72,77,.08)!important}.trial-g-near td{color:#d9a441!important;border-top-color:#d9a441!important;background:rgba(217,164,65,.09)!important}.trial-g-out td{color:var(--sub,#8a94a6)!important;border-top-color:var(--edge,#3a4656)!important;background:rgba(138,148,166,.07)!important;font-weight:600!important}.trial-sorts{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.trial-group .trial-sort{font:inherit!important;font-size:11px!important;font-weight:600!important;padding:3px 8px!important;min-height:26px!important;border-radius:999px!important;border:1px solid currentColor!important;background:transparent!important;color:inherit!important;cursor:pointer;opacity:.85;touch-action:manipulation;line-height:1.4!important}.trial-group .trial-sort.on{background:rgba(229,72,77,.22)!important;opacity:1}.trial-sort i{font-style:normal}.trial-hidden{display:block;margin-top:4px;color:#d9a441;font-size:11px}.trial-mkt{display:block;margin-top:4px;font-weight:600;color:var(--rise,#e5484d)}.trial-mkt.off{color:#d9a441}.trial-why>td{font-size:11px!important;line-height:1.5!important;padding:3px 10px 6px 28px!important;font-weight:400!important;color:var(--sub,#9aa4b2)!important;background:rgba(138,148,166,.05)!important;border-top:0!important}.trial-why b{color:var(--ink,#e6edf3);font-weight:600}.trial-w-near b{color:#d9a441}.trial-why b.w{color:#d9a441}.trial-extra{color:#d9a441!important;font-size:10px!important;line-height:1.2}.trial-note{margin:10px 4px;font-size:.82em;color:var(--muted,#8a94a6)}.trial-note ol{margin:6px 0 6px 18px;padding:0}.trial-note summary{cursor:pointer}';
  document.head.appendChild(st);
- // 板塊、主力資料晚到時重畫一次
- const sig=x=>x.list.map(i=>i.symbol+i.status+i.miss.map(m=>m.key).join('')+i.warn.length).join(',');
+ // 主力、大盤資料晚到時重畫一次
+ const sig=x=>(x.mkt?.above??'')+x.list.map(i=>i.symbol+i.status+i.miss.map(m=>m.key).join('')+i.warn.length).join(',');
  setInterval(()=>{if(document.hidden||momentumMode!=='focus'||typeof renderMomentumBoard!=='function')return;const before=sig(last),now=build();if(sig(now)!==before)renderMomentumBoard()},8000);
 })();
