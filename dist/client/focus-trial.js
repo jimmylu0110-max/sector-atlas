@@ -25,7 +25,9 @@
  function mainKey(m){return m?(m.key==='tech'&&m.fatal?'tech!':m.key):''}
  function groupKey(it){return it.status+'|'+mainKey(it.main)}
  function groupHead(it,n){
-  if(it.status==='pass'){const m=last.mkt;const mk=!m?'':m.above?`大盤：加權 ${Math.round(m.close).toLocaleString()} 在 20 日線上（${m.gap>=0?'+':''}${m.gap.toFixed(1)}%），可以進場`:`大盤：加權 ${Math.round(m.close).toLocaleString()} 在 20 日線下（${m.gap.toFixed(1)}%），<b>暫停進場</b>，等站回 20 日線`;return `<b>符合${m&&!m.above?'（暫停進場）':''}</b>　下列條件全部通過 · ${n} 檔${mk?`<span class="trial-mkt${m.above?'':' off'}">${mk}</span>`:''}`}
+  if(it.status==='pass'){const m=last.mkt,need=m?(m.ma20/m.close-1)*100:0;
+   if(m&&!m.above)return `<b>準備名單（等大盤）</b>　除了大盤，其他條件全部通過 · ${n} 檔<span class="trial-mkt off">大盤：加權 ${Math.round(m.close).toLocaleString()}，20 日線約 ${Math.round(m.ma20).toLocaleString()}，還差 +${need.toFixed(1)}%。收盤站上 20 日線，這組就變成「可以進場」</span>`;
+   return `<b>符合・可以進場</b>　條件全部通過 · ${n} 檔${m?`<span class="trial-mkt">大盤：加權 ${Math.round(m.close).toLocaleString()} 在 20 日線（約 ${Math.round(m.ma20).toLocaleString()}）上，+${m.gap.toFixed(1)}%</span>`:''}`}
   const k=mainKey(it.main);
   return `<b>${it.status==='near'?'差一點':'剔除'}・${esc(it.main?.short||'')}</b>　${esc(GROUP_NOTE[k]||'')} · ${n} 檔${it.status==='out'?'（同組有些還有其他問題）':''}`;
  }
@@ -75,7 +77,7 @@
   prevPaint();
   const {list,counts,asOf}=last.asOf===dailyTiers?.asOf&&last.list.length?last:build();
   const sub=momentumBoard.querySelector('.momentum-title-line small');
-  const mk=last.mkt;if(sub)sub.textContent=asOf?`${asOf} 收盤 · 符合 ${counts.pass}／差一點 ${counts.near}／剔除 ${counts.out}${mk?` · 大盤${mk.above?'在 20 日線上':'在 20 日線下，暫停進場'}`:''}`:'每日收盤後產生';
+  const mk=last.mkt;if(sub)sub.textContent=asOf?`${asOf} 收盤 · 符合 ${counts.pass}／差一點 ${counts.near}／剔除 ${counts.out}${mk?(mk.above?' · 大盤在 20 日線上':' · 大盤在 20 日線下，符合的先列為準備名單'):''}`:'每日收盤後產生';
   const wrap=momentumBoard.querySelector('.momentum-table-wrap');if(!wrap)return;
   wrap.querySelectorAll('.focus-empty').forEach(n=>n.remove());
   if(tiersReady()&&!list.length)wrap.insertAdjacentHTML('afterbegin','<p class="focus-empty">日線資料讀取中，稍候自動顯示。</p>');
