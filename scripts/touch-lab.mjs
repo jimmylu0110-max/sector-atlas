@@ -74,6 +74,22 @@ const SCENARIOS={
   const after=await page.evaluate(()=>[...document.querySelectorAll('.ind-ov-go')].map(b=>b.dataset.ovSelect));const act2=await page.evaluate(()=>active);
   log(`點 × 移除「${chips[0]}」：剩 ${after.length} 條，選取${act2===act?'不變':'被改了'}`,!after.includes(chips[0])&&act2===act);
  },
+ // 焦點實測標籤：點標籤跳出完整原因、不會打開個股；點別處關閉（樣本 tests/fixtures/api/daily-tiers.json）
+ async 'focus-trial-tag'(page,f,log){
+  await page.evaluate(()=>document.querySelector('[data-momentum-mode="focus"]')?.click());
+  await page.waitForSelector('.trial-tag',{timeout:20000}).catch(()=>{});
+  const n=await page.evaluate(()=>document.querySelectorAll('.trial-tag').length);if(!n)throw new Error('焦點沒有出現實測標籤');
+  await page.evaluate(()=>document.querySelector('.trial-tag').scrollIntoView({block:'center'}));await f.wait(600);
+  if(process.env.TL_DEBUG){const c=await center(page,'.trial-tag');console.log('center',c,await page.evaluate(([x,y])=>{const e=document.elementFromPoint(x,y);window.__clk=[];for(const ev of ['touchstart','pointerdown','pointerup','pointercancel','touchend','click'])document.addEventListener(ev,e2=>__clk.push(ev+':'+(e2.target.className||e2.target.tagName)+(e2.defaultPrevented?'(prevented)':'')),true);return e?.outerHTML.slice(0,120)},c))}
+  const before=await page.evaluate(()=>typeof selectedCompany!=='undefined'?selectedCompany:null);
+  await f.tap(await center(page,'.trial-tag'));await f.wait(700);
+  const pop=await page.evaluate(()=>{const p=document.querySelector('.trial-pop');if(!p)return null;const r=p.getBoundingClientRect();return {text:p.textContent,inView:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}});
+  const after=await page.evaluate(()=>typeof selectedCompany!=='undefined'?selectedCompany:null);
+  if(process.env.TL_DEBUG)console.log(await page.evaluate(()=>window.__clk));
+  log(`點標籤 → 跳出說明（${pop?pop.text.split('\n')[0]:'沒出現'}），完整在畫面內：${pop?.inView}，個股${after===before?'沒被打開':'被打開了'}`,!!pop&&pop.inView&&after===before);
+  await f.tap([20,Math.round((await page.evaluate(()=>innerHeight))*0.3)]);await f.wait(500);
+  const gone=await page.evaluate(()=>!document.querySelector('.trial-pop'));log(`點別處 → 說明${gone?'關閉':'還在'}`,gone);
+ },
  // 排行榜上下滑動：不跳動、不卡住
  async 'ranking-scroll'(page,f,log){
   const box=await page.evaluate(()=>{const w=document.querySelector('.momentum-table-wrap')||document.scrollingElement;const r=(w.getBoundingClientRect?w.getBoundingClientRect():{left:0,top:0,width:innerWidth,height:innerHeight});return [r.left+Math.min(r.width,innerWidth)/2,Math.min(innerHeight-80,r.top+r.height/2)]});
