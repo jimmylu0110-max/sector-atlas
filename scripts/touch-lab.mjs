@@ -60,6 +60,20 @@ const SCENARIOS={
   const c2=await center(page,S+' .frame-box',1);const editsBefore=await page.evaluate(()=>document.querySelector('.ranking-options-dialog [aria-pressed="true"],.ranking-options-dialog .frame-active')?.outerHTML||'');
   await f.tap(c2);await f.wait(400);const tapOk=await page.evaluate(()=>!!document.querySelector('.ranking-options-dialog[open]'));log('點一下不會關掉設定',tapOk);
  },
+ // 產業地圖疊圖標籤：點名稱＝選取該板塊（同在地圖上點），點 × 只移除那條線
+ async 'overlay-chip'(page,f,log){
+  await page.evaluate(()=>{[...document.querySelectorAll('button,a')].find(b=>b.textContent.trim()==='產業地圖')?.click()});await f.wait(1500);
+  await page.waitForSelector('.ind-ov-go',{timeout:15000}).catch(()=>{});
+  const chips=await page.evaluate(()=>[...document.querySelectorAll('.ind-ov-go')].map(b=>b.dataset.ovSelect));
+  if(chips.length<2)throw new Error('疊圖標籤少於 2 個：'+chips.length);
+  const target=chips[1];const p=await center(page,`.ind-ov-go[data-ov-select="${target}"]`);
+  await f.tap(p);await f.wait(1200);
+  const act=await page.evaluate(()=>typeof active!=='undefined'?active:null);
+  log(`點標籤「${target}」→ 地圖選到「${act}」`,act===target);
+  const x=await center(page,`.ind-ov-x[data-ov-remove="${chips[0]}"]`);await f.tap(x);await f.wait(900);
+  const after=await page.evaluate(()=>[...document.querySelectorAll('.ind-ov-go')].map(b=>b.dataset.ovSelect));const act2=await page.evaluate(()=>active);
+  log(`點 × 移除「${chips[0]}」：剩 ${after.length} 條，選取${act2===act?'不變':'被改了'}`,!after.includes(chips[0])&&act2===act);
+ },
  // 排行榜上下滑動：不跳動、不卡住
  async 'ranking-scroll'(page,f,log){
   const box=await page.evaluate(()=>{const w=document.querySelector('.momentum-table-wrap')||document.scrollingElement;const r=(w.getBoundingClientRect?w.getBoundingClientRect():{left:0,top:0,width:innerWidth,height:innerHeight});return [r.left+Math.min(r.width,innerWidth)/2,Math.min(innerHeight-80,r.top+r.height/2)]});

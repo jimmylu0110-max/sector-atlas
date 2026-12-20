@@ -26,7 +26,7 @@
   const months=[];let last='';dates.forEach((d,k)=>{const m=d.slice(0,7);if(m!==last){last=m;if(k>0&&(dates.length<=130||Number(d.slice(5,7))%3===1))months.push(`<text x="${X(k).toFixed(1)}" y="${H-6}" text-anchor="middle" class="ind-ov-ax">${d.slice(2,4)}/${d.slice(5,7)}</text>`)}});
   const paths=lines.map(l=>`<path d="${l.pts.map((v,k)=>(k?'L':'M')+X(k).toFixed(1)+' '+Y(v).toFixed(1)).join('')}" stroke="${l.color}" fill="none" stroke-width="1.8" vector-effect="non-scaling-stroke"/>`).join('');
   const base=`<line x1="${P.l}" x2="${W-P.r}" y1="${Y(100).toFixed(1)}" y2="${Y(100).toFixed(1)}" class="ind-ov-base"/>`;
-  const legend=lines.map(l=>{const ch=l.pts.at(-1)-100;return `<button type="button" class="ind-ov-leg" data-ov-remove="${E(l.id)}" title="點一下移除"><i style="background:${l.color}"></i>${E(l.name)} <b class="${ch>=0?'positive':'negative'}">${ch>=0?'+':''}${ch.toFixed(1)}%</b> ×</button>`}).join('');
+  const legend=lines.map(l=>{const ch=l.pts.at(-1)-100;return `<span class="ind-ov-leg"><button type="button" class="ind-ov-go" data-ov-select="${E(l.id)}" title="打開「${E(l.name)}」板塊（同在地圖上點它）"><i style="background:${l.color}"></i>${E(l.name)} <b class="${ch>=0?'positive':'negative'}">${ch>=0?'+':''}${ch.toFixed(1)}%</b></button><button type="button" class="ind-ov-x" data-ov-remove="${E(l.id)}" title="從疊圖移除" aria-label="從疊圖移除${E(l.name)}">×</button></span>`}).join('');
   box._chart={lines,dates,X,Y,W,H,P};
   return `<div class="ind-ov-legend">${legend}</div><div class="ind-ov-plot"><svg viewBox="0 0 ${W} ${H}" data-ov-svg>${ticks.join('')}${base}${months.join('')}${paths}<line class="ind-ov-cursor" x1="0" x2="0" y1="${P.t}" y2="${H-P.b}" style="display:none"/></svg><div class="ind-ov-tip" hidden></div></div>`;
  }
@@ -46,6 +46,8 @@
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.ovPeriod){pref.period=Number(t.dataset.ovPeriod);save();render()}
   else if(t.dataset.ovRel){pref.rel=t.dataset.ovRel==='1';save();render()}
+  // 點標籤名稱＝在地圖上點那個板塊；地圖上看不到時直接選取該板塊
+  else if(t.dataset.ovSelect){const id=t.dataset.ovSelect,node=document.querySelector(`#cards [data-chain="${CSS.escape(id)}"]`);if(node){node.scrollIntoView({block:'nearest',inline:'nearest'});node.click()}else if(typeof chain!=='undefined'&&chain.some(c=>c.id===id)){active=id;selectedCompany=null;renderAll()}}
   else if(t.dataset.ovRemove){pref.sel[fam()]=selected().filter(id=>id!==t.dataset.ovRemove);save();render()}
   else if('ovReset' in t.dataset){delete pref.sel[fam()];save();render()}
  });
@@ -68,7 +70,8 @@
 .ind-ov-seg button{font:inherit;font-size:12px;padding:3px 9px;border:0;background:transparent;color:inherit;cursor:pointer}.ind-ov-seg button[aria-pressed="true"]{background:var(--accent,#166b69);color:#fff}
 .ind-ov-bar select,.ind-ov-bar>button{font:inherit;font-size:12px;padding:3px 8px;border-radius:8px;border:1px solid var(--edge,rgba(120,140,150,.4));background:transparent;color:inherit}
 .ind-ov-legend{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 4px}
-.ind-ov-leg{font:inherit;font-size:12px;display:inline-flex;gap:5px;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid var(--edge,rgba(120,140,150,.35));background:transparent;color:inherit;cursor:pointer}
+.ind-ov-leg{font:inherit;font-size:12px;display:inline-flex;gap:5px;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid var(--edge,rgba(120,140,150,.35));background:transparent;color:inherit;cursor:default;padding:0 2px 0 0}
+.ind-ov-go,.ind-ov-x{all:unset;cursor:pointer;display:inline-flex;gap:5px;align-items:center;font-size:12px}.ind-ov-go{padding:2px 4px 2px 8px;border-radius:999px}.ind-ov-go:hover{text-decoration:underline}.ind-ov-x{padding:2px 7px 2px 4px;opacity:.65}.ind-ov-x:hover{opacity:1}.ind-ov-go:focus-visible,.ind-ov-x:focus-visible{outline:2px solid var(--accent,#168982);border-radius:999px}
 .ind-ov-leg i{width:10px;height:3px;display:inline-block;border-radius:2px}
 .ind-ov-plot{position:relative}.ind-ov-plot svg{width:100%;height:230px;display:block;touch-action:pan-y}
 .ind-ov-grid{stroke:rgba(120,140,150,.18)}.ind-ov-base{stroke:rgba(120,140,150,.6);stroke-dasharray:4 4}.ind-ov-cursor{stroke:rgba(120,140,150,.7)}
