@@ -80,7 +80,7 @@ const SCENARIOS={
   await page.waitForSelector('tr.trial-group',{timeout:20000}).catch(()=>{});
   const info=await page.evaluate(()=>{const hs=[...document.querySelectorAll('tr.trial-group')],wrap=document.querySelector('.momentum-table-wrap');return {n:hs.length,titles:hs.map(h=>h.querySelector('b')?.textContent),full:hs.every(h=>h.getBoundingClientRect().width>=wrap.clientWidth*0.9),sector:[...document.querySelectorAll('tr[data-momentum-stock] .momentum-sector')].filter(e=>e.offsetHeight>0).length}});
   if(!info.n)throw new Error('焦點沒有出現分組標題');
-  log(`分組 ${info.n} 組（${info.titles.join('、')}），標題撐滿寬度：${info.full}`,info.full&&/^(符合|準備名單|差一點|剔除)/.test(info.titles[0]||''));
+  log(`分組 ${info.n} 組（${info.titles.join('、')}），標題撐滿寬度：${info.full}`,info.full&&/^(符合|準備名單|差一點|剔除)/.test(info.titles[0]||'')&&new Set(info.titles).size===info.titles.length);
   log(`各列產業有顯示：${info.sector} 列`,info.sector>0);
   const why=await page.evaluate(()=>{let g='',miss=0,n=0;for(const tr of document.querySelectorAll('#momentumBoard tr')){if(tr.classList.contains('trial-group')){g=tr.className;continue}if(!tr.dataset.momentumStock||/trial-g-pass/.test(g))continue;n++;const nx=tr.nextElementSibling;if(!nx?.classList.contains('trial-why')||!nx.textContent.trim())miss++}const w=document.querySelector('tr.trial-why');return {n,miss,full:w?w.getBoundingClientRect().width>=document.querySelector('.momentum-table-wrap').clientWidth*.9:false}});
   log(`差一點／剔除 ${why.n} 檔，每檔下面都有自己的原因：${why.miss===0}，原因列撐滿寬度：${why.full}`,why.n>0&&why.miss===0&&why.full);
