@@ -82,11 +82,13 @@ const SCENARIOS={
   const tapMode=async m=>{const p=await page.evaluate(m=>{const b=[...document.querySelectorAll(`[data-momentum-mode="${m}"]`)].find(x=>x.getBoundingClientRect().width>0);if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]},m);if(p){await f.tap(p);await f.wait(2000)}return !!p};
   const has=await tapMode('trial');if(!has)throw new Error('沒有「試驗」按鈕');await f.wait(2500);
   const info=await page.evaluate(()=>{const heads=[...document.querySelectorAll('#momentumBoard tr.tp-group')].map(h=>[...h.querySelectorAll('td>b')].map(b=>b.textContent).join('|'));const rows=[...document.querySelectorAll('#momentumBoard tr[data-momentum-stock]')].map(t=>t.dataset.momentumStock);const why=[...document.querySelectorAll('#momentumBoard tr.tp-why')].map(t=>t.textContent);const w=document.querySelector('#momentumBoard tr.tp-group');return {mode:momentumMode,title:document.querySelector('.momentum-title-line h2')?.textContent,heads,rows,why,full:w?w.getBoundingClientRect().width>=document.querySelector('.momentum-table-wrap').clientWidth*.9:false}});
-  const okHeads=['試驗帳戶・規則 A|持有中','明天開盤要買','符合但等大盤','最近賣出'].every(h=>info.heads.some(x=>x.includes(h.split('|').at(-1))));
+  const okHeads=['試驗帳戶・規則 A|持有中','開盤','符合但等大盤','最近賣出'].every(h=>info.heads.some(x=>x.includes(h.split('|').at(-1))));
   log(`試驗分頁：標題「${info.title}」，分組 ${info.heads.length} 組（${info.heads.join('、')}），撐滿寬度 ${info.full}`,info.mode==='trial'&&okHeads&&info.full);
   const holdWhy=info.why.filter(t=>t.includes('持有第'));const holdOk=holdWhy.length===2&&holdWhy.every(t=>t.includes('停損')&&t.includes('移動停利')&&/持有第 \d+ 天/.test(t));
   log(`持有 2 檔：每檔都有持有天數、停損、移動停利 ${holdOk}`,holdOk);
   log(`每檔下面都有說明：${info.why.length}／${info.rows.length}`,info.why.length===info.rows.length);
+  const orderWhy=info.why.filter(t=>/預定第|候補第/.test(t));const live=orderWhy.filter(t=>/買進|不追|沒用到|才買/.test(t));
+  log(`買進清單 ${orderWhy.length} 檔都標了預定／候補與開盤結果：${live.length===orderWhy.length}（${orderWhy.map(t=>t.match(/✅[^·]*|⏭[^，]*|沒用到|才買/)?.[0]||'?').join('、')}）`,orderWhy.length>=2&&live.length===orderWhy.length);
   await tapMode('focus');await f.wait(2000);
   const leak=await page.evaluate(()=>document.querySelectorAll('#momentumBoard tr.tp-group,#momentumBoard tr.tp-why,.tp-empty').length);
   log(`切到焦點：殘留試驗列 ${leak}`,leak===0);

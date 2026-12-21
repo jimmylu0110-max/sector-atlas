@@ -11,11 +11,21 @@
  const md=d=>d?d.slice(5).replace('-','/'):'';
  const PRI=['高','中','低'];
  function livePrice(sym){try{const co=companyForSymbol(sym),q=co?quoteFor(co):null;const p=Number(q?.price);if(Number.isFinite(p)&&p>0)return p;const b=q?.bars?.at(-1);return Number.isFinite(b?.c)?b.c:null}catch{return null}}
+ // 今天（資料日之後）的日線：開盤後才有；盤中用即時報價，收盤後是今天的收盤
+ function todayBar(sym){try{const co=companyForSymbol(sym),bars=co?quoteFor(co)?.bars:null;const b=(bars||[]).filter(x=>String(x.date).slice(0,10)>tp.asOf).at(-1);return b&&Number.isFinite(b.o)&&b.o>0?b:null}catch{return null}}
+ const twNow=()=>{const t=new Date(Date.now()+8*36e5);return {date:t.toISOString().slice(0,10),mins:t.getUTCHours()*60+t.getUTCMinutes()}};
+ const closedToday=b=>{const n=twNow();return b&&String(b.date).slice(0,10)<n.date||n.mins>=13*60+31};
+ // 照回測的順序模擬今天開盤：依名次往下，開高超過 3% 的跳過、由後面遞補，額滿為止
+ function liveFills(){const res=new Map();let filled=0;const slots=tp.free??Math.max(0,10-tp.holdings.length);
+  for(const o of tp.orders||[]){const b=todayBar(o.symbol);if(!b){res.set(o.symbol,{st:'pending'});continue}
+   const gap=b.o/o.prevClose-1;if(gap>0.03){res.set(o.symbol,{st:'skip',open:b.o,gap});continue}
+   if(filled<slots){filled++;res.set(o.symbol,{st:'bought',open:b.o,gap,bar:b,n:filled})}else res.set(o.symbol,{st:'spare',open:b.o,gap})}
+  return res}
  // 畫面上的列：持有 → 明天要買 → 等大盤 → 最近賣出（同一檔只出現一次）
  function entries(){
   if(!tp)return [];const out=[],seen=new Set(),add=(sym,kind,data)=>{if(seen.has(sym))return;seen.add(sym);out.push({sym,kind,data})};
   for(const h of [...tp.holdings].sort((a,b)=>a.entryDate<b.entryDate?-1:1))add(h.symbol,'hold',h);
-  for(const o of tp.orders||[])add(o.symbol,'order',o);
+  (tp.orders||[]).forEach((o,i)=>add(o.symbol,'order',{...o,_i:i}));
   for(const s of tp.waiting||[])add(s,'wait',null);
   for(const c of [...(tp.closed||[])].reverse().slice(0,10))add(c.symbol,'closed',c);
   return out;
@@ -34,18 +44,30 @@
   const m=tp.market,mk=m?(m.above?`大盤：${md(m.date)} 收盤加權 ${fmt(m.close)} 在 20 日線（${fmt(m.ma20)}）上，可以買新股`:`大盤：${md(m.date)} 收盤加權 ${fmt(m.close)} 在 20 日線（${fmt(m.ma20)}）下，明天不買新股；已持有的照停損停利處理`):'';
   return `<b>試驗帳戶・規則 A</b>　${md(tp.start)} 起 · 資料到 ${md(tp.asOf)} 收盤<span class="tp-line">淨值 ${fmt(last?.nav??tp.capital)}（${pct(ret)}）${tx!=null?` · 同期加權 ${pct(tx)}`:''} · 持有 ${tp.holdings.length}／10 檔 · 已賣出 ${tp.closed.length} 筆</span>${mk?`<span class="tp-line ${m.above?'':'off'}">${mk}</span>`:''}<span class="tp-line dim">每個交易日收盤後約 17:30 自動更新；買賣都照規則：前一天收盤符合 → 開盤買（開高 3% 以上不追）、收盤檢查停損停利、用收盤價賣。</span>`;
  }
- const HEAD={hold:n=>`<b>持有中</b>　${n} 檔`,order:n=>`<b>明天開盤要買</b>　${n} 檔（開盤比前一天收盤高不到 3% 才買）`,wait:n=>`<b>符合但等大盤</b>　${n} 檔（大盤站回 20 日線前不買）`,closed:n=>`<b>最近賣出</b>　${n} 筆`};
+ const HEAD={hold:n=>`<b>持有中</b>　${n} 檔`,order:n=>{const f=tp.free??0,any=(tp.orders||[]).some(o=>todayBar(o.symbol));return any?`<b>今天開盤買進結果</b>　預定 ${f} 檔，依名次買、開高 3% 以上不追就往下遞補（收盤後約 17:30 正式入帳）`:`<b>下個交易日開盤依序買進</b>　預定 ${f} 檔，其餘 ${Math.max(0,n-f)} 檔是候補：前面的開盤比前一天收盤高超過 3% 就不買，改由下一檔遞補，額滿為止`},wait:n=>`<b>符合但等大盤</b>　${n} 檔（大盤站回 20 日線前不買）`,closed:n=>`<b>最近賣出</b>　${n} 筆`};
  function why(e){
   const d=e.data;
   if(e.kind==='hold'){
-   const now=livePrice(e.sym),parts=[`買進 ${md(d.entryDate)} 開盤 <b>${fmt(d.entry)}</b> · 持有第 <b>${d.days}</b> 天（到 ${md(tp.asOf)}）· ${md(tp.asOf)} 收盤 ${fmt(d.lastClose)}（${pct(d.ret)}）`];
+   const tb=todayBar(e.sym),done=tb&&closedToday(tb),days=d.days+(tb?1:0);
+   const now=tb?.c??livePrice(e.sym),parts=[`買進 ${md(d.entryDate)} 開盤 <b>${fmt(d.entry)}</b> · 持有第 <b>${days}</b> 天${tb?'（含今天）':`（到 ${md(tp.asOf)}）`} · ${md(tp.asOf)} 收盤 ${fmt(d.lastClose)}（${pct(d.ret)}）`];
    parts.push(`<b class="tp-stop">停損</b>：收盤 ≤ <b>${fmt(d.stopPrice)}</b> 就賣`);
    parts.push(d.trailOn?`<b class="tp-trail">移動停利已啟動</b>：收盤 &lt; <b>${fmt(d.trailLine)}</b>（前 10 天最低價）就賣`:`<b>移動停利未啟動</b>：收盤 ≥ ${fmt(d.trigPrice)}（+10%）後啟動`);
    if(Number.isFinite(d.ma60))parts.push(`60 日線 ${fmt(d.ma60)}：收盤跌破就賣`);
-   const warn=[];if(Number.isFinite(now)){if(now<=d.stopPrice)warn.push(`現價 ${fmt(now)} 已到停損價，收盤仍 ≤ ${fmt(d.stopPrice)} 就賣`);if(d.trailOn&&Number.isFinite(d.trailLine)&&now<d.trailLine)warn.push(`現價 ${fmt(now)} 低於移動停利線，收盤仍低於 ${fmt(d.trailLine)} 就賣`);if(Number.isFinite(d.ma60)&&now<d.ma60)warn.push(`現價 ${fmt(now)} 在 60 日線下，收盤仍在線下就賣`)}
+   const warn=[],tag=done?'今天收盤':'現價',act=done?'照規則用今天收盤價賣出（約 17:30 正式入帳）':'收盤仍在線下就賣';
+   // 移動停利：今天收盤若讓獲利首次 ≥ 10%，今天起就算啟動（出場線用前 10 天最低價，正式數字 17:30 更新）
+   const trailOn=d.trailOn||(done&&Number.isFinite(now)&&now>=d.trigPrice);
+   if(Number.isFinite(now)){if(now<=d.stopPrice)warn.push(`${tag} ${fmt(now)} ≤ 停損 ${fmt(d.stopPrice)}，${done?act:'收盤仍 ≤ 就賣'}`);else if(trailOn&&Number.isFinite(d.trailLine)&&now<d.trailLine)warn.push(`${tag} ${fmt(now)} 低於移動停利線 ${fmt(d.trailLine)}，${act}`);else if(Number.isFinite(d.ma60)&&now<d.ma60)warn.push(`${tag} ${fmt(now)} 在 60 日線 ${fmt(d.ma60)} 下，${act}`)}
    return parts.join('<br>')+(warn.length?`<br><b class="tp-warn">提醒</b>：${warn.join('；')}`:Number.isFinite(now)?`<br><span class="tp-ok">現價 ${fmt(now)}，離停損 ${pct(now/d.stopPrice-1)}</span>`:'');
   }
-  if(e.kind==='order')return `${md(d.signalDate)} 收盤 ${fmt(d.prevClose)} · 開盤 ≤ <b>${fmt(d.maxOpen)}</b> 才買，高過就不追 · 優先度 ${PRI[d.tier]||'低'}（技術第 ${d.rank} 名）· 買進後停損約 ${fmt(d.prevClose*0.93)}（以實際開盤價 × 0.93 為準）`;
+  if(e.kind==='order'){
+   const f=e.live||{st:'pending'},role=d._i<(tp.free??0)?`預定第 ${d._i+1} 檔`:`候補第 ${d._i-(tp.free??0)+1} 檔`,base=`${role} · 優先度 ${PRI[d.tier]||'低'}（技術第 ${d.rank} 名）· ${md(d.signalDate)} 收盤 ${fmt(d.prevClose)}`;
+   if(f.st==='bought'){const b=f.bar,stop=f.open*0.93,c=b.c,done=closedToday(b);let s=`<b class="tp-trail">✅ 開盤 ${fmt(f.open)} 買進</b>（${f.gap>=0?'+':''}${(f.gap*100).toFixed(1)}%）· 停損 ${fmt(stop)} · 收盤 ≥ ${fmt(f.open*1.1)} 啟動移動停利`;
+    if(Number.isFinite(c)){s+=`<br>${done?'今天收盤':'現價'} ${fmt(c)}（${pct(c/f.open-1)}）`;if(c<=stop)s+=done?` · <b class="tp-warn">收盤已跌破停損，照規則用收盤價賣出</b>`:` · <b class="tp-warn">已到停損價，收盤仍 ≤ ${fmt(stop)} 就賣</b>`}
+    return base+'<br>'+s}
+   if(f.st==='skip')return base+`<br><b class="tp-stop">⏭ 開盤 ${fmt(f.open)}，比前一天收盤高 ${(f.gap*100).toFixed(1)}%，不追</b>`;
+   if(f.st==='spare')return base+`<br>今天名額已補滿，這檔沒用到（開盤 ${fmt(f.open)}）`;
+   return base+`<br>開盤 ≤ <b>${fmt(d.maxOpen)}</b> 才買，高過就不追；買進後停損＝實際開盤價 × 0.93`;
+  }
   if(e.kind==='wait')return '條件都符合，等加權收盤站回 20 日線才買';
   if(e.kind==='closed')return `${md(d.entryDate)} 買 ${fmt(d.entry)} → ${md(d.exitDate)} 收盤賣 ${fmt(d.exit)} · <b class="${d.ret>=0?'tp-up':'tp-down'}">${pct(d.ret)}</b>（含成本）· 持有 ${d.days} 天 · ${d.reason}`;
   return '';
@@ -58,7 +80,7 @@
   // 版面會監看表格變動並重畫，所以只有內容真的不同時才動 DOM，避免互相觸發
   const setEmpty=html=>{const cur=wrap.querySelector('.tp-empty');if(!html){cur?.remove();return}if(cur&&cur.innerHTML===html)return;cur?.remove();const d=document.createElement('div');d.className='tp-empty';d.innerHTML=html;wrap.prepend(d)};
   const clearRows=()=>{const x=wrap.querySelectorAll('tr.tp-group,tr.tp-why');if(x.length)x.forEach(n=>n.remove())};
-  const list=entries(),by=new Map(list.map(x=>[x.sym,x])),rows=[...wrap.querySelectorAll('tr[data-momentum-stock]')];
+  const list=entries(),fills=tp?liveFills():new Map();for(const x of list)if(x.kind==='order')x.live=fills.get(x.sym);const by=new Map(list.map(x=>[x.sym,x])),rows=[...wrap.querySelectorAll('tr[data-momentum-stock]')];
   if(!tp){clearRows();setEmpty(tpLoaded?'試驗帳戶從 12/22（一）開盤開始。每個交易日收盤後約 17:30 會產生「明天開盤要買」的清單，之後每天更新持股、停損停利價位與提醒。':'讀取中…');return}
   if(rows.some(tr=>!by.has(tr.dataset.momentumStock))){clearRows();setEmpty('');return}
   if(!rows.length){clearRows();setEmpty(summary()+'<br>目前沒有持股，也沒有明天要買的股票。');return}
@@ -84,7 +106,7 @@
   return out;
  };
  // 盤中每 30 秒更新現價提醒（只改原因列的文字，不重排）
- setInterval(()=>{if(document.hidden||momentumMode!=='trial'||!tp)return;for(const row of momentumBoard.querySelectorAll('tr.tp-why.tp-w-hold')){const tr=row.previousElementSibling,e=entries().find(x=>x.sym===tr?.dataset.momentumStock);if(!e)continue;const html=why(e);if(row.firstElementChild&&row.firstElementChild.innerHTML!==html)row.firstElementChild.innerHTML=html}},30000);
+ setInterval(()=>{if(document.hidden||momentumMode!=='trial'||!tp)return;const fills=liveFills(),list=entries();for(const x of list)if(x.kind==='order')x.live=fills.get(x.sym);for(const row of momentumBoard.querySelectorAll('tr.tp-why.tp-w-hold,tr.tp-why.tp-w-order')){const tr=row.previousElementSibling,e=list.find(x=>x.sym===tr?.dataset.momentumStock);if(!e)continue;const html=why(e);if(row.firstElementChild&&row.firstElementChild.innerHTML!==html)row.firstElementChild.innerHTML=html}const oh=momentumBoard.querySelector('tr.tp-g-order>td');if(oh){const n=list.filter(x=>x.kind==='order').length,html=(oh.innerHTML.includes('<hr>')?oh.innerHTML.split('<hr>')[0]+'<hr>':'')+HEAD.order(n);if(oh.innerHTML!==html)oh.innerHTML=html}},30000);
  const st=document.createElement('style');
  st.textContent='#momentumBoard .momentum-table tr.tp-group>td,#momentumBoard .momentum-table tr.tp-group>td *{font-size:11px!important;line-height:1.45!important}#momentumBoard .momentum-table tr.tp-group>td>b{font-size:12.5px!important}#momentumBoard .momentum-table tr.tp-why>td,#momentumBoard .momentum-table tr.tp-why>td *{font-size:10px!important;line-height:1.5!important}'+
  '.tp-group td{background:rgba(70,130,220,.09)!important;border-top:2px solid #4a8fe0!important;color:var(--ink,#e6edf3)!important;padding:6px 10px!important}.tp-group hr{border:0;border-top:1px dashed rgba(138,148,166,.4);margin:6px 0}.tp-line{display:block;margin-top:2px}.tp-line.off{color:#d9a441}.tp-line.dim{opacity:.7}'+

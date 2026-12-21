@@ -2,7 +2,7 @@
 // 用法：node scripts/trial-portfolio.mjs   （GitHub Actions 每天跑；同一天重跑不會重複處理）
 // 規則和回測一樣：
 //  - 前一天收盤「符合」、大盤收盤在 20 日線上 → 隔天開盤買；開盤比前一天收盤高超過 3% 就不買
-//  - 資金分 10 份，最多 10 檔；有空位時依技術名次從前面補
+//  - 資金分 10 份，最多 10 檔；有空位時依技術名次從前面補；前面的開高超過 3% 不買，就往下一檔遞補（同回測）
 //  - 每天收盤檢查（用收盤價賣）：跌破買進價 7%；收盤曾經 ≥ 買進價 10% 後，跌破前 10 天最低價；跌破 60 日線
 //  - 成本：買 0.1425%、賣 0.1425% + 證交稅 0.3%
 import fs from 'node:fs';import path from 'node:path';import vm from 'node:vm';
@@ -49,7 +49,8 @@ if(!dates.includes(D)){console.log(`日線還沒有 ${D}，等行情檔更新後
 const ix=readJson(path.join(DATA,'index-days.json'))?.TWSE||[];
 if(!ix.some(r=>r.date===D)){console.log(`加權日線還沒有 ${D}`);process.exit(0)}
 if(!st.asOf&&nextTradingDayGuess(D)<START){console.log(`試驗從 ${START} 開始；${D} 收盤還不用排清單`);process.exit(0)}
-if(st.asOf&&D<=st.asOf){console.log(`已處理到 ${st.asOf}，沒有新的一天`);process.exit(0)}
+const REPLAN=process.env.REPLAN==='1'&&st.asOf===D;   // 同一天只重排「明天要買」的清單，不重算買賣
+if(st.asOf&&D<=st.asOf&&!REPLAN){console.log(`已處理到 ${st.asOf}，沒有新的一天`);process.exit(0)}
 
 const navAt=d=>st.cash+st.holdings.reduce((s,h)=>{const b=barsUpTo(h.symbol,d).at(-1);return s+h.shares*(b?.c??h.entry)},0);
 
@@ -59,7 +60,7 @@ for(const X of todo){
  // a) 開盤買進（前一天收盤排好的清單）
  const navPrev=st.nav.at(-1)?.nav??st.capital;
  for(const o of st.orders){
-  if(st.holdings.length>=SLOTS){st.skipped.push({symbol:o.symbol,date:X,reason:'名額已滿'});continue}
+  if(st.holdings.length>=SLOTS)break;             // 名額滿了，後面的候補今天用不到
   const b=barOn(o.symbol,X);
   if(!b||!(b.o>0)){st.skipped.push({symbol:o.symbol,date:X,reason:'今天沒有成交'});continue}
   const gap=b.o/o.prevClose-1;
@@ -104,7 +105,8 @@ for(const [sym,r] of Object.entries(tiers.rows)){
 cands.sort((a,b)=>a.rank-b.rank);
 const free=Math.max(0,SLOTS-st.holdings.length);
 const startOk=dates.indexOf(D)>=0&&(START<=nextTradingDayGuess(D));
-st.orders=market?.above&&startOk?cands.slice(0,free):[];
+st.orders=market?.above&&startOk&&free>0?cands.slice(0,free+15):[];   // 前 free 檔是預定，後面是候補（開高不追時依序遞補）
+st.free=free;
 st.waiting=market?.above?[]:cands.slice(0,free).map(c=>c.symbol);  // 大盤在 20 日線下：符合但先不買
 st.market=market?{date:market.date,close:r2(market.close),ma20:r2(market.ma20),above:market.above}:null;
 
@@ -117,7 +119,7 @@ for(const h of st.holdings){
  h.trailLine=h.trailOn&&lo!=null?r2(lo):null;h.ma60=m!=null?r2(m):null;
  h.ret=b?b.c/h.entry-1:0;
 }
-if(!st.asOf&&!st.nav.length)st.nav.push({date:D,nav:st.capital,taiex:ix.find(r=>r.date===D)?.c??null});
+if(!st.asOf&&!st.nav.length&&!REPLAN)st.nav.push({date:D,nav:st.capital,taiex:ix.find(r=>r.date===D)?.c??null});
 st.asOf=D;st.updatedAt=new Date().toISOString();
 st.closed=st.closed.slice(-200);st.skipped=st.skipped.slice(-60);st.nav=st.nav.slice(-400);
 fs.mkdirSync(path.dirname(OUT),{recursive:true});fs.writeFileSync(OUT,JSON.stringify(st));
