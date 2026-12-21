@@ -19,7 +19,7 @@ await sql.exec("INSERT INTO user_preferences VALUES('google:owner','watch:2330.T
 // push subscription so sendPush has a target
 await call('google:owner');sql.exec("CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY,user_id TEXT,p256dh TEXT,auth TEXT,created_at TEXT)");
 assert.equal((await (await call('google:free','POST',{reports:true},'?notify=1')).json()).status,'members_only');
-let d=await (await call('google:owner','POST',{reports:true,news:false},'?notify=1')).json();assert.deepEqual(d.notify,{reports:true,news:false});
+let d=await (await call('google:owner','POST',{reports:true,news:false},'?notify=1')).json();assert.deepEqual(d.notify,{reports:true,news:false,trial:false});
 let r=await scan(env,'https://atlas.local');
 let ev=(await (await call('google:owner')).json()).events;
 assert.equal(ev.length,1,'only the 2330 financial-report announcement (news off, 2317 not watched, baseline for Q/revenue)');assert.match(ev[0].message,/^【財報】台積電\(2330\)/);

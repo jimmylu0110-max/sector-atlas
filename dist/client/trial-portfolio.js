@@ -6,6 +6,9 @@
  let tp=null,tpLoaded=false;
  const load=()=>fetch('/data/trial/portfolio.json?'+Math.floor(Date.now()/3e5),{credentials:'include',cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{tpLoaded=true;tp=d&&!d.locked&&d.asOf?d:null;if(momentumMode==='trial')renderMomentumBoard({userAction:true})}).catch(()=>{tpLoaded=true});
  load();setInterval(()=>{if(!document.hidden)load()},600000);
+ // 從通知點進來（網址 #trial）就直接打開試驗分頁
+ const openFromHash=()=>{if(location.hash==='#trial'&&typeof momentumMode!=='undefined'&&momentumMode!=='trial'){const b=document.querySelector('[data-momentum-mode="trial"]');if(b)b.click();else setTimeout(openFromHash,800)}};
+ addEventListener('hashchange',openFromHash);setTimeout(openFromHash,1500);
  const fmt=v=>Number.isFinite(v)?(Math.abs(v)>=1000?Math.round(v).toLocaleString():(+v.toFixed(2)).toString()):'—';
  const pct=v=>Number.isFinite(v)?`${v>=0?'+':''}${(v*100).toFixed(1)}%`:'—';
  const md=d=>d?d.slice(5).replace('-','/'):'';

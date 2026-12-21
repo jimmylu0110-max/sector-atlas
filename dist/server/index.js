@@ -772,7 +772,7 @@ async function alertsResponse(request,env){
  if(request.method!=='GET'&&!memberWriteAllowed(request))return memberJson({status:'invalid_origin'},403);
  try{const db=memberDatabase(env);await ensureAlertTables(db);const access=await alertAccess(env,db,userId),url=new URL(request.url);
   if(request.method==='POST'){
-   if(url.searchParams.get('notify')==='1'){if(!access)return memberJson({status:'members_only',message:'通知是訂閱會員功能。'},402);const b=await request.json().catch(()=>({}));await notifyTables(db);await db.prepare('INSERT INTO notify_settings(user_id,reports,news,since) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET reports=excluded.reports,news=excluded.news,since=CASE WHEN notify_settings.reports=0 AND notify_settings.news=0 THEN excluded.since ELSE notify_settings.since END').bind(userId,b.reports?1:0,b.news?1:0,Date.now()).run()}
+   if(url.searchParams.get('notify')==='1'){if(!access)return memberJson({status:'members_only',message:'通知是訂閱會員功能。'},402);const b=await request.json().catch(()=>({}));await notifyTables(db);await db.prepare('INSERT INTO notify_settings(user_id,reports,news,since,trial) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET reports=excluded.reports,news=excluded.news,trial=excluded.trial,since=CASE WHEN notify_settings.reports=0 AND notify_settings.news=0 THEN excluded.since ELSE notify_settings.since END').bind(userId,b.reports?1:0,b.news?1:0,Date.now(),b.trial?1:0).run()}
    else if(url.searchParams.get('read')==='1')await db.prepare('UPDATE alert_events SET read_at=? WHERE user_id=? AND read_at IS NULL').bind(new Date().toISOString(),userId).run();
    else{if(!access)return memberJson({status:'members_only',message:'提醒通知是訂閱會員功能。'},402);
     const b=await request.json().catch(()=>({})),sym=String(b.symbol||''),kind=String(b.kind||''),th=Number(b.threshold);
@@ -794,12 +794,60 @@ async function notifyTables(db){await db.batch([
  db.prepare('CREATE TABLE IF NOT EXISTS notify_sent (user_id TEXT NOT NULL,event_id TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(user_id,event_id))'),
  db.prepare('CREATE TABLE IF NOT EXISTS notify_mark (symbol TEXT NOT NULL,kind TEXT NOT NULL,mark TEXT NOT NULL,PRIMARY KEY(symbol,kind))'),
  db.prepare('CREATE TABLE IF NOT EXISTS notify_state (key TEXT PRIMARY KEY,value TEXT NOT NULL)')]);
- try{await db.prepare('ALTER TABLE alert_events ADD COLUMN url TEXT').run()}catch{}}
-async function notifySettings(db,userId){await notifyTables(db);const r=await db.prepare('SELECT reports,news FROM notify_settings WHERE user_id=?').bind(userId).first();return {reports:!!r?.reports,news:!!r?.news}}
+ try{await db.prepare('ALTER TABLE alert_events ADD COLUMN url TEXT').run()}catch{}
+ try{await db.prepare('ALTER TABLE notify_settings ADD COLUMN trial INTEGER NOT NULL DEFAULT 0').run()}catch{}}
+async function notifySettings(db,userId){await notifyTables(db);const r=await db.prepare('SELECT reports,news,trial FROM notify_settings WHERE user_id=?').bind(userId).first();return {reports:!!r?.reports,news:!!r?.news,trial:!!r?.trial}}
 async function notifyAsset(env,origin,path,db,force){
  const r=await env.ASSETS.fetch(new Request(origin+path));if(!r.ok)return null;const tag=r.headers.get('etag')||r.headers.get('last-modified')||'';
  const prev=await db.prepare('SELECT value FROM notify_state WHERE key=?').bind('asset:'+path).first();if(!force&&tag&&prev?.value===tag){r.body?.cancel?.();return null}
  const data=await r.json();return {data,save:db.prepare('INSERT INTO notify_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind('asset:'+path,tag)};
+}
+// 試驗帳戶通知：開盤買進結果（9:05）、盤中觸價（每檔每天一次）、13:20 預告、13:31 收盤確認、晚上隔天清單。
+// 只用台灣時間判斷時段，時段外不碰資料庫；同一事件每人只發一次（notify_sent）。
+async function trialNotify(env,origin,scheduledTime){
+ const t=new Date((scheduledTime||Date.now())+8*3600e3),dow=t.getUTCDay(),mins=t.getUTCHours()*60+t.getUTCMinutes(),today=t.toISOString().slice(0,10);
+ if(dow===0||dow===6)return {skip:'weekend'};
+ const phase=mins>=9*60+5&&mins<13*60+20?'intraday':mins>=13*60+20&&mins<13*60+25?'pre':mins>=13*60+31&&mins<13*60+50?'close':mins>=22*60+55?'plan':null;
+ if(!phase)return {skip:'idle'};
+ const db=env.DB;await notifyTables(db);await ensureAlertTables(db);
+ const users=((await db.prepare('SELECT user_id FROM notify_settings WHERE trial=1').all()).results)||[];if(!users.length)return {users:0};
+ const ok=[];for(const u of users)if(await alertAccess(env,db,u.user_id))ok.push(u.user_id);if(!ok.length)return {users:0};
+ const r=await env.ASSETS.fetch(new Request(origin+'/data/trial/portfolio.json'));if(!r.ok)return {skip:'no portfolio'};const tp=await r.json();if(!tp?.asOf)return {skip:'empty'};
+ const dir=(await (await env.ASSETS.fetch(new Request(origin+'/stock-directory.json'))).json()).rows||[],name=new Map(dir.map(x=>[x.yahoo,x.name])),nm=sym=>`${name.get(sym)||sym.split('.')[0]}(${sym.split('.')[0]})`,f2=v=>Number.isFinite(v)?String(+(+v).toFixed(2)):'—';
+ const events=[];
+ if(phase==='plan'){if(tp.asOf!==today)return {skip:'plan not ready'};const os=tp.orders||[],free=tp.free??0;
+  if(!os.length){if(tp.market&&!tp.market.above)events.push({id:'trial:plan:'+today,msg:`【試驗】明天不買新股：加權收盤 ${f2(tp.market.close)} 在 20 日線 ${f2(tp.market.ma20)} 下。持有 ${tp.holdings.length} 檔照停損停利處理。`})}
+  else events.push({id:'trial:plan:'+today,msg:`【試驗】明天開盤依序買（預定 ${free} 檔）：${os.slice(0,free).map(o=>`${nm(o.symbol)}≤${f2(o.maxOpen)}`).join('、')}。開高 3% 以上不追，由候補 ${os.slice(free,free+5).map(o=>nm(o.symbol)).join('、')}${os.length>free+5?' 等':''} 遞補。`})}
+ else{
+  // 盤中即時報價（伺服器 5 秒快照）
+  const syms=[...new Set([...(tp.holdings||[]).map(h=>h.symbol),...(tp.orders||[]).map(o=>o.symbol)])];if(!syms.length)return {skip:'nothing held'};
+  const lr=await liveObject(env).fetch(new Request('https://live.local/?symbols='+encodeURIComponent(syms.join(','))));const ld=await lr.json().catch(()=>null);
+  const fi=k=>(ld?.fields||[]).indexOf(k),row=sym=>ld?.rows?.[sym]||null,price=sym=>{const a=row(sym);const v=a?.[fi('price')];return Number.isFinite(v)&&v>0?v:null},open=sym=>{const a=row(sym);const v=a?.[fi('sessionOpen')];return Number.isFinite(v)&&v>0?v:null};
+  const sessionToday=syms.some(sym=>String(row(sym)?.[fi('sessionDate')]||'')===today);if(!sessionToday)return {skip:'no session'};
+  // 依名次模擬今天開盤買進（同回測與網頁）
+  const bought=[],skipped=[];let filled=0;const slots=tp.free??Math.max(0,10-(tp.holdings||[]).length);let pending=0;
+  if(tp.asOf<today)for(const o of tp.orders||[]){const op=open(o.symbol);if(!op){pending++;continue}const gap=op/o.prevClose-1;if(gap>0.03){skipped.push({o,op,gap});continue}if(filled<slots){filled++;bought.push({o,op})}}
+  if(phase==='intraday'&&tp.asOf<today&&(tp.orders||[]).length&&(pending===0||mins>=9*60+15))events.push({id:'trial:open:'+today,msg:`【試驗】今天開盤買進 ${bought.length} 檔：${bought.map(b=>`${nm(b.o.symbol)} ${f2(b.op)}（停損 ${f2(b.op*0.93)}）`).join('、')||'無'}${skipped.length?`。開高不追：${skipped.map(x=>`${nm(x.o.symbol)} +${(x.gap*100).toFixed(1)}%`).join('、')}`:''}`});
+  // 每檔要看的線：持有的用前一天收盤算好的停損／移動停利／60 日線；今天剛買的只有停損
+  const lines=[...(tp.holdings||[]).map(h=>({sym:h.symbol,stop:h.stopPrice,trail:h.trailOn?h.trailLine:null,ma60:h.ma60})),...(tp.asOf<today?bought.map(b=>({sym:b.o.symbol,stop:b.op*0.93,trail:null,ma60:null})):[])];
+  const hit=l=>{const p=price(l.sym);if(!p)return null;if(p<=l.stop)return {p,why:`停損 ${f2(l.stop)}`};if(Number.isFinite(l.trail)&&p<l.trail)return {p,why:`移動停利線 ${f2(l.trail)}`};if(Number.isFinite(l.ma60)&&p<l.ma60)return {p,why:`60 日線 ${f2(l.ma60)}`};return null};
+  if(phase==='intraday')for(const l of lines){const h=hit(l);if(h)events.push({s:l.sym,id:`trial:touch:${today}:${l.sym}`,msg:`【試驗】${nm(l.sym)} 現價 ${f2(h.p)} 已碰到${h.why}；要看收盤，收盤仍在線下才賣`})}
+  if(phase==='pre'){const hs=lines.map(l=>({l,h:hit(l)})).filter(x=>x.h);await db.prepare("INSERT INTO notify_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind('trial:pre:'+today,JSON.stringify(hs.map(x=>x.l.sym))).run();
+   if(hs.length)events.push({id:'trial:pre:'+today,msg:`【試驗】13:20 預告，收盤若仍在線下就要賣：${hs.map(x=>`${nm(x.l.sym)} 現價 ${f2(x.h.p)}（${x.h.why}）`).join('、')}。要在收盤集合競價賣，13:25 前下單；也可等 13:31 確認後用盤後定價賣`})}
+  if(phase==='close'){const done=syms.every(sym=>{const st=row(sym)?.[fi('status')];return st==null||liveStatuses[st]!=='open'})||mins>=13*60+35;if(!done)return {wait:'close'};
+   const pre=new Set(JSON.parse((await db.prepare('SELECT value FROM notify_state WHERE key=?').bind('trial:pre:'+today).first())?.value||'[]'));
+   const sell=lines.map(l=>({l,h:hit(l)})).filter(x=>x.h),back=[...pre].filter(sym=>!sell.some(x=>x.l.sym===sym));
+   if(sell.length||back.length)events.push({id:'trial:close:'+today,msg:`【試驗】收盤確認${sell.length?`，要賣：${sell.map(x=>`${nm(x.l.sym)} 收盤 ${f2(x.h.p)}（跌破${x.h.why}）`).join('、')}，請在 14:00–14:30 用盤後定價（收盤價）賣出`:''}${back.length?`${sell.length?'；':'：'}收盤已站回、不用賣：${back.map(nm).join('、')}`:''}`})}
+ }
+ if(!events.length)return {events:0};
+ const now=Date.now(),iso=new Date().toISOString(),stmts=[],pushTo=[];
+ for(const uid of ok){const sent=new Set(((await db.prepare(`SELECT event_id FROM notify_sent WHERE user_id=? AND event_id IN (${events.map(()=>'?').join(',')})`).bind(uid,...events.map(e=>e.id)).all()).results||[]).map(x=>x.event_id));
+  const todo=events.filter(e=>!sent.has(e.id));if(!todo.length)continue;
+  for(const e of todo){stmts.push(db.prepare('INSERT OR IGNORE INTO notify_sent(user_id,event_id,at) VALUES(?,?,?)').bind(uid,e.id,now));stmts.push(db.prepare('INSERT INTO alert_events (user_id,alert_id,symbol,message,created_at,url) VALUES (?,?,?,?,?,?)').bind(uid,null,e.s||null,e.msg.slice(0,600),iso,'/#trial'))}
+  pushTo.push(uid)}
+ for(let i=0;i<stmts.length;i+=50)await db.batch(stmts.slice(i,i+50));
+ if(pushTo.length)await sendPush(env,pushTo).catch(e=>console.log('trial push',e?.message));
+ return {events:events.length,users:pushTo.length};
 }
 async function notifyScan(env,origin){
  const db=env.DB;await notifyTables(db);await ensureAlertTables(db);
@@ -1991,7 +2039,7 @@ async function ghDispatchStatus(env){let rows=[];try{rows=(await env.DB.prepare(
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
  // 主力：每分鐘一批（全市場每日資料＋近 60 個交易日回補；補齊後每批只剩當天新增）。
- if(event.cron==='* * * * *'){const t0=Date.now(),note=v=>env.DB.prepare("INSERT INTO notify_state(key,value) VALUES('mf:last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({...v,ms:Date.now()-t0,at:new Date().toISOString()})).run().catch(()=>{});ctx.waitUntil(mainForceCollect(env,{batch:450,conc:14,spread:4}).then(r=>note(r)).catch(e=>note({error:String(e?.message||e)})));}
+ if(event.cron==='* * * * *'){const t0=Date.now(),note=v=>env.DB.prepare("INSERT INTO notify_state(key,value) VALUES('mf:last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({...v,ms:Date.now()-t0,at:new Date().toISOString()})).run().catch(()=>{});ctx.waitUntil(mainForceCollect(env,{batch:450,conc:14,spread:4}).then(r=>note(r)).catch(e=>note({error:String(e?.message||e)})));ctx.waitUntil(trialNotify(env,origin,event.scheduledTime).catch(e=>console.log('trial notify',e?.message)));}
 
  // 只用一個「每分鐘」排程（兩個排程同一分鐘重疊時不可靠）：盤中任務看台灣時間是否為平日交易時段；其餘每 5 分鐘一次。
  const at=new Date((event.scheduledTime||Date.now())+8*3600e3),twMin=at.getUTCHours()*60+at.getUTCMinutes(),twDay=at.getUTCDay(),marketWindow=twDay>=1&&twDay<=5&&twMin>=8*60&&twMin<15*60;
