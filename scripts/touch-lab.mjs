@@ -74,6 +74,19 @@ const SCENARIOS={
   const after=await page.evaluate(()=>[...document.querySelectorAll('.ind-ov-go')].map(b=>b.dataset.ovSelect));const act2=await page.evaluate(()=>active);
   log(`點 × 移除「${chips[0]}」：剩 ${after.length} 條，選取${act2===act?'不變':'被改了'}`,!after.includes(chips[0])&&act2===act);
  },
+ // 免費版：焦點整個鎖住（看得到鎖住說明，看不到任何股票列）；不會誤擋到一般排行
+ async 'focus-locked-free'(page,f,log){
+  await page.route('**/api/member',r=>r.fulfill({status:401,contentType:'application/json',body:'{"status":"sign_in_required"}'}));
+  await page.evaluate(()=>{try{localStorage.removeItem('atlas-member-ok')}catch{}});await page.reload({waitUntil:'domcontentloaded'});await f.wait(3000);
+  const tapMode=async m=>{const p=await page.evaluate(m=>{const b=[...document.querySelectorAll(`[data-momentum-mode="${m}"]`)].find(x=>x.getBoundingClientRect().width>0);if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]},m);if(p){await f.tap(p);await f.wait(2000)}};
+  await tapMode('focus');await f.wait(2000);
+  const st=await page.evaluate(()=>{const vis=e=>e&&e.getBoundingClientRect().height>0;return {card:vis(document.querySelector('.pw-lock[data-pw=focus]')),rows:[...document.querySelectorAll('#momentumBoard tr[data-momentum-stock],#momentumBoard tr.trial-group')].filter(vis).length}});
+  log(`免費版焦點：鎖住說明 ${st.card}，看得到的股票／分組列 ${st.rows}`,st.card&&st.rows===0);
+  await tapMode('rank');await f.wait(1500);
+  const st2=await page.evaluate(()=>({card:!!document.querySelector('.pw-lock[data-pw=focus]'),rows:[...document.querySelectorAll('#momentumBoard tr[data-momentum-stock]')].filter(e=>e.getBoundingClientRect().height>0).length}));
+  log(`切回排行：焦點鎖住卡片已移除 ${!st2.card}，前 20 名照常顯示 ${st2.rows} 列`,!st2.card&&st2.rows>0&&st2.rows<=20);
+  await page.unroute('**/api/member');
+ },
  // 焦點實測分組：符合／差一點／剔除 的標題列撐滿寬度、各列保留產業；點標題不會打開個股，按在標題上滑得動（樣本 tests/fixtures/api/daily-tiers.json）
  async 'focus-trial-groups'(page,f,log){
   await page.evaluate(()=>document.querySelector('[data-momentum-mode="focus"]')?.click());

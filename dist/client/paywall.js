@@ -4,6 +4,7 @@
  const setHidden=(el,h)=>{if(el.classList.contains('pw-hidden')===h&&(!h||el.style.getPropertyValue('display')==='none'))return;el.classList.toggle('pw-hidden',h);if(h)el.style.setProperty('display','none','important');else el.style.removeProperty('display')};
  const css=document.createElement('style');
  css.textContent=`html body .pw-hidden{display:none!important}
+.pw-focus-locked .momentum-table-wrap,.pw-focus-locked .ranking-pagination,.pw-focus-locked .trial-note{display:none!important}
 .pw-lock{margin:12px 0;padding:16px 18px;border:1px dashed var(--accent,#147a64);border-radius:12px;background:var(--panel,#fff);color:var(--ink,#1d2b33);text-align:center;font-size:15px;line-height:1.7}
 .pw-lock b{font-size:16px}.pw-lock a{display:inline-block;margin:8px 6px 0;padding:6px 16px;border-radius:999px;text-decoration:none;font-weight:700}
 .pw-lock a.pw-main{background:var(--accent,#147a64);color:#fff}.pw-lock a.pw-sub{border:1px solid var(--edge,#ccd);color:var(--ink,#1d2b33)}`;
@@ -23,6 +24,11 @@
  function gateBoard(){
   const board=typeof momentumBoard!=='undefined'?momentumBoard:null;if(!board?.isConnected)return;
   if(typeof momentumMode!=='undefined'&&momentumMode==='sector'){gateSectors(board);return}board.querySelector('.pw-lock[data-pw=sector]')?.remove();
+  /* 焦點（實測選股）整個是會員功能：免費版只看到標題和鎖住的說明。會員狀態還沒確認前也先鎖（這台裝置近期確認過是會員的除外），避免先閃出名單 */
+  const focusLocked=typeof momentumMode!=='undefined'&&momentumMode==='focus'&&access!==true&&!(access===null&&recall());
+  board.classList.toggle('pw-focus-locked',focusLocked);let fcard=board.querySelector('.pw-lock[data-pw=focus]');
+  if(focusLocked){board.querySelector('.pw-lock[data-pw=board]')?.remove();if(!fcard){const wraps=board.querySelectorAll('.momentum-table-wrap');const host=wraps[wraps.length-1]||board;const div=document.createElement('div');div.innerHTML=lock('焦點選股（準備名單、優先度、每檔原因、大盤狀態）',signedIn);fcard=div.firstElementChild;fcard.dataset.pw='focus';host.after(fcard)}return}
+  fcard?.remove();
   const free=access!==false||typeof momentumMode==='undefined'||momentumMode==='watch';
   /* 免費版不能翻頁（不然下一頁就是第 101 名以後）；萬一停在後面的頁，整頁都擋 */
   let pageStart=1;for(const pg of board.querySelectorAll('.ranking-pagination')){setHidden(pg,!free);const m=(pg.querySelector('small')?.textContent||'').match(/^(\d+)/);if(m)pageStart=Number(m[1])}
