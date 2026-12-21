@@ -2029,6 +2029,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/score-history')return scoreHistoryResponse(request,env);
   if(url.pathname==='/api/board-order')return boardOrderResponse(request,env);
   if(url.pathname==='/company-history.json')return lockedAsset(request,env,url);
+  if(url.pathname==='/data/trial/portfolio.json')return lockedAsset(request,env,url);
   if(url.pathname==='/api/admin/history-backup')return historyBackupResponse(request,env);
   if(sharedPublicReaders[url.pathname])return publicSnapshotResponse(request,env);
   if(url.pathname==='/api/weighted-ranking')return sharedWeightedRankingResponse(request,env,ctx);

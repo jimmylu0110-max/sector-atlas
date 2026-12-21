@@ -74,6 +74,29 @@ const SCENARIOS={
   const after=await page.evaluate(()=>[...document.querySelectorAll('.ind-ov-go')].map(b=>b.dataset.ovSelect));const act2=await page.evaluate(()=>active);
   log(`點 × 移除「${chips[0]}」：剩 ${after.length} 條，選取${act2===act?'不變':'被改了'}`,!after.includes(chips[0])&&act2===act);
  },
+ // 試驗分頁：分組（摘要、持有中、明天要買、等大盤、最近賣出）、每檔停損停利列；切到焦點不殘留；免費版鎖住（樣本 tests/fixtures/trial-portfolio.json）
+ async 'trial-tab'(page,f,log){
+  const fx=fs.readFileSync(path.resolve('tests/fixtures/trial-portfolio.json'));
+  await page.route('**/data/trial/portfolio.json*',r=>r.fulfill({status:200,contentType:'application/json',body:fx}));
+  await page.reload({waitUntil:'domcontentloaded'});await f.wait(3000);
+  const tapMode=async m=>{const p=await page.evaluate(m=>{const b=[...document.querySelectorAll(`[data-momentum-mode="${m}"]`)].find(x=>x.getBoundingClientRect().width>0);if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]},m);if(p){await f.tap(p);await f.wait(2000)}return !!p};
+  const has=await tapMode('trial');if(!has)throw new Error('沒有「試驗」按鈕');await f.wait(2500);
+  const info=await page.evaluate(()=>{const heads=[...document.querySelectorAll('#momentumBoard tr.tp-group')].map(h=>[...h.querySelectorAll('td>b')].map(b=>b.textContent).join('|'));const rows=[...document.querySelectorAll('#momentumBoard tr[data-momentum-stock]')].map(t=>t.dataset.momentumStock);const why=[...document.querySelectorAll('#momentumBoard tr.tp-why')].map(t=>t.textContent);const w=document.querySelector('#momentumBoard tr.tp-group');return {mode:momentumMode,title:document.querySelector('.momentum-title-line h2')?.textContent,heads,rows,why,full:w?w.getBoundingClientRect().width>=document.querySelector('.momentum-table-wrap').clientWidth*.9:false}});
+  const okHeads=['試驗帳戶・規則 A|持有中','明天開盤要買','符合但等大盤','最近賣出'].every(h=>info.heads.some(x=>x.includes(h.split('|').at(-1))));
+  log(`試驗分頁：標題「${info.title}」，分組 ${info.heads.length} 組（${info.heads.join('、')}），撐滿寬度 ${info.full}`,info.mode==='trial'&&okHeads&&info.full);
+  const holdWhy=info.why.filter(t=>t.includes('持有第'));const holdOk=holdWhy.length===2&&holdWhy.every(t=>t.includes('停損')&&t.includes('移動停利')&&/持有第 \d+ 天/.test(t));
+  log(`持有 2 檔：每檔都有持有天數、停損、移動停利 ${holdOk}`,holdOk);
+  log(`每檔下面都有說明：${info.why.length}／${info.rows.length}`,info.why.length===info.rows.length);
+  await tapMode('focus');await f.wait(2000);
+  const leak=await page.evaluate(()=>document.querySelectorAll('#momentumBoard tr.tp-group,#momentumBoard tr.tp-why,.tp-empty').length);
+  log(`切到焦點：殘留試驗列 ${leak}`,leak===0);
+  await page.route('**/api/member',r=>r.fulfill({status:401,contentType:'application/json',body:'{"status":"sign_in_required"}'}));
+  await page.evaluate(()=>{try{localStorage.removeItem('atlas-member-ok')}catch{}});await page.reload({waitUntil:'domcontentloaded'});await f.wait(3000);
+  await tapMode('trial');await f.wait(2000);
+  const lock=await page.evaluate(()=>{const c=document.querySelector('.pw-lock[data-pw=focus]');return {card:!!c&&c.getBoundingClientRect().height>0,text:c?.textContent.slice(0,14),rows:[...document.querySelectorAll('#momentumBoard tr')].filter(e=>e.getBoundingClientRect().height>0).length}});
+  log(`免費版試驗：鎖住「${lock.text}」，看得到的列 ${lock.rows}`,lock.card&&lock.rows===0&&/試驗/.test(lock.text||''));
+  await page.unroute('**/api/member');await page.unroute('**/data/trial/portfolio.json*');
+ },
  // 免費版：焦點整個鎖住（看得到鎖住說明，看不到任何股票列）；不會誤擋到一般排行
  async 'focus-locked-free'(page,f,log){
   await page.route('**/api/member',r=>r.fulfill({status:401,contentType:'application/json',body:'{"status":"sign_in_required"}'}));

@@ -1,0 +1,28 @@
+name: trial-portfolio
+# 「試驗」帳戶：每個交易日收盤後，照焦點規則 A 更新持股、停損停利與明天要買的清單（同一天重跑不會重複處理）
+on:
+  schedule:
+    - cron: '25 9 * * 1-5'    # 台灣 17:25（每日層級約 16:30 算好、行情檔 15:45 起更新）
+    - cron: '55 13 * * 1-5'   # 台灣 21:55 補跑
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: {group: trial-portfolio, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: git pull --rebase -q || true
+      - run: node scripts/trial-portfolio.mjs
+      - name: Commit if changed
+        run: |
+          git config user.name "trial bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add dist/client/data/trial
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "試驗帳戶 $(date -u +%F)"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done

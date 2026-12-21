@@ -1,0 +1,94 @@
+/* 「試驗」分頁：照焦點規則 A 自動模擬的帳戶（scripts/trial-portfolio.mjs 每天收盤後更新 data/trial/portfolio.json，只給會員）。
+   列出：持有中的股票（買進價、持有天數、停損價、移動停利線、60 日線、現價提醒）、明天開盤要買的、等大盤的、最近賣出的。 */
+(()=>{
+ if(!personalTabs.includes('trial')){personalTabs.push('trial');personalTabNames.trial='試驗'}
+ if(!personalTabOrder.includes('trial')){const i=personalTabOrder.indexOf('focus');personalTabOrder.splice(i<0?personalTabOrder.length:i+1,0,'trial')}
+ let tp=null,tpLoaded=false;
+ const load=()=>fetch('/data/trial/portfolio.json?'+Math.floor(Date.now()/3e5),{credentials:'include',cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{tpLoaded=true;tp=d&&!d.locked&&d.asOf?d:null;if(momentumMode==='trial')renderMomentumBoard({userAction:true})}).catch(()=>{tpLoaded=true});
+ load();setInterval(()=>{if(!document.hidden)load()},600000);
+ const fmt=v=>Number.isFinite(v)?(Math.abs(v)>=1000?Math.round(v).toLocaleString():(+v.toFixed(2)).toString()):'—';
+ const pct=v=>Number.isFinite(v)?`${v>=0?'+':''}${(v*100).toFixed(1)}%`:'—';
+ const md=d=>d?d.slice(5).replace('-','/'):'';
+ const PRI=['高','中','低'];
+ function livePrice(sym){try{const co=companyForSymbol(sym),q=co?quoteFor(co):null;const p=Number(q?.price);if(Number.isFinite(p)&&p>0)return p;const b=q?.bars?.at(-1);return Number.isFinite(b?.c)?b.c:null}catch{return null}}
+ // 畫面上的列：持有 → 明天要買 → 等大盤 → 最近賣出（同一檔只出現一次）
+ function entries(){
+  if(!tp)return [];const out=[],seen=new Set(),add=(sym,kind,data)=>{if(seen.has(sym))return;seen.add(sym);out.push({sym,kind,data})};
+  for(const h of [...tp.holdings].sort((a,b)=>a.entryDate<b.entryDate?-1:1))add(h.symbol,'hold',h);
+  for(const o of tp.orders||[])add(o.symbol,'order',o);
+  for(const s of tp.waiting||[])add(s,'wait',null);
+  for(const c of [...(tp.closed||[])].reverse().slice(0,10))add(c.symbol,'closed',c);
+  return out;
+ }
+ const prevSort=sortRankingRows;
+ sortRankingRows=function(rows,scope,defaultSort){
+  if(scope!=='momentum-trial')return prevSort(rows,scope,defaultSort);
+  const list=entries(),order=new Map(list.map((x,i)=>[x.sym,i]));let n=0;for(const r of rows)if(order.has(r.co?.yahoo))rows[n++]=r;rows.length=n;
+  rows.sort((a,b)=>order.get(a.co.yahoo)-order.get(b.co.yahoo));return rows;
+ };
+ function fullWidth(h,wrap){const w=Math.max(200,wrap.clientWidth-2)+'px',set=(el,css)=>{for(const [k,v] of Object.entries(css))if(el.style.getPropertyValue(k)!==v)el.style.setProperty(k,v,'important')};
+  set(h,{display:'block',width:w,'max-width':w,'min-width':w,height:'auto','max-height':'none','min-height':'0',position:'sticky',left:'0'});
+  const td=h.firstElementChild;if(td)set(td,{display:'block',width:w,'max-width':w,'min-width':w,height:'auto','max-height':'none',overflow:'visible','white-space':'normal'})}
+ function summary(){
+  const nav=tp.nav||[],first=nav[0],last=nav.at(-1),ret=first&&last?last.nav/first.nav-1:0,tx=first?.taiex&&last?.taiex?last.taiex/first.taiex-1:null;
+  const m=tp.market,mk=m?(m.above?`大盤：${md(m.date)} 收盤加權 ${fmt(m.close)} 在 20 日線（${fmt(m.ma20)}）上，可以買新股`:`大盤：${md(m.date)} 收盤加權 ${fmt(m.close)} 在 20 日線（${fmt(m.ma20)}）下，明天不買新股；已持有的照停損停利處理`):'';
+  return `<b>試驗帳戶・規則 A</b>　${md(tp.start)} 起 · 資料到 ${md(tp.asOf)} 收盤<span class="tp-line">淨值 ${fmt(last?.nav??tp.capital)}（${pct(ret)}）${tx!=null?` · 同期加權 ${pct(tx)}`:''} · 持有 ${tp.holdings.length}／10 檔 · 已賣出 ${tp.closed.length} 筆</span>${mk?`<span class="tp-line ${m.above?'':'off'}">${mk}</span>`:''}<span class="tp-line dim">每個交易日收盤後約 17:30 自動更新；買賣都照規則：前一天收盤符合 → 開盤買（開高 3% 以上不追）、收盤檢查停損停利、用收盤價賣。</span>`;
+ }
+ const HEAD={hold:n=>`<b>持有中</b>　${n} 檔`,order:n=>`<b>明天開盤要買</b>　${n} 檔（開盤比前一天收盤高不到 3% 才買）`,wait:n=>`<b>符合但等大盤</b>　${n} 檔（大盤站回 20 日線前不買）`,closed:n=>`<b>最近賣出</b>　${n} 筆`};
+ function why(e){
+  const d=e.data;
+  if(e.kind==='hold'){
+   const now=livePrice(e.sym),parts=[`買進 ${md(d.entryDate)} 開盤 <b>${fmt(d.entry)}</b> · 持有第 <b>${d.days}</b> 天（到 ${md(tp.asOf)}）· ${md(tp.asOf)} 收盤 ${fmt(d.lastClose)}（${pct(d.ret)}）`];
+   parts.push(`<b class="tp-stop">停損</b>：收盤 ≤ <b>${fmt(d.stopPrice)}</b> 就賣`);
+   parts.push(d.trailOn?`<b class="tp-trail">移動停利已啟動</b>：收盤 &lt; <b>${fmt(d.trailLine)}</b>（前 10 天最低價）就賣`:`<b>移動停利未啟動</b>：收盤 ≥ ${fmt(d.trigPrice)}（+10%）後啟動`);
+   if(Number.isFinite(d.ma60))parts.push(`60 日線 ${fmt(d.ma60)}：收盤跌破就賣`);
+   const warn=[];if(Number.isFinite(now)){if(now<=d.stopPrice)warn.push(`現價 ${fmt(now)} 已到停損價，收盤仍 ≤ ${fmt(d.stopPrice)} 就賣`);if(d.trailOn&&Number.isFinite(d.trailLine)&&now<d.trailLine)warn.push(`現價 ${fmt(now)} 低於移動停利線，收盤仍低於 ${fmt(d.trailLine)} 就賣`);if(Number.isFinite(d.ma60)&&now<d.ma60)warn.push(`現價 ${fmt(now)} 在 60 日線下，收盤仍在線下就賣`)}
+   return parts.join('<br>')+(warn.length?`<br><b class="tp-warn">提醒</b>：${warn.join('；')}`:Number.isFinite(now)?`<br><span class="tp-ok">現價 ${fmt(now)}，離停損 ${pct(now/d.stopPrice-1)}</span>`:'');
+  }
+  if(e.kind==='order')return `${md(d.signalDate)} 收盤 ${fmt(d.prevClose)} · 開盤 ≤ <b>${fmt(d.maxOpen)}</b> 才買，高過就不追 · 優先度 ${PRI[d.tier]||'低'}（技術第 ${d.rank} 名）· 買進後停損約 ${fmt(d.prevClose*0.93)}（以實際開盤價 × 0.93 為準）`;
+  if(e.kind==='wait')return '條件都符合，等加權收盤站回 20 日線才買';
+  if(e.kind==='closed')return `${md(d.entryDate)} 買 ${fmt(d.entry)} → ${md(d.exitDate)} 收盤賣 ${fmt(d.exit)} · <b class="${d.ret>=0?'tp-up':'tp-down'}">${pct(d.ret)}</b>（含成本）· 持有 ${d.days} 天 · ${d.reason}`;
+  return '';
+ }
+ function paint(){
+  const title=momentumBoard.querySelector('.momentum-title-line h2');if(title)title.textContent='試驗帳戶';
+  const sub=momentumBoard.querySelector('.momentum-title-line small');if(sub)sub.textContent=tp?`${tp.asOf} 收盤 · 持有 ${tp.holdings.length}／10 · 明天要買 ${(tp.orders||[]).length}`:'每個交易日收盤後更新';
+  momentumBoard.querySelectorAll('.rank-pager,.ranking-pager,[data-rank-page],.ranking-pagination').forEach(n=>n.hidden=true);
+  const wrap=momentumBoard.querySelector('.momentum-table-wrap');if(!wrap)return;
+  // 版面會監看表格變動並重畫，所以只有內容真的不同時才動 DOM，避免互相觸發
+  const setEmpty=html=>{const cur=wrap.querySelector('.tp-empty');if(!html){cur?.remove();return}if(cur&&cur.innerHTML===html)return;cur?.remove();const d=document.createElement('div');d.className='tp-empty';d.innerHTML=html;wrap.prepend(d)};
+  const clearRows=()=>{const x=wrap.querySelectorAll('tr.tp-group,tr.tp-why');if(x.length)x.forEach(n=>n.remove())};
+  const list=entries(),by=new Map(list.map(x=>[x.sym,x])),rows=[...wrap.querySelectorAll('tr[data-momentum-stock]')];
+  if(!tp){clearRows();setEmpty(tpLoaded?'試驗帳戶從 12/22（一）開盤開始。每個交易日收盤後約 17:30 會產生「明天開盤要買」的清單，之後每天更新持股、停損停利價位與提醒。':'讀取中…');return}
+  if(rows.some(tr=>!by.has(tr.dataset.momentumStock))){clearRows();setEmpty('');return}
+  if(!rows.length){clearRows();setEmpty(summary()+'<br>目前沒有持股，也沒有明天要買的股票。');return}
+  setEmpty('');
+  const sizes={};for(const x of list)sizes[x.kind]=(sizes[x.kind]||0)+1;
+  const want=[];let prev='';
+  for(const tr of rows){const e=by.get(tr.dataset.momentumStock);
+   if(e.kind!==prev){want.push({tr,where:'before',cls:'tp-group tp-g-'+e.kind,html:(prev?'':summary()+'<hr>')+HEAD[e.kind](sizes[e.kind])});prev=e.kind}
+   const w=why(e);if(w)want.push({tr,where:'after',cls:'tp-why tp-w-'+e.kind,html:w});
+  }
+  const have=[...wrap.querySelectorAll('tr.tp-group,tr.tp-why')];
+  const ok=have.length===want.length&&want.every((w,i)=>(w.where==='before'?have[i].nextElementSibling===w.tr:have[i].previousElementSibling===w.tr)&&have[i].firstElementChild?.innerHTML===w.html&&have[i].className==='momentum-outside-sep '+w.cls);
+  // 保險：萬一比對一直不一致，2 秒內最多重建 4 次，避免和版面互相觸發卡住
+  const now=Date.now();paint.hits=(paint.hits||[]).filter(t=>now-t<2000);
+  if(!ok&&paint.hits.length<4){paint.hits.push(now);have.forEach(n=>n.remove());for(const w of want){const h=document.createElement('tr');h.className='momentum-outside-sep '+w.cls;h.innerHTML=`<td colspan="99">${w.html}</td>`;fullWidth(h,wrap);w.tr[w.where](h)}}else have.forEach(h=>fullWidth(h,wrap));
+ }
+ const prevLayout=applyRankingLayout;
+ applyRankingLayout=function(...args){
+  const bar=momentumBoard.querySelector('.momentum-controls');
+  if(bar&&!bar.querySelector('[data-momentum-mode="trial"]')){const b=document.createElement('button');b.dataset.momentumMode='trial';b.textContent='試驗';const f=bar.querySelector('[data-momentum-mode="focus"]');f?f.after(b):bar.append(b)}
+  const out=prevLayout.apply(this,args);
+  if(momentumMode==='trial')paint();else{const x=momentumBoard?.querySelectorAll('tr.tp-group,tr.tp-why,.tp-empty');if(x?.length)x.forEach(n=>n.remove())}
+  return out;
+ };
+ // 盤中每 30 秒更新現價提醒（只改原因列的文字，不重排）
+ setInterval(()=>{if(document.hidden||momentumMode!=='trial'||!tp)return;for(const row of momentumBoard.querySelectorAll('tr.tp-why.tp-w-hold')){const tr=row.previousElementSibling,e=entries().find(x=>x.sym===tr?.dataset.momentumStock);if(!e)continue;const html=why(e);if(row.firstElementChild&&row.firstElementChild.innerHTML!==html)row.firstElementChild.innerHTML=html}},30000);
+ const st=document.createElement('style');
+ st.textContent='#momentumBoard .momentum-table tr.tp-group>td,#momentumBoard .momentum-table tr.tp-group>td *{font-size:11px!important;line-height:1.45!important}#momentumBoard .momentum-table tr.tp-group>td>b{font-size:12.5px!important}#momentumBoard .momentum-table tr.tp-why>td,#momentumBoard .momentum-table tr.tp-why>td *{font-size:10px!important;line-height:1.5!important}'+
+ '.tp-group td{background:rgba(70,130,220,.09)!important;border-top:2px solid #4a8fe0!important;color:var(--ink,#e6edf3)!important;padding:6px 10px!important}.tp-group hr{border:0;border-top:1px dashed rgba(138,148,166,.4);margin:6px 0}.tp-line{display:block;margin-top:2px}.tp-line.off{color:#d9a441}.tp-line.dim{opacity:.7}'+
+ '.tp-why>td{padding:3px 8px 6px 28px!important;color:var(--sub,#9aa4b2)!important;background:rgba(138,148,166,.05)!important;border-top:0!important}.tp-why b{color:var(--ink,#e6edf3)}#momentumBoard .tp-why b.tp-stop{color:#ef7d4b!important}#momentumBoard .tp-why b.tp-trail{color:#2fb67c!important}#momentumBoard .tp-why b.tp-warn{color:#e5484d!important}#momentumBoard .tp-why .tp-ok{color:#2fb67c!important}#momentumBoard .tp-why b.tp-up{color:#e5484d!important}#momentumBoard .tp-why b.tp-down{color:#2fb67c!important}'+
+ '.tp-empty{margin:10px 4px;padding:10px 12px;border:1px dashed var(--edge,#3a4656);border-radius:10px;font-size:13px;line-height:1.6;color:var(--sub,#9aa4b2)}';
+ document.head.appendChild(st);
+})();
