@@ -100,7 +100,7 @@ for (const date of dates) {
   if (history.length > 25) history.shift();
   if (idx % 20 === 0) console.log(date, 'tech', tech.length, 'chip', chip.length);
 }
-const outDir = 'dist/client/data/score-history';
+const outDir = process.env.OUT_DIR || 'dist/client/data/score-history';
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 for (const [s, o] of Object.entries(out)) fs.writeFileSync(path.join(outDir, s.split('.')[0] + '.json'), JSON.stringify(o));
