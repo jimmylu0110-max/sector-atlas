@@ -22,6 +22,7 @@ jobs:
         run: |
           git config user.name "trial bot"
           git config user.email "bot@users.noreply.github.com"
+          [ -d dist/client/data/trial ] || { echo "還沒有試驗資料"; exit 0; }
           git add dist/client/data/trial
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "試驗帳戶 $(date -u +%F)"
