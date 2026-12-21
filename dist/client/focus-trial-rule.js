@@ -7,7 +7,7 @@
          4 資金：籌碼收盤前 200 名，或主力近 5 日合計為正
          5 追高：收盤離前 20 日高點（突破點）≤ +15%
    出場  收盤跌破買進價 7% 停損；賺 10% 後收盤跌破近 10 日低點；跌破 60 日線。
-   回測沒幫助而拿掉的：延續分、板塊升溫、波動上限（波動大只提醒少買）。
+   回測沒幫助而拿掉的：延續分、板塊升溫、波動上限（波動大只標示，不限制也不縮部位）。
    全過＝符合；只差一項而且不是致命項＝差一點；其餘＝剔除。 */
 var focusTrialJudge=function(x){
  const miss=[],warn=[],add=(key,short,text,fatal)=>miss.push({key,short,text,fatal:!!fatal}),pct=v=>(v>0?'+':'')+v.toFixed(1)+'%';
@@ -18,7 +18,7 @@ var focusTrialJudge=function(x){
  else if(!(x.tdays<=10))add('tech','起漲已久',`在這一級已 ${x.tdays} 天，超過 10 天，進場位置偏晚`,false);
  if(!(x.crank<=200)&&!(x.mf5>0))add('chip','籌碼沒跟上',`籌碼第 ${x.crank??'—'} 名、主力近 5 日 ${x.mf5==null?'無資料':(x.mf5>0?'+':'')+x.mf5+' 張'}，只有價格在漲，容易假突破`,false);
  if(x.ext>15)add('ext','追高',`已比突破點高 ${pct(x.ext)}，超過 +15%，停損價離支撐太遠`,true);
- if(x.atr>5)warn.push({key:'vol',short:'波動大要少買',text:`每日平均波動 ${x.atr.toFixed(1)}%，7% 停損大約一兩天的震盪，部位要縮小`});
+ if(x.atr>5)warn.push({key:'vol',short:'波動大',text:`每日平均波動 ${x.atr.toFixed(1)}%（每天最高到最低的平均幅度），7% 停損可能一兩天就碰到；回測裡照樣買、不縮部位，報酬最好`});
  const status=!miss.length?'pass':miss.length===1&&!miss[0].fatal?'near':'out';
  return {status,miss,warn};
 };

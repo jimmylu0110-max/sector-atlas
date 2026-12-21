@@ -40,7 +40,7 @@
   set(h,{display:'block',width:w,'max-width':w,'min-width':w,height:'auto','max-height':'none','min-height':'0',position:'sticky',left:'0'});
   const td=h.firstElementChild;if(td)set(td,{display:'block',width:w,'max-width':w,'min-width':w,height:'auto','max-height':'none',overflow:'visible','white-space':'normal'})}
  // 「符合」標題列上的條件，點一下依該項排序（各組內排序，分組不變）；再點一次反向。大盤是整體條件，不排序，點一下依該項排序（各組內排序，分組不變）；再點一次反向
- const SORTS=[['turn','成交額 ≥ 3,000 萬',-1],['tech','技術前三級・10 天內（名次）',1],['chip','籌碼前 200（名次）',1],['mf','或主力 5 日買超',-1],['ext','離突破點 ≤ +15%',1],['vol','波動（大要少買）',1]];
+ const SORTS=[['turn','成交額 ≥ 3,000 萬',-1],['tech','技術前三級・10 天內（名次）',1],['chip','籌碼前 200（名次）',1],['mf','或主力 5 日買超',-1],['ext','離突破點 ≤ +15%',1],['vol','每日波動',1]];
  let trialSort=(()=>{try{return JSON.parse(localStorage.getItem('atlas-focus-trial-sort')||'null')}catch{return null}})();
  function sortBar(){return '<span class="trial-sorts">'+SORTS.map(([k,label])=>{const on=trialSort?.key===k,arrow=on?(trialSort.dir>0?'↑':'↓'):'↕';return `<button type="button" class="trial-sort${on?' on':''}" data-trial-sort="${k}" aria-pressed="${on}">${esc(label)} <i>${arrow}</i></button>`}).join('')+(trialSort?'<button type="button" class="trial-sort" data-trial-sort="">恢復名次排序</button>':'')+'</span>'}
  // 大盤日線（每天收盤後由排程更新）
@@ -120,7 +120,7 @@
   const have=[...wrap.querySelectorAll('tr.trial-group,tr.trial-why')];
   const ok=have.length===want.length&&want.every((w,i)=>(w.where==='before'?have[i].nextElementSibling===w.tr:have[i].previousElementSibling===w.tr)&&have[i].firstElementChild?.innerHTML===w.html&&have[i].className==='momentum-outside-sep '+w.cls);
   if(!ok){have.forEach(n=>n.remove());for(const w of want){const h=document.createElement('tr');h.className='momentum-outside-sep '+w.cls;h.innerHTML=`<td colspan="99">${w.html}</td>`;fullWidth(h,wrap);w.tr[w.where](h)}}else have.forEach(h=>fullWidth(h,wrap));
-  if(!wrap.querySelector('.trial-note'))wrap.insertAdjacentHTML('beforeend','<details class="trial-note"><summary>實測條件說明（規則 A，回測後選定）</summary><p><b>進場</b>（收盤判斷，隔天開盤買；開高超過 3% 不追）</p><ol><li>大盤：加權指數在 20 日線上；在線下時暫停進場</li><li>20 日平均成交額 3,000 萬以上</li><li>沒跌破 60 日線</li><li>技術層級在領先／前段／預備，進這一級 10 天內，不是剛降級</li><li>籌碼前 200 名，或主力近 5 日買超</li><li>離前 20 日高點（突破點）不超過 +15%</li></ol><p><b>出場</b>：收盤跌破買進價 7% 停損；賺 10% 後收盤跌破近 10 日低點；跌破 60 日線。</p><p>2025/12–2026/12 全市場回測（資金分 10 份）：12–6 月 +273%、最大回落 −14%；7–12 月 +29%、最大回落 −7%。延續分、板塊升溫、波動上限在回測裡沒有幫助，已拿掉；每日波動超過 5% 只提醒少買。全部通過＝符合；只差一項且不是致命項＝差一點；其餘＝剔除。回測不代表未來，也不是買進建議。</p></details>');
+  if(!wrap.querySelector('.trial-note'))wrap.insertAdjacentHTML('beforeend','<details class="trial-note"><summary>實測條件說明（規則 A，回測後選定）</summary><p><b>進場</b>（收盤判斷，隔天開盤買；開高超過 3% 不追）</p><ol><li>大盤：加權指數在 20 日線上；在線下時暫停進場</li><li>20 日平均成交額 3,000 萬以上</li><li>沒跌破 60 日線</li><li>技術層級在領先／前段／預備，進這一級 10 天內，不是剛降級</li><li>籌碼前 200 名，或主力近 5 日買超</li><li>離前 20 日高點（突破點）不超過 +15%</li></ol><p><b>出場</b>：收盤跌破買進價 7% 停損；賺 10% 後收盤跌破近 10 日低點；跌破 60 日線。</p><p>2025/12–2026/12 全市場回測（資金分 10 份）：12–6 月 +273%、最大回落 −14%；7–12 月 +29%、最大回落 −7%。延續分、板塊升溫、波動上限在回測裡沒有幫助，已拿掉；每日波動超過 5% 只標「波動大」，不限制也不縮部位（回測縮部位報酬少一半以上）。全部通過＝符合；只差一項且不是致命項＝差一點；其餘＝剔除。回測不代表未來，也不是買進建議。</p></details>');
  };
  // 排行表有自己的觸控處理（點兩下開個股等），手機上按鈕收不到 click；改由「按下→沒移動就放開」判斷點擊
  let sortDown=null,sortAt=0;const chipOf=e=>e.target.closest?.('[data-trial-sort]');
