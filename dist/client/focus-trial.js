@@ -28,9 +28,9 @@
  function groupKey(it){return it.status+'|'+(it.status==='pass'?'t'+it.tier:mainKey(it.main))}
  function groupHead(it,n){
   if(it.status==='pass'){const m=last.mkt,need=m?(m.ma20/m.close-1)*100:0,pr=PRIORITY[it.tier]||PRIORITY[2],first=!last._passHeadDone;last._passHeadDone=true;
-   const lead=m&&!m.above?'準備名單（等大盤）':'符合・可以進場',pri=`<b>${lead}・優先度 ${pr[0]}</b>　${pr[1]} · ${n} 檔<span class="trial-pri">${pr[2]}</span>`;
+   const lead=m&&!m.above?'準備名單（等大盤）':m?.live?'符合・盤中站上（收盤確認）':'符合・可以進場',pri=`<b>${lead}・優先度 ${pr[0]}</b>　${pr[1]} · ${n} 檔<span class="trial-pri">${pr[2]}</span>`;
    if(!first)return pri;
-   const mk=!m?'':m.above?`<span class="trial-mkt">大盤：加權 ${Math.round(m.close).toLocaleString()} 在 20 日線（約 ${Math.round(m.ma20).toLocaleString()}）上，+${m.gap.toFixed(1)}%，可以進場</span>`:`<span class="trial-mkt off">大盤：加權 ${Math.round(m.close).toLocaleString()}，20 日線約 ${Math.round(m.ma20).toLocaleString()}，還差 +${need.toFixed(1)}%。收盤站上 20 日線，準備名單就變成「可以進場」</span>`;
+   const mk=marketLine(m);
    return `${pri}${mk}<span class="trial-all">「${lead}」各組條件都通過，依技術層級分優先度（高→低），同一組內依技術名次排</span>`}
   const k=mainKey(it.main);
   return `<b>${it.status==='near'?'差一點':'剔除'}・${esc(it.main?.short||'')}</b>　${esc(GROUP_NOTE[k]||'')} · ${n} 檔${it.status==='out'?'（同組有些還有其他問題）':''}`;
@@ -44,7 +44,22 @@
  let trialSort=(()=>{try{return JSON.parse(localStorage.getItem('atlas-focus-trial-sort')||'null')}catch{return null}})();
  function sortBar(){return '<span class="trial-sorts">'+SORTS.map(([k,label])=>{const on=trialSort?.key===k,arrow=on?(trialSort.dir>0?'↑':'↓'):'↕';return `<button type="button" class="trial-sort${on?' on':''}" data-trial-sort="${k}" aria-pressed="${on}">${esc(label)} <i>${arrow}</i></button>`}).join('')+(trialSort?'<button type="button" class="trial-sort" data-trial-sort="">恢復名次排序</button>':'')+'</span>'}
  // 大盤日線（每天收盤後由排程更新）
- let indexDays=null;fetch('/data/index-days.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{indexDays=d?.TWSE||null;if(indexDays&&momentumMode==='focus'&&typeof renderMomentumBoard==='function')renderMomentumBoard({userAction:true})}).catch(()=>{});
+ let indexDays=null,liveIx=null;
+ const refocus=()=>{if(momentumMode==='focus'&&typeof renderMomentumBoard==='function')renderMomentumBoard({userAction:true})};
+ const loadDays=()=>fetch('/data/index-days.json?'+Math.floor(Date.now()/6e5),{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.TWSE){indexDays=d.TWSE;refocus()}}).catch(()=>{});
+ // 盤中用即時加權：20 日線＝前 19 個收盤＋現在的點數（估算），收盤後若日線檔還沒更新，就用今天的收盤
+ const loadLive=()=>fetch('/api/market-live',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{const b=d?.rows?.TWSE;if(b&&Number.isFinite(b.c)&&b.date){const changed=!liveIx||liveIx.c!==b.c||liveIx.date!==b.date;liveIx=b;if(changed&&momentumMode==='focus'){const m=marketNow();if(m&&last.mkt&&m.above!==last.mkt.above)refocus();else if(m)paintMarketOnly(m)}}}).catch(()=>{});
+ loadDays();loadLive();setInterval(()=>{if(document.hidden)return;const t=new Date(Date.now()+8*36e5),mins=t.getUTCHours()*60+t.getUTCMinutes(),wd=t.getUTCDay(),open=wd>0&&wd<6&&mins>=8*60+55&&mins<=13*60+40;if(open||Math.random()<.1)loadLive();if(mins%30===0)loadDays()},30000);
+ function marketNow(){
+  if(!indexDays)return null;const rows=indexDays.filter(r=>Number.isFinite(r.c));
+  const lastDaily=rows.at(-1)?.date;
+  if(liveIx&&liveIx.date>lastDaily){const m=focusTrialMarket(rows.concat([{date:liveIx.date,c:liveIx.c}]));if(m){const t=new Date(Date.now()+8*36e5),mins=t.getUTCHours()*60+t.getUTCMinutes(),closed=liveIx.date<t.toISOString().slice(0,10)||mins>=13*60+31;return {...m,live:!closed,time:liveIx.time||''}}}
+  const m=focusTrialMarket(rows);return m?{...m,live:false,time:''}:null;
+ }
+ // 盤中點數變動但沒有跨過 20 日線：只改標題上的大盤那一行，不重排表格
+ function paintMarketOnly(m){const el=momentumBoard?.querySelector('tr.trial-group .trial-mkt');if(!el)return;last.mkt=m;const html=marketLine(m);if(el.outerHTML!==html)el.outerHTML=html}
+ function marketLine(m){if(!m)return '';const tag=m.live?`盤中 ${m.time?m.time.slice(0,5)+' ':''}`:`${m.date.slice(5).replace('-','/')} 收盤 `;const need=(m.ma20/m.close-1)*100;
+  return m.above?`<span class="trial-mkt">大盤（${tag}）：加權 ${Math.round(m.close).toLocaleString()} 在 20 日線（約 ${Math.round(m.ma20).toLocaleString()}）上，+${m.gap.toFixed(1)}%${m.live?'，收盤仍在線上才算數':'，可以進場'}</span>`:`<span class="trial-mkt off">大盤（${tag}）：加權 ${Math.round(m.close).toLocaleString()}，20 日線約 ${Math.round(m.ma20).toLocaleString()}，還差 +${need.toFixed(1)}%。收盤站上 20 日線，準備名單就變成「可以進場」</span>`}
  function build(){
   const asOf=dailyTiers?.asOf||'',rows=dailyTiers?.rows||{},list=[],counts={pass:0,near:0,out:0,wait:0};
   if(!tiersReady())return last={list,counts,asOf};
@@ -58,7 +73,7 @@
   }
   for(const it of list)it.main=[...it.miss].sort((a,b)=>reasonOrder(a.key,a.short,a.fatal)-reasonOrder(b.key,b.short,b.fatal))[0]||null;
   const w={pass:0,near:1,out:2};list.sort((a,b)=>w[a.status]-w[b.status]||(a.status==='pass'?a.tier-b.tier:0)||reasonOrder(a.main?.key,a.main?.short,a.main?.fatal)-reasonOrder(b.main?.key,b.main?.short,b.main?.fatal)||a.rank-b.rank);
-  return last={list,counts,asOf,mkt:typeof focusTrialMarket==='function'&&indexDays?focusTrialMarket(indexDays,asOf):null,hidden:last.hidden};
+  return last={list,counts,asOf,mkt:marketNow(),hidden:last.hidden};
  }
  const trialSortPrev=sortRankingRows;
  sortRankingRows=function(rows,scope,defaultSort){
@@ -81,7 +96,7 @@
   prevPaint();
   const {list,counts,asOf}=last.asOf===dailyTiers?.asOf&&last.list.length?last:build();
   const sub=momentumBoard.querySelector('.momentum-title-line small');
-  const mk=last.mkt;if(sub)sub.textContent=asOf?`${asOf} 收盤 · 符合 ${counts.pass}／差一點 ${counts.near}／剔除 ${counts.out}${mk?(mk.above?' · 大盤在 20 日線上':' · 大盤在 20 日線下，符合的先列為準備名單'):''}`:'每日收盤後產生';
+  const mk=last.mkt;if(sub)sub.textContent=asOf?`${asOf} 收盤 · 符合 ${counts.pass}／差一點 ${counts.near}／剔除 ${counts.out}${mk?(mk.live?' · 盤中':'')+(mk.above?' · 大盤在 20 日線上':' · 大盤在 20 日線下，符合的先列為準備名單'):''}`:'每日收盤後產生';
   const wrap=momentumBoard.querySelector('.momentum-table-wrap');if(!wrap)return;
   wrap.querySelectorAll('.focus-empty').forEach(n=>n.remove());
   if(tiersReady()&&!list.length)wrap.insertAdjacentHTML('afterbegin','<p class="focus-empty">日線資料讀取中，稍候自動顯示。</p>');
