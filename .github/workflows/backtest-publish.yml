@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id: {description: 'backtest-data run id', required: true}
+      branch: {description: 'target branch', required: false, default: 'bt-data'}
 permissions:
   contents: write
   actions: read
@@ -22,5 +23,5 @@ jobs:
           for(const d of fs.readdirSync("parts")){Object.assign(P,JSON.parse(fs.readFileSync("parts/"+d+"/prices.json")));Object.assign(F,JSON.parse(fs.readFileSync("parts/"+d+"/flows.json")))}
           fs.mkdirSync("out");fs.writeFileSync("out/prices.json",JSON.stringify(P));fs.writeFileSync("out/flows.json",JSON.stringify(F));console.log(Object.keys(P).length)'
           gzip -9 out/prices.json out/flows.json
-          cd out && git init -q -b bt-data && git add . && git -c user.name=bt -c user.email=bt@users.noreply.github.com commit -qm "backtest data run ${{ inputs.run_id }}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" bt-data
+          cd out && git init -q -b ${{ inputs.branch || 'bt-data' }} && git add . && git -c user.name=bt -c user.email=bt@users.noreply.github.com commit -qm "backtest data run ${{ inputs.run_id }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ${{ inputs.branch || 'bt-data' }}
