@@ -49,7 +49,8 @@ if(!dates.includes(D)){console.log(`日線還沒有 ${D}，等行情檔更新後
 const ix=readJson(path.join(DATA,'index-days.json'))?.TWSE||[];
 if(!ix.some(r=>r.date===D)){console.log(`加權日線還沒有 ${D}`);process.exit(0)}
 if(!st.asOf&&nextTradingDayGuess(D)<START){console.log(`試驗從 ${START} 開始；${D} 收盤還不用排清單`);process.exit(0)}
-const REPLAN=process.env.REPLAN==='1'&&st.asOf===D;   // 同一天只重排「明天要買」的清單，不重算買賣
+// 同一天再跑：不重算買賣，只用最新資料（主力等晚間才補齊）重排「下個交易日要買」的清單；開盤後就不再改
+const REPLAN=st.asOf===D&&(()=>{const t=new Date(Date.now()+8*36e5),today=t.toISOString().slice(0,10),mins=t.getUTCHours()*60+t.getUTCMinutes();return today===D||mins<9*60})();
 if(st.asOf&&D<=st.asOf&&!REPLAN){console.log(`已處理到 ${st.asOf}，沒有新的一天`);process.exit(0)}
 
 const navAt=d=>st.cash+st.holdings.reduce((s,h)=>{const b=barsUpTo(h.symbol,d).at(-1);return s+h.shares*(b?.c??h.entry)},0);
