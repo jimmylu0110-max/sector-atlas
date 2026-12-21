@@ -1,7 +1,20 @@
 {
-  "checkedAt": "2026-12-18",
+  "checkedAt": "2026-12-21",
   "targets": {
     "2330.TW": [
+      {
+        "institution": "高盛",
+        "price": 3500,
+        "date": "2026-12-19",
+        "source": "https://news.google.com/rss/articles/CBMiWkFVX3lxTFBINjRMWDVMVmxuSnItVlBfb2lQdlNaeFdUYUJZWDVJOEliREF4SHdfS0pwTkluaUl2NldNSUdtZUU2Q3hvMkVuMWxWdjgzY0IwclhNVnZiUVJwZ9IBX0FVX3lxTFBud2loNkZ3R3pIOG1GTUIwSDB5Q1RFTTBUUnVqMmFodkxRXzlyLWt5Xy0tY1NCQnV0V2FFX1BNMXl6MHFkVVlrZDlFcWZIWXg2NDBDc3h0b0hrR2RXUkNv?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": 3500,
+        "headline": "高盛喊台積電目標價3500元 投資人不敢投？正是布局半導體 ETF 時機",
+        "auto": true
+      },
       {
         "institution": "高盛",
         "price": 3500,
