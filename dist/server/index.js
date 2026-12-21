@@ -759,7 +759,7 @@ async function memberResponse(request,env){
  const member=await db.prepare('SELECT created_at FROM members WHERE user_id=?').bind(userId).first();const subscription=member?await db.prepare('SELECT * FROM subscriptions WHERE user_id=?').bind(userId).first():null;
  const records=member?await db.prepare('SELECT kind,amount,currency,occurred_at FROM billing_events WHERE user_id=? ORDER BY occurred_at DESC LIMIT 12').bind(userId).all():{results:[]};
  const cfg=newebpayConfig(env);return memberJson({accountId:userId,registered:!!member,createdAt:member?.created_at||null,subscription:siteOwnerView(env,userId,memberView(subscription,Date.now(),newebpayCheckoutAllowed(cfg,userId))),paymentMode:cfg?cfg.mode:null,billing:records.results||[]});
- }catch(error){console.error('membership route storage failure',error?.message);return memberJson({status:'temporarily_unavailable',message:'會員資料暫時無法讀取，請稍後重試。'},503);}
+ }catch(error){if(siteOwner(env,userId))return memberJson({accountId:userId,registered:true,createdAt:null,subscription:siteOwnerView(env,userId,memberView(null)),paymentMode:null,billing:[],degraded:true});console.error('membership route storage failure',error?.message);return memberJson({status:'temporarily_unavailable',message:'會員資料暫時無法讀取，請稍後重試。'},503);}
 }
 /* ===== 提醒通知：訂閱會員與站長可設定；盤中每分鐘由排程檢查，每個提醒一天最多通知一次 ===== */
 const ALERT_KINDS={price_above:'股價漲到',price_below:'股價跌到',change_up:'當日漲幅達',change_down:'當日跌幅達',volume_ratio:'成交量達 20 日均量的'},ALERT_LIMIT=30;
