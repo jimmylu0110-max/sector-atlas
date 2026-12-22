@@ -105,11 +105,12 @@ const SCENARIOS={
   log(`每檔下面都有說明：${info.why.length}／${info.rows.length}`,info.why.length===info.rows.length);
   const orderWhy=info.why.filter(t=>/預定第|候補第/.test(t));const live=orderWhy.filter(t=>/買進|不追|沒用到|才買/.test(t));
   log(`買進清單 ${orderWhy.length} 檔都標了預定／候補與開盤結果：${live.length===orderWhy.length}（${orderWhy.map(t=>t.match(/✅[^·]*|⏭[^，]*|沒用到|才買/)?.[0]||'?').join('、')}）`,orderWhy.length>=2&&live.length===orderWhy.length);
-  const pie=await page.evaluate(async()=>{const p=document.querySelector('#momentumBoard .tp-pie');const segs=p?p.querySelectorAll('svg path,svg circle').length:0,lg=p?[...p.querySelectorAll('.tp-lg')].map(x=>x.textContent):[];const g=[...document.querySelectorAll('#momentumBoard tr.tp-group')].map(h=>h.className);
+  const pie=await page.evaluate(async()=>{const p=document.querySelector('#momentumBoard .tp-pie');const segs=p?p.querySelectorAll('svg path,svg circle').length:0,lg=p?[...p.querySelectorAll('.tp-lg')].map(x=>x.textContent):[];const cols=new Set([...p?.querySelectorAll('.tp-lg')||[]].map(x=>Math.round(x.getBoundingClientRect().left))).size,rEdge=new Set([...p?.querySelectorAll('.tp-lg-s')||[]].map(x=>Math.round(x.getBoundingClientRect().right))).size;const g=[...document.querySelectorAll('#momentumBoard tr.tp-group')].map(h=>h.className);
    let n=0;const mo=new MutationObserver(m=>n+=m.length);mo.observe(document.querySelector('#momentumBoard'),{subtree:true,childList:true});await new Promise(r=>setTimeout(r,3000));mo.disconnect();
-   return {segs,lg,buy:g.some(c=>c.includes('tp-g-buy')),miss:g.some(c=>c.includes('tp-g-miss')),order:g.some(c=>c.includes('tp-g-order')),muts:n}});
+   return {segs,lg,cols,rEdge,buy:g.some(c=>c.includes('tp-g-buy')),miss:g.some(c=>c.includes('tp-g-miss')),order:g.some(c=>c.includes('tp-g-order')),muts:n}});
   await page.evaluate(()=>document.querySelector('#momentumBoard .tp-pie')?.scrollIntoView({block:'start'}));await f.wait(400);await page.screenshot({path:'output/touch-lab/trial-member-'+page.viewportSize().width+'.png'});
   log(`持倉圓餅圖：${pie.segs} 塊（${pie.lg.join('、')}）`,pie.segs>=2&&pie.lg.some(t=>t.includes('現金')));
+  log(`圖例對齊：${pie.cols} 欄、占比數字右緣 ${pie.rEdge} 種位置`,pie.cols>=1&&pie.rEdge===pie.cols);
   log(`買／沒買分組：已買進 ${pie.buy}、沒買 ${pie.miss}、待開盤 ${pie.order}`,(pie.buy||pie.order)&&!(pie.order&&pie.buy));
   log(`畫面穩定（3 秒內 DOM 變動 ${pie.muts} 次）`,pie.muts<20);
   await tapMode('focus');await f.wait(2000);
