@@ -718,7 +718,7 @@ async function preferenceResponse(request,env){
  if(request.method==='POST'&&!memberWriteAllowed(request))return memberJson({status:'invalid_origin'},403);
  try{
   const db=memberDatabase(env);
-  await db.prepare('CREATE TABLE IF NOT EXISTS user_preferences (user_id TEXT NOT NULL, pref_key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(user_id,pref_key))').run();
+  if(!globalThis.__prefTableReady){await db.prepare('CREATE TABLE IF NOT EXISTS user_preferences (user_id TEXT NOT NULL, pref_key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(user_id,pref_key))').run();globalThis.__prefTableReady=true}
   if(request.method==='POST'){
    const body=await request.json(),entries=Object.entries(body.changes||{});if(body.accountId!==userId)return memberJson({status:'account_changed'},409);if(entries.length>2100)return memberJson({status:'invalid_preferences'},400);
 const PREF_MODULE_ID=/^[a-zA-Z0-9]{1,16}:[a-zA-Z0-9_-]{1,40}$/;
@@ -757,8 +757,9 @@ async function memberResponse(request,env){
  if(!['GET','POST'].includes(request.method))return memberJson({status:'method_not_allowed'},405);
  if(request.method==='POST'&&!memberWriteAllowed(request))return memberJson({status:'invalid_origin'},403);
  try{const db=memberDatabase(env);if(request.method==='POST'){const now=new Date().toISOString();await db.batch([db.prepare('INSERT INTO members (user_id,created_at) VALUES (?,?) ON CONFLICT(user_id) DO NOTHING').bind(userId,now),db.prepare('INSERT INTO subscriptions (user_id,status,updated_at) VALUES (?,\'inactive\',?) ON CONFLICT(user_id) DO NOTHING').bind(userId,now)]);}
- const member=await db.prepare('SELECT created_at FROM members WHERE user_id=?').bind(userId).first();const subscription=member?await db.prepare('SELECT * FROM subscriptions WHERE user_id=?').bind(userId).first():null;
- const records=member?await db.prepare('SELECT kind,amount,currency,occurred_at FROM billing_events WHERE user_id=? ORDER BY occurred_at DESC LIMIT 12').bind(userId).all():{results:[]};
+ // 三個查詢一次送出（原本一個一個查，每個都要等一趟資料庫來回）
+ const [mr,sr,br]=await db.batch([db.prepare('SELECT created_at FROM members WHERE user_id=?').bind(userId),db.prepare('SELECT * FROM subscriptions WHERE user_id=?').bind(userId),db.prepare('SELECT kind,amount,currency,occurred_at FROM billing_events WHERE user_id=? ORDER BY occurred_at DESC LIMIT 12').bind(userId)]);
+ const member=mr.results?.[0]||null,subscription=member?sr.results?.[0]||null:null,records=member?{results:br.results||[]}:{results:[]};
  const cfg=newebpayConfig(env);return memberJson({accountId:userId,registered:!!member,createdAt:member?.created_at||null,subscription:siteOwnerView(env,userId,memberView(subscription,Date.now(),newebpayCheckoutAllowed(cfg,userId))),paymentMode:cfg?cfg.mode:null,billing:records.results||[]});
  }catch(error){if(siteOwner(env,userId))return memberJson({accountId:userId,registered:true,createdAt:null,subscription:siteOwnerView(env,userId,memberView(null)),paymentMode:null,billing:[],degraded:true});console.error('membership route storage failure',error?.message);return memberJson({status:'temporarily_unavailable',message:'會員資料暫時無法讀取，請稍後重試。'},503);}
 }

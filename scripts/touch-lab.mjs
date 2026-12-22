@@ -76,6 +76,26 @@ const SCENARIOS={
  },
  // 試驗分頁：分組（摘要、持有中、明天要買、等大盤、最近賣出）、每檔停損停利列；切到焦點不殘留；免費版鎖住（樣本 tests/fixtures/trial-portfolio.json）
  // 綜合評分含主力：排行榜點綜合評分 → 明細有「主力買賣」一列、占比 15%、點開有近 5 日說明；合計與排行榜數字相同
+ // 自選星號：點下去 0.2 秒內就要變 ★，背景重畫後仍是 ★；再點一次變回 ☆
+ async 'watch-star'(page,f,log){
+  await f.wait(5000);
+  const sel=await page.evaluate(()=>{const b=[...document.querySelectorAll('#momentumBoard .momentum-star')].find(x=>x.textContent.trim()==='☆'&&x.getBoundingClientRect().width>0);if(!b)return null;b.scrollIntoView({block:'center'});return b.dataset.watchToggle});
+  if(!sel)throw new Error('找不到可點的 ☆');
+  const q=`#momentumBoard .momentum-star[data-watch-toggle="${sel}"]`;
+  const watchFor=want=>page.evaluate(([q,want])=>new Promise(res=>{const a=performance.now();const tick=()=>{const t=document.querySelector(q)?.textContent.trim();if(t===want)return res(Math.round(performance.now()-a));if(performance.now()-a>3000)return res(9999);requestAnimationFrame(tick)};tick()}),[q,want]);
+  // 等表格穩定（1 秒內沒有重畫），並確認手指位置上真的是那顆星
+  const ready=async()=>{for(let i=0;i<10;i++){await page.evaluate(()=>new Promise(r=>{let last=performance.now();const mo=new MutationObserver(()=>last=performance.now());mo.observe(document.querySelector('#momentumBoard'),{subtree:true,childList:true});const t=()=>performance.now()-last>1000||performance.now()-last<0?(mo.disconnect(),r()):setTimeout(t,100);setTimeout(t,100)}));const xy=await center(page,q);await f.wait(300);const ok=await page.evaluate(([x,y,q])=>document.elementFromPoint(x,y)===document.querySelector(q),[xy[0],xy[1],q]);if(ok)return xy}const dbg=await page.evaluate(q=>{const el=document.querySelector(q);if(!el)return 'no star';el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();const e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return JSON.stringify({r:[r.left,r.top,r.width,r.height].map(Math.round),at:(e?.outerHTML||'').slice(0,160),n:document.querySelectorAll(q).length,txt:el.textContent,chain:(()=>{const out=[];let x=el;while(x&&x!==document.body){const cs=getComputedStyle(x);if(cs.display==='none'||x.hidden||cs.visibility==='hidden'||cs.contentVisibility==='hidden')out.push(x.tagName+'.'+x.className+':'+cs.display+'/'+cs.contentVisibility+'/'+x.hidden);x=x.parentElement}return out.join(' < ')})(),mode:momentumMode})},q);throw new Error('星號一直被蓋住或位置在跳 '+dbg)};
+  let xy=await ready();const p1=watchFor('★');await f.tap(xy);const ms1=await p1;
+  log(`加入自選：${ms1} ms 變 ★`,ms1<200);
+  await f.wait(1500);const still=await page.evaluate(q=>document.querySelector(q)?.textContent.trim(),q);
+  const saved=await page.evaluate(s=>JSON.parse(localStorage.getItem('sector-atlas-watchlist')||'[]').includes(s),sel);
+  log(`重畫後仍是 ★、已存進自選：${still}／${saved}`,still==='★'&&saved);
+  xy=await ready();const hitEl=await page.evaluate(([x,y,q])=>{const e=document.elementFromPoint(x,y);return (e?.outerHTML||'').slice(0,120)+' | same:'+(e===document.querySelector(q))+' | count:'+document.querySelectorAll(q).length},[xy[0],xy[1],q]);const p2=watchFor('☆');await f.tap(xy);const ms2=await p2;
+  log(`移出自選：${ms2} ms 變 ☆`,ms2<200);
+  await f.wait(1200);const gone=await page.evaluate(s=>!JSON.parse(localStorage.getItem('sector-atlas-watchlist')||'[]').includes(s),sel);
+  const mode=await page.evaluate(()=>momentumMode);
+  log(`移出後清單已更新、沒有誤切畫面（${mode}）`,gone&&mode!=='trial');
+ },
  async 'score-mainforce'(page,f,log){
   await f.wait(6000);
   const pos=await page.evaluate(()=>{const b=[...document.querySelectorAll('#momentumBoard .score-value-button[data-score-detail]')].find(x=>x.querySelector('.rank-score-parts')&&x.getBoundingClientRect().width>0&&/\d/.test(x.textContent)&&typeof mainForcePct!=='undefined'&&mainForcePct.has(x.dataset.scoreDetail));if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {xy:[Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)],sym:b.dataset.scoreDetail,shown:parseFloat(b.textContent)}});

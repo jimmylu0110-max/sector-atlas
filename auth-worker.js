@@ -47,6 +47,7 @@ export async function authRoute(request,env){
  const clientId=env.GOOGLE_CLIENT_ID||'';
  if(url.pathname==='/auth/config')return json({clientId:clientId||null});
  if(url.pathname==='/auth/me'){const s=await readSession(request,env);return json(s?{signedIn:true,email:s.email,name:s.name,picture:s.picture}:{signedIn:false})}
+ if(url.pathname==='/auth/logout'&&request.method==='POST')return new Response(null,{status:204,headers:{'set-cookie':cookieHeader('',0),'cache-control':'no-store'}});
  if(url.pathname==='/auth/logout')return new Response(null,{status:303,headers:{location:'/','set-cookie':cookieHeader('',0),'cache-control':'no-store'}});
  if(url.pathname==='/auth/google'){
   if(request.method!=='POST')return json({status:'method_not_allowed'},405);
