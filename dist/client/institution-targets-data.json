@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-21",
+  "checkedAt": "2026-12-22",
   "targets": {
     "2330.TW": [
       {
@@ -433,6 +433,21 @@
         "action": "首次／未標示",
         "previous": null,
         "headline": "本益比3.5倍！ 南亞科目標價僅399元 高盛全說了",
+        "auto": true
+      }
+    ],
+    "3529.TWO": [
+      {
+        "institution": "摩根士丹利",
+        "price": 4000,
+        "date": "2026-12-22",
+        "source": "https://news.google.com/rss/articles/CBMixwRBVV95cUxPWFhOWUlMZTN0X1I0MnBRSUQwTEp2QkhrZkFrX0ZJdWxKUXVrUk1oSTIyUUFSamJvMVdsTjFOYmZlY2w4YWNMMF90R1BGUXdxYk5iM1lmSlppWFM3X1E4dVZSQXFOYzgxRzJkbEdSMGFSUEd4Wk0tV2hRcklieHZmRUFSQ1gtRVFHblNMbWpXbm10YXNnUWszbFg2d0xpS2xaVnI4V0x3LWxFay1rOGRobGJ5ZGhCaXhKcHBTS1cwX01fQTJwV0xfOEU3TkNLWXU2UXBmN3ctRlpXbzJsVDFkN0lJdk5WaUJETVZpRWU2VU56QjI2Q3dvQ21teDAwZHpUeG52VHFUemg5bnlLSzF6SEM0MWw1a21tekotZUdaLWl0Vm5zMi1Za3FqRjJVSlZCcmthbUZmOE9ZUTRDQWJYNThLR0xQMjhoakstZnIwZkZsLUZrWktocEVUYVRNM3pFUDlCX0prVDBXRUN6NmxXUkp0U2xQTjdjWXA3WHBHVWJiVU5aSGZqZW1CcUl5RmkwcjJhS2Z5bUJQMzR1TlhhbXJobDFneHlpU2t3ZUJQU05DTzJTekM0RlQ1WkpqaWpwR3Y5QjhEU3M3M244TkpMczZxcWMzaFFVMUdYQnpGTGp3RXRfVUJnT2l4TlVKVVZvY2lVUG9vMEhxd2pEeFotQWJxYWxDZzZTMWlhXzRJY185Z3FxbWNVcnhaeXlDbmFfbVYxU3Q0elFKQjh3dFhnTG1tMnI3TmhScFpDSFI4OUw5bDFyRGVR?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "上修",
+        "previous": null,
+        "headline": "力旺（3529）獲大摩上調目標價，股價衝上4,000元！搭 PQC 後量子密碼學題材，矽智財龍頭成長動能全解析",
         "auto": true
       }
     ]
