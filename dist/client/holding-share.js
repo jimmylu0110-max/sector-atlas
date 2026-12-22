@@ -1,3 +1,5 @@
+// 收盤後（平日 15:30 起）資料若還沒有今天，30 分鐘就重抓；有今天資料或其他時間 1 小時
+function holdingTtl(c){if(!c?.rows?.length)return 300000;const tw=new Date(Date.now()+8*3600000),today=tw.toISOString().slice(0,10),mins=tw.getUTCHours()*60+tw.getUTCMinutes(),wk=tw.getUTCDay()>=1&&tw.getUTCDay()<=5;return wk&&mins>=15*60+30&&(c.rows.at(-1)?.date||'')<today?1800000:3600000}
 const holdingCache=new Map(),holdingWait=new Set(),holdingQueue=[];let holdingActive=0;
 function holdingRows(co){return holdingCache.get(co.yahoo)?.rows||[]}
 const holdingMemo=new WeakMap();
@@ -15,7 +17,7 @@ const holdingPhase=new Map();
 function holdingStateText(symbol){return !/^\d{4}\.(TW|TWO)$/.test(symbol)?'不適用':({queued:'排隊中',loading:'更新中…',failed:'更新失敗',done:'已查無資料'}[holdingPhase.get(symbol)]||'待更新')}
 function paintHoldingPhase(symbol){document.querySelectorAll('[data-holding-symbol="'+symbol+'"]').forEach(el=>{el.innerHTML=holdingRankBody(symbol,el.dataset.holdingKey)})}
 function queueHolding(symbol,first=false){
- if(!/^\d{4}\.(TW|TWO)$/.test(symbol)||holdingWait.has(symbol)||Date.now()-(holdingCache.get(symbol)?.time||0)<(holdingCache.get(symbol)?.rows?.length?3600000:300000))return;
+ if(!/^\d{4}\.(TW|TWO)$/.test(symbol)||holdingWait.has(symbol)||Date.now()-(holdingCache.get(symbol)?.time||0)<holdingTtl(holdingCache.get(symbol)))return;
  holdingPhase.set(symbol,"queued");paintHoldingPhase(symbol);holdingWait.add(symbol);first?holdingQueue.unshift(symbol):holdingQueue.push(symbol);pumpHolding();
 }
 async function pumpHolding(){if(holdingActive>=3||!holdingQueue.length)return;const symbol=holdingQueue.shift();holdingActive++;holdingPhase.set(symbol,"loading");paintHoldingPhase(symbol);
