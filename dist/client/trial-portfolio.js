@@ -36,7 +36,10 @@
  function entries(){
   if(!tp)return [];const out=[],seen=new Set(),add=(sym,kind,data)=>{if(seen.has(sym))return;seen.add(sym);out.push({sym,kind,data})};
   for(const h of [...tp.holdings].sort((a,b)=>a.entryDate<b.entryDate?-1:1))add(h.symbol,'hold',h);
-  (tp.orders||[]).forEach((o,i)=>add(o.symbol,'order',{...o,_i:i}));
+  const fl=liveFills(),os=(tp.orders||[]).map((o,i)=>({o:{...o,_i:i},f:fl.get(o.symbol)}));
+  for(const x of os)if(x.f?.st==='bought')add(x.o.symbol,'buy',x.o);
+  for(const x of os)if(!x.f||x.f.st==='pending')add(x.o.symbol,'order',x.o);
+  for(const x of os)if(x.f&&(x.f.st==='skip'||x.f.st==='spare'))add(x.o.symbol,'miss',x.o);
   for(const s of tp.waiting||[])add(s,'wait',null);
   for(const c of [...(tp.closed||[])].reverse().slice(0,10))add(c.symbol,'closed',c);
   return out;
@@ -50,12 +53,25 @@
  function fullWidth(h,wrap){const w=Math.max(200,wrap.clientWidth-2)+'px',set=(el,css)=>{for(const [k,v] of Object.entries(css))if(el.style.getPropertyValue(k)!==v)el.style.setProperty(k,v,'important')};
   set(h,{display:'block',width:w,'max-width':w,'min-width':w,height:'auto','max-height':'none','min-height':'0',position:'sticky',left:'0'});
   const td=h.firstElementChild;if(td)set(td,{display:'block',width:w,'max-width':w,'min-width':w,height:'auto','max-height':'none',overflow:'visible','white-space':'normal'})}
+ const COLORS=['#4a8fe0','#e5484d','#2fb67c','#d9a441','#9b6ce0','#20b5c4','#e07a3f','#d65fa8','#7aa83b','#5b6ee0','#c9b037','#3fa6e0'];
+ const nameOf=sym=>{try{return companyForSymbol(sym)?.name||sym.split('.')[0]}catch{return sym.split('.')[0]}};
+ // 當下持倉：已入帳持股＋今天開盤買進（尚未入帳，照回測每檔 = 前一天淨值的 1/10）＋現金，用現價算市值
+ function positions(){const FEE=0.001425,nav=(tp.nav||[]).at(-1)?.nav??tp.capital;let cash=tp.cash;const out=[];
+  for(const h of tp.holdings){const p=todayBar(h.symbol)?.c??livePrice(h.symbol)??h.lastClose??h.entry;out.push({sym:h.symbol,v:h.shares*p,ret:p/h.entry-1})}
+  if(tp.asOf<twNow().date){const fl=liveFills();for(const o of tp.orders||[]){const f=fl.get(o.symbol);if(f?.st!=='bought')continue;const amt=Math.min(nav/10,cash/(1+FEE));if(amt<=0)continue;cash-=amt*(1+FEE);const p=f.bar?.c??livePrice(o.symbol)??f.open;out.push({sym:o.symbol,v:amt/f.open*p,ret:p/f.open-1,today:true})}}
+  out.sort((a,b)=>b.v-a.v);return {list:out,cash:Math.max(0,cash)}}
+ function pie(){const {list,cash}=positions(),total=list.reduce((s,x)=>s+x.v,0)+cash;if(!(total>0))return '';
+  const R=46,r=28,cx=52,cy=52;let a=-Math.PI/2,paths='';const seg=(v,col,title)=>{const f=v/total;if(f<=0)return;if(f>=0.9999){paths+=`<circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="${col}" stroke-width="${R-r}"><title>${title}</title></circle>`;return}
+   const b=a+f*2*Math.PI,lg=f>0.5?1:0,P=(rad,t)=>`${(cx+rad*Math.cos(t)).toFixed(2)} ${(cy+rad*Math.sin(t)).toFixed(2)}`;paths+=`<path d="M${P(R,a)}A${R} ${R} 0 ${lg} 1 ${P(R,b)}L${P(r,b)}A${r} ${r} 0 ${lg} 0 ${P(r,a)}Z" fill="${col}" stroke="var(--panel,#0f1620)" stroke-width="1"><title>${title}</title></path>`;a=b};
+  list.forEach((x,i)=>seg(x.v,COLORS[i%COLORS.length],nameOf(x.sym)));seg(cash,'#6b7686','現金');
+  const inv=1-cash/total,legend=list.map((x,i)=>`<span class="tp-lg"><i style="background:${COLORS[i%COLORS.length]}"></i>${nameOf(x.sym)}${x.today?'<sup>今</sup>':''} ${(x.v/total*100).toFixed(1)}% <em class="${x.ret>=0?'tp-up':'tp-down'}">${pct(x.ret)}</em></span>`).join('')+`<span class="tp-lg"><i style="background:#6b7686"></i>現金 ${(cash/total*100).toFixed(1)}%</span>`;
+  return `<div class="tp-pie"><svg viewBox="0 0 104 104" width="104" height="104">${paths}<text x="52" y="49" text-anchor="middle" class="tp-pie-t">持股</text><text x="52" y="63" text-anchor="middle" class="tp-pie-n">${(inv*100).toFixed(0)}%</text></svg><div class="tp-legend"><b>當下持倉</b>（現價市值${list.some(x=>x.today)?'；<sup>今</sup>＝今天開盤買進、收盤後入帳':''}）<br>${legend}</div></div>`}
  function summary(){
   const nav=tp.nav||[],first=nav[0],last=nav.at(-1),ret=first&&last?last.nav/first.nav-1:0,tx=first?.taiex&&last?.taiex?last.taiex/first.taiex-1:null;
   const m=tp.market,mk=m?(m.above?`大盤：${md(m.date)} 收盤加權 ${fmt(m.close)} 在 20 日線（${fmt(m.ma20)}）上，可以買新股`:`大盤：${md(m.date)} 收盤加權 ${fmt(m.close)} 在 20 日線（${fmt(m.ma20)}）下，明天不買新股；已持有的照停損停利處理`):'';
-  return `<b>試驗帳戶・規則 A</b>　${md(tp.start)} 起 · 資料到 ${md(tp.asOf)} 收盤<span class="tp-line">淨值 ${fmt(last?.nav??tp.capital)}（${pct(ret)}）${tx!=null?` · 同期加權 ${pct(tx)}`:''} · 持有 ${tp.holdings.length}／10 檔 · 已賣出 ${tp.closed.length} 筆</span>${mk?`<span class="tp-line ${m.above?'':'off'}">${mk}</span>`:''}<span class="tp-line dim">每個交易日收盤後約 17:30 自動更新；買賣都照規則：前一天收盤符合 → 開盤買（開高 3% 以上不追）、收盤檢查停損停利、用收盤價賣。</span>`;
+  return `<b>試驗帳戶・規則 A</b>　${md(tp.start)} 起 · 資料到 ${md(tp.asOf)} 收盤<span class="tp-line">淨值 ${fmt(last?.nav??tp.capital)}（${pct(ret)}）${tx!=null?` · 同期加權 ${pct(tx)}`:''} · 持有 ${tp.holdings.length}／10 檔 · 已賣出 ${tp.closed.length} 筆</span>${mk?`<span class="tp-line ${m.above?'':'off'}">${mk}</span>`:''}${pie()}<span class="tp-line dim">每個交易日收盤後約 17:30 自動更新；買賣都照規則：前一天收盤符合 → 開盤買（開高 3% 以上不追）、收盤檢查停損停利、用收盤價賣。</span>`;
  }
- const HEAD={hold:n=>`<b>持有中</b>　${n} 檔`,order:n=>{const f=tp.free??0,any=(tp.orders||[]).some(o=>todayBar(o.symbol));return any?`<b>今天開盤買進結果</b>　預定 ${f} 檔，依名次買、開高 3% 以上不追就往下遞補（收盤後約 17:30 正式入帳）`:`<b>下個交易日開盤依序買進</b>　預定 ${f} 檔，其餘 ${Math.max(0,n-f)} 檔是候補：前面的開盤比前一天收盤高超過 3% 就不買，改由下一檔遞補，額滿為止`},wait:n=>`<b>符合但等大盤</b>　${n} 檔（大盤站回 20 日線前不買）`,closed:n=>`<b>最近賣出</b>　${n} 筆`};
+ const HEAD={buy:n=>`<b class="tp-h-buy">✅ 今天開盤已買進</b>　${n} 檔（依名次、開高 3% 以上不追；收盤後約 17:30 正式入帳）`,miss:n=>`<b class="tp-h-miss">⏭ 今天沒買</b>　${n} 檔（開高超過 3% 不追，或名額已滿沒用到）`,hold:n=>`<b>持有中</b>　${n} 檔`,order:n=>{const f=tp.free??0,any=(tp.orders||[]).some(o=>todayBar(o.symbol));return any?`<b>今天開盤買進結果</b>　預定 ${f} 檔，依名次買、開高 3% 以上不追就往下遞補（收盤後約 17:30 正式入帳）`:`<b>下個交易日開盤依序買進</b>　預定 ${f} 檔，其餘 ${Math.max(0,n-f)} 檔是候補：前面的開盤比前一天收盤高超過 3% 就不買，改由下一檔遞補，額滿為止`},wait:n=>`<b>符合但等大盤</b>　${n} 檔（大盤站回 20 日線前不買）`,closed:n=>`<b>最近賣出</b>　${n} 筆`};
  function why(e){
   const d=e.data;
   if(e.kind==='hold'){
@@ -70,7 +86,7 @@
    if(Number.isFinite(now)){if(now<=d.stopPrice)warn.push(`${tag} ${fmt(now)} ≤ 停損 ${fmt(d.stopPrice)}，${done?act:'收盤仍 ≤ 就賣'}`);else if(trailOn&&Number.isFinite(d.trailLine)&&now<d.trailLine)warn.push(`${tag} ${fmt(now)} 低於移動停利線 ${fmt(d.trailLine)}，${act}`);else if(Number.isFinite(d.ma60)&&now<d.ma60)warn.push(`${tag} ${fmt(now)} 在 60 日線 ${fmt(d.ma60)} 下，${act}`)}
    return parts.join('<br>')+(warn.length?`<br><b class="tp-warn">提醒</b>：${warn.join('；')}`:Number.isFinite(now)?`<br><span class="tp-ok">現價 ${fmt(now)}，離停損 ${pct(now/d.stopPrice-1)}</span>`:'');
   }
-  if(e.kind==='order'){
+  if(e.kind==='order'||e.kind==='buy'||e.kind==='miss'){
    const f=e.live||{st:'pending'},role=d._i<(tp.free??0)?`預定第 ${d._i+1} 檔`:`候補第 ${d._i-(tp.free??0)+1} 檔`,base=`${role} · 優先度 ${PRI[d.tier]||'低'}（技術第 ${d.rank} 名）· ${md(d.signalDate)} 收盤 ${fmt(d.prevClose)}`;
    if(f.st==='bought'){const b=f.bar,stop=f.open*0.93,c=b.c,done=closedToday(b);let s=`<b class="tp-trail">✅ 開盤 ${fmt(f.open)} 買進</b>（${f.gap>=0?'+':''}${(f.gap*100).toFixed(1)}%）· 停損 ${fmt(stop)} · 收盤 ≥ ${fmt(f.open*1.1)} 啟動移動停利`;
     if(Number.isFinite(c)){s+=`<br>${done?'今天收盤':'現價'} ${fmt(c)}（${pct(c/f.open-1)}）`;if(c<=stop)s+=done?` · <b class="tp-warn">收盤已跌破停損，照規則用收盤價賣出</b>`:` · <b class="tp-warn">已到停損價，收盤仍 ≤ ${fmt(stop)} 就賣</b>`}
@@ -91,7 +107,7 @@
   // 版面會監看表格變動並重畫，所以只有內容真的不同時才動 DOM，避免互相觸發
   const setEmpty=html=>{const cur=wrap.querySelector('.tp-empty');if(!html){cur?.remove();return}if(cur&&cur.innerHTML===html)return;cur?.remove();const d=document.createElement('div');d.className='tp-empty';d.innerHTML=html;wrap.prepend(d)};
   const clearRows=()=>{const x=wrap.querySelectorAll('tr.tp-group,tr.tp-why');if(x.length)x.forEach(n=>n.remove())};
-  const list=entries(),fills=tp?liveFills():new Map();for(const x of list)if(x.kind==='order')x.live=fills.get(x.sym);const by=new Map(list.map(x=>[x.sym,x])),rows=[...wrap.querySelectorAll('tr[data-momentum-stock]')];
+  const list=entries(),fills=tp?liveFills():new Map();for(const x of list)if(x.kind==='order'||x.kind==='buy'||x.kind==='miss')x.live=fills.get(x.sym);const by=new Map(list.map(x=>[x.sym,x])),rows=[...wrap.querySelectorAll('tr[data-momentum-stock]')];
   if(!tp){clearRows();setEmpty(tpLoaded?'試驗帳戶從 12/22（一）開盤開始。每個交易日收盤後約 17:30 會產生「明天開盤要買」的清單，之後每天更新持股、停損停利價位與提醒。':'讀取中…');return}
   if(rows.some(tr=>!by.has(tr.dataset.momentumStock))){clearRows();setEmpty('');return}
   if(!rows.length){clearRows();setEmpty(summary()+'<br>目前沒有持股，也沒有明天要買的股票。');return}
@@ -103,10 +119,10 @@
    const w=why(e);if(w)want.push({tr,where:'after',cls:'tp-why tp-w-'+e.kind,html:w});
   }
   const have=[...wrap.querySelectorAll('tr.tp-group,tr.tp-why')];
-  const ok=have.length===want.length&&want.every((w,i)=>(w.where==='before'?have[i].nextElementSibling===w.tr:have[i].previousElementSibling===w.tr)&&have[i].firstElementChild?.innerHTML===w.html&&have[i].className==='momentum-outside-sep '+w.cls);
+  const ok=have.length===want.length&&want.every((w,i)=>(w.where==='before'?have[i].nextElementSibling===w.tr:have[i].previousElementSibling===w.tr)&&(have[i]._src??have[i].firstElementChild?.innerHTML)===w.html&&have[i].className==='momentum-outside-sep '+w.cls);
   // 保險：萬一比對一直不一致，2 秒內最多重建 4 次，避免和版面互相觸發卡住
   const now=Date.now();paint.hits=(paint.hits||[]).filter(t=>now-t<2000);
-  if(!ok&&paint.hits.length<4){paint.hits.push(now);have.forEach(n=>n.remove());for(const w of want){const h=document.createElement('tr');h.className='momentum-outside-sep '+w.cls;h.innerHTML=`<td colspan="99">${w.html}</td>`;fullWidth(h,wrap);w.tr[w.where](h)}}else have.forEach(h=>fullWidth(h,wrap));
+  if(!ok&&paint.hits.length<4){paint.hits.push(now);have.forEach(n=>n.remove());for(const w of want){const h=document.createElement('tr');h.className='momentum-outside-sep '+w.cls;h.innerHTML=`<td colspan="99">${w.html}</td>`;h._src=w.html;fullWidth(h,wrap);w.tr[w.where](h)}}else have.forEach(h=>fullWidth(h,wrap));
  }
  const prevLayout=applyRankingLayout;
  applyRankingLayout=function(...args){
@@ -117,11 +133,13 @@
   return out;
  };
  // 盤中每 30 秒更新現價提醒（只改原因列的文字，不重排）
- setInterval(()=>{if(document.hidden||momentumMode!=='trial'||!tp)return;const fills=liveFills(),list=entries();for(const x of list)if(x.kind==='order')x.live=fills.get(x.sym);for(const row of momentumBoard.querySelectorAll('tr.tp-why.tp-w-hold,tr.tp-why.tp-w-order')){const tr=row.previousElementSibling,e=list.find(x=>x.sym===tr?.dataset.momentumStock);if(!e)continue;const html=why(e);if(row.firstElementChild&&row.firstElementChild.innerHTML!==html)row.firstElementChild.innerHTML=html}const oh=momentumBoard.querySelector('tr.tp-g-order>td');if(oh){const n=list.filter(x=>x.kind==='order').length,html=(oh.innerHTML.includes('<hr>')?oh.innerHTML.split('<hr>')[0]+'<hr>':'')+HEAD.order(n);if(oh.innerHTML!==html)oh.innerHTML=html}},30000);
+ setInterval(()=>{if(document.hidden||momentumMode!=='trial'||!tp)return;const fills=liveFills(),list=entries();{const seen=[...momentumBoard.querySelectorAll('tr.tp-why')].map(r=>(r.className.match(/tp-w-(\w+)/)||[])[1]+':'+r.previousElementSibling?.dataset.momentumStock).join(),want=list.map(x=>x.kind+':'+x.sym).filter(k=>seen.includes(k.split(':')[1])).join();if(seen&&list.some(x=>{const r=[...momentumBoard.querySelectorAll('tr[data-momentum-stock="'+x.sym+'"]')][0]?.nextElementSibling;return r&&r.classList.contains('tp-why')&&!r.classList.contains('tp-w-'+x.kind)})){renderMomentumBoard({userAction:true});return}}for(const x of list)if(x.kind==='order'||x.kind==='buy'||x.kind==='miss')x.live=fills.get(x.sym);for(const row of momentumBoard.querySelectorAll('tr.tp-why.tp-w-hold,tr.tp-why.tp-w-order,tr.tp-why.tp-w-buy,tr.tp-why.tp-w-miss')){const tr=row.previousElementSibling,e=list.find(x=>x.sym===tr?.dataset.momentumStock);if(!e)continue;const html=why(e);if(row.firstElementChild&&(row._src??row.firstElementChild.innerHTML)!==html){row.firstElementChild.innerHTML=html;row._src=html}}const oh=momentumBoard.querySelector('tr.tp-g-order>td');if(oh){const n=list.filter(x=>x.kind==='order').length,html=(oh.innerHTML.includes('<hr>')?oh.innerHTML.split('<hr>')[0]+'<hr>':'')+HEAD.order(n);if(oh.innerHTML!==html){oh.innerHTML=html;oh.parentElement._src=html}}paint()},30000);
  const st=document.createElement('style');
  st.textContent='#momentumBoard .momentum-table tr.tp-group>td,#momentumBoard .momentum-table tr.tp-group>td *{font-size:11px!important;line-height:1.45!important}#momentumBoard .momentum-table tr.tp-group>td>b{font-size:12.5px!important}#momentumBoard .momentum-table tr.tp-why>td,#momentumBoard .momentum-table tr.tp-why>td *{font-size:10px!important;line-height:1.5!important}'+
  '.tp-group td{background:rgba(70,130,220,.09)!important;border-top:2px solid #4a8fe0!important;color:var(--ink,#e6edf3)!important;padding:6px 10px!important}.tp-group hr{border:0;border-top:1px dashed rgba(138,148,166,.4);margin:6px 0}.tp-line{display:block;margin-top:2px}.tp-line.off{color:#d9a441}.tp-line.dim{opacity:.7}'+
  '.tp-why>td{padding:3px 8px 6px 28px!important;color:var(--sub,#9aa4b2)!important;background:rgba(138,148,166,.05)!important;border-top:0!important}.tp-why b{color:var(--ink,#e6edf3)}#momentumBoard .tp-why b.tp-stop{color:#ef7d4b!important}#momentumBoard .tp-why b.tp-trail{color:#2fb67c!important}#momentumBoard .tp-why b.tp-warn{color:#e5484d!important}#momentumBoard .tp-why .tp-ok{color:#2fb67c!important}#momentumBoard .tp-why b.tp-up{color:#e5484d!important}#momentumBoard .tp-why b.tp-down{color:#2fb67c!important}'+
+ '.tp-pie{display:flex;gap:12px;align-items:center;margin:8px 0 4px;flex-wrap:wrap}.tp-pie svg{flex:none}.tp-pie-t{font-size:10px;fill:var(--sub,#9aa4b2)}.tp-pie-n{font-size:15px;font-weight:700;fill:var(--ink,#e6edf3)}.tp-legend{flex:1;min-width:180px}.tp-lg{display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0;white-space:nowrap}.tp-lg i{width:9px;height:9px;border-radius:2px;display:inline-block}.tp-lg em{font-style:normal}.tp-lg em.tp-up{color:#e5484d}.tp-lg em.tp-down{color:#2fb67c}'+
+ '#momentumBoard .momentum-table tr.tp-g-buy>td{border-top:3px solid #2fb67c!important;background:rgba(47,182,124,.10)!important;padding-top:10px!important}#momentumBoard .tp-group b.tp-h-buy{color:#2fb67c!important}#momentumBoard .momentum-table tr.tp-g-miss>td{border-top:3px solid #6b7686!important;background:rgba(107,118,134,.12)!important;padding-top:10px!important}#momentumBoard .tp-group b.tp-h-miss{color:#9aa4b2!important}#momentumBoard .momentum-table tr.tp-why.tp-w-miss>td{opacity:.75}'+
  '.tp-empty{margin:10px 4px;padding:10px 12px;border:1px dashed var(--edge,#3a4656);border-radius:10px;font-size:13px;line-height:1.6;color:var(--sub,#9aa4b2)}';
  document.head.appendChild(st);
 })();
