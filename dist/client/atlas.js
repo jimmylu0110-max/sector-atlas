@@ -174,8 +174,10 @@ function technicalBreakout(q){
 }
 function breakoutLabel(q){const b=technicalBreakout(q);return `${b.state} ${b.line}`}
 // Both ranking surfaces share exactly the same quotes, days and score definitions.
+// 主力分：近 5 日主力買賣超 ÷ 20 日均量，在全市場的百分位（伺服器每天算好，隨 /api/main-force-board 送來）
+const mainForcePct=new Map();function mainForcePercentile(co){const v=mainForcePct.get(co.yahoo);return finite(v)?v:null}
 function holderPercentile(co){const v=typeof dailyTiers!=='undefined'?dailyTiers?.rows?.[co.yahoo]?.hp:null;return finite(v)?v:null}
-function rankingScores(co){const tech=technical(co),chips=chipScore(co),continuity=continuitySortValue(co),holders=holderPercentile(co),w={tech:40,chips:24,continuity:16,holders:20},vals={tech,chips,continuity,holders},known=Object.keys(w).filter(k=>finite(vals[k])),sum=known.reduce((a,k)=>a+w[k],0),combined=finite(tech)&&finite(chips)?known.reduce((a,k)=>a+vals[k]*w[k],0)/sum:null;return{tech,chips,continuity,holders,combined}}
+function rankingScores(co){const tech=technical(co),chips=chipScore(co),continuity=continuitySortValue(co),holders=holderPercentile(co),mainForce=mainForcePercentile(co),w={tech:34,chips:20,continuity:14,holders:17,mainForce:15},vals={tech,chips,continuity,holders,mainForce},known=Object.keys(w).filter(k=>finite(vals[k])),sum=known.reduce((a,k)=>a+w[k],0),combined=finite(tech)&&finite(chips)?known.reduce((a,k)=>a+vals[k]*w[k],0)/sum:null;return{tech,chips,continuity,holders,mainForce,combined}}
 const expandedRankings=new Set(),rankingPageOffsets=new Map();
 const rankingExpansionStorageKey='atlas-ranking-expanded-v1';
 try{const saved=JSON.parse(localStorage.getItem(rankingExpansionStorageKey)||'[]');if(Array.isArray(saved))for(const scope of saved)if(typeof scope==='string'&&/^(momentum-|industry-)/.test(scope)&&scope.length<160)expandedRankings.add(scope)}catch{}

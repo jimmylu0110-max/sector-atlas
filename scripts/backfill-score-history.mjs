@@ -50,7 +50,8 @@ for (const [code, rows] of Object.entries(JSON.parse(fs.readFileSync('dist/clien
 }
 
 const bars = {};
-const W = { tech: 40, chips: 24, continuity: 16, holders: 20 };
+// 2026-12-22 起綜合評分加入主力（15%）；本腳本無主力資料，主力分由 scripts/apply-mf-score-history.mjs 另外補進檔案（m 欄）並重算 v。
+const W = { tech: 34, chips: 20, continuity: 14, holders: 17 };
 const out = {};
 const history = [];
 let flowWindow = [];

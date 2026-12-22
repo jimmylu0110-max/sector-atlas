@@ -30,7 +30,7 @@ function financialSectorPoint(f){
  return {date:last.date,score,rates:[roe,growth],currency:last.currency||'TWD',method:'金融業'};
 }
 // 動能分：與排行榜相同＝技術40＋籌碼24＋延續16＋大戶持股位階20；缺延續分或大戶位階時，其權重按比例分給其餘項目。
-function momentumComposite(s){const ok=Number.isFinite,w={technical:40,chips:24,continuity:16,holders:20};if(!ok(s?.technical)||!ok(s?.chips))return null;const known=Object.keys(w).filter(k=>ok(s[k])),sum=known.reduce((a,k)=>a+w[k],0);return known.reduce((a,k)=>a+s[k]*w[k],0)/sum}
+function momentumComposite(s){const ok=Number.isFinite,w={technical:34,chips:20,continuity:14,holders:17,mainForce:15};if(!ok(s?.technical)||!ok(s?.chips))return null;const known=Object.keys(w).filter(k=>ok(s[k])),sum=known.reduce((a,k)=>a+w[k],0);return known.reduce((a,k)=>a+s[k]*w[k],0)/sum}
 // 加權總分＝動能45＋基本35＋產業20。技術、籌碼、新聞只透過動能或作參考，不另外計權。
 function weightedComposition(scores,newsStatus='pending'){
  scores={...scores,momentum:Number.isFinite(scores?.momentum)?scores.momentum:momentumComposite(scores)};

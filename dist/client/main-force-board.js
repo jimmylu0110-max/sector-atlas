@@ -3,6 +3,10 @@
  let loaded=false,latest='';
  function apply(d){
   latest=d.dates.at(-1)||'';
+  let pctChanged=false;for(const [sym,o] of Object.entries(d.rows||{}))if(finite(o.p)&&mainForcePct.get(sym)!==o.p){mainForcePct.set(sym,o.p);pctChanged=true}
+  mainForcePct.date=d.mfScoreDate||mainForcePct.date||null;
+  // 主力分到了要重排（綜合評分含主力 15%）
+  if(pctChanged&&typeof renderMomentumBoard==='function')setTimeout(()=>{try{renderMomentumBoard()}catch{}},0);
   for(const [sym,o] of Object.entries(d.rows||{})){
    if(!o.date||!finite(o.buy)||!finite(o.sell))continue;
    const hist=[];d.dates.forEach((dt,i)=>{if(dt<o.date&&finite(o.v[i]))hist.push({date:dt,value:o.v[i]})});

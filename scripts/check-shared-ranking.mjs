@@ -10,7 +10,7 @@ const directory={rows:[{symbol:'2222',yahoo:'2222.TW',name:'乙公司'},{symbol:
 const env={DB:{prepare},ASSETS:{fetch:async()=>Response.json({rows:directory.rows.map(r=>({...r,report:{scores:{basic:null,industry:null,chips:null,technical:null,news:null},newsStatus:'pending'},sourceDates:{}}))})}};
 const c=vm.createContext({console,Response,Request,URL,Date,Set,Map,crypto:webcrypto,AbortSignal,setTimeout,clearTimeout});
 vm.runInContext(fs.readFileSync('dist/server/index.js','utf8').split('export default')[0],c);
-assert.ok(Math.abs(c.sharedScoreReport({basic:80,industry:75,chips:60,technical:70,continuity:50,holders:90,news:50}).total-73.78)<1e-9);
+assert.ok(Math.abs(c.sharedScoreReport({basic:80,industry:75,chips:60,technical:70,continuity:50,holders:90,news:50}).total-(.45*(70*34+60*20+50*14+90*17)/85+.35*80+.2*75))<1e-9);
 assert.equal(c.sharedScoreReport({basic:null,chips:60,technical:70,news:50}).total,null);
 assert.equal(c.sharedNewsScore({status:'ok',rows:[]}),50);
 assert.equal(c.sharedNewsScore({status:'unavailable',rows:[]}),null);

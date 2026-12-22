@@ -260,13 +260,14 @@ async function mainForceCollect(env,opt={}){
 }
 // 排行榜一次讀全市場：每檔取最近一筆，另附近 5／20 個交易日合計。
 async function mainForceBoardResponse(request,env){
- const cache=caches.default,key=new Request(new URL('/api/main-force-board-v2',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ const cache=caches.default,key=new Request(new URL('/api/main-force-board-v3',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
  try{await mfTables(env.DB);const dates=((await env.DB.prepare('SELECT date FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 60').bind(tierRule).all()).results||[]).map(r=>r.date);
   const res=await env.DB.prepare("SELECT symbol,date,json_extract(payload,'$.buy') b,json_extract(payload,'$.sell') s FROM main_force_history WHERE date>=?").bind(dates.at(-1)).all();
   const pos=new Map([...dates].reverse().map((d,i)=>[d,i])),rows={};
   for(const r of res.results||[]){if(!valid(r.b)||!valid(r.s)||!pos.has(r.date))continue;const o=rows[r.symbol]??={date:'',buy:null,sell:null,v:Array(pos.size).fill(null)};const v=r.b-r.s;o.v[pos.get(r.date)]=v;if(r.date>o.date){o.date=r.date;o.buy=r.b;o.sell=r.s}}
   dates.reverse();
-  const out=json({status:'ok',dates,rows,source:'富邦證券分點日報',definition:'前15大買超券商合計－前15大賣超券商合計',unit:'張'});out.headers.set('cache-control','public,max-age=900');await cache.put(key,out.clone());return out;
+  let mfScoreDate=null;try{const lastMf=await env.DB.prepare('SELECT date,payload FROM mf_score ORDER BY date DESC LIMIT 1').first();if(lastMf){const p=JSON.parse(lastMf.payload);for(const [sym,o] of Object.entries(rows))if(valid(p[sym]))o.p=p[sym];mfScoreDate=lastMf.date}}catch{}
+  const out=json({status:'ok',dates,rows,mfScoreDate,source:'富邦證券分點日報',definition:'前15大買超券商合計－前15大賣超券商合計',unit:'張'});out.headers.set('cache-control','public,max-age=900');await cache.put(key,out.clone());return out;
  }catch(e){return json({status:'unavailable',error:String(e?.message||e)},503)}
 }
 async function mainForceResponse(request,env){
@@ -727,7 +728,7 @@ function prefValidDataModules(v){if(!v||typeof v!=='object'||Array.isArray(v)||J
  const ids=a=>Array.isArray(a)&&a.length<=200&&a.every(x=>typeof x==='string'&&PREF_MODULE_ID.test(x));return ids(order)&&ids(collapsed||[])}
 function prefValidFinanceSpans(v){if(!v||typeof v!=='object'||Array.isArray(v))return false;const e=Object.entries(v);return e.length<=60&&e.every(([k,x])=>/^[a-zA-Z0-9]{1,40}\|[mq]$/.test(k)&&(x==='all'||Number.isInteger(x)&&x>=2&&x<=400))}
 
-   {const ok=entries.filter(([k,v])=>(/^watch:\d{4}\.(TW|TWO)$/.test(k)&&typeof v==='boolean'||/^rankWeight:(momentum:(tech|chips|continuity|holders)|weighted:(momentum|basic|industry|chips|technical|news)|custom:(tech|chips|continuity|correlation|holders))$/.test(k)&&Number.isFinite(v)&&v>=0&&v<=100||k==='rankFilters'&&Array.isArray(v)&&v.length<=20&&v.every(f=>f&&typeof f==='object'&&/^[a-zA-Z0-9]{1,32}$/.test(String(f.key))&&['gte','lte','eq','contains'].includes(f.op)&&typeof f.value==='string'&&f.value.length<=100)||k==='theme'&&[1,2,4,5].includes(v)||['twoRows','rankingExpanded'].includes(k)&&typeof v==='boolean'||['rankingOrder','rankingHidden','rankingTabOrder','rankingTabHidden'].includes(k)&&Array.isArray(v)&&v.length<=40&&v.every(x=>typeof x==='string'&&/^[a-zA-Z0-9]{1,32}$/.test(x))||k==='dataModules'&&prefValidDataModules(v)||k==='financeSpans'&&prefValidFinanceSpans(v)));entries.splice(0,entries.length,...ok)}
+   {const ok=entries.filter(([k,v])=>(/^watch:\d{4}\.(TW|TWO)$/.test(k)&&typeof v==='boolean'||/^rankWeight:(momentum:(tech|chips|continuity|holders|mainForce)|weighted:(momentum|basic|industry|chips|technical|news)|custom:(tech|chips|continuity|correlation|holders))$/.test(k)&&Number.isFinite(v)&&v>=0&&v<=100||k==='rankFilters'&&Array.isArray(v)&&v.length<=20&&v.every(f=>f&&typeof f==='object'&&/^[a-zA-Z0-9]{1,32}$/.test(String(f.key))&&['gte','lte','eq','contains'].includes(f.op)&&typeof f.value==='string'&&f.value.length<=100)||k==='theme'&&[1,2,4,5].includes(v)||['twoRows','rankingExpanded'].includes(k)&&typeof v==='boolean'||['rankingOrder','rankingHidden','rankingTabOrder','rankingTabHidden'].includes(k)&&Array.isArray(v)&&v.length<=40&&v.every(x=>typeof x==='string'&&/^[a-zA-Z0-9]{1,32}$/.test(x))||k==='dataModules'&&prefValidDataModules(v)||k==='financeSpans'&&prefValidFinanceSpans(v)));entries.splice(0,entries.length,...ok)}
    const sql=body.initialize?'INSERT INTO user_preferences (user_id,pref_key,value) VALUES (?,?,?) ON CONFLICT(user_id,pref_key) DO NOTHING':'INSERT INTO user_preferences (user_id,pref_key,value) VALUES (?,?,?) ON CONFLICT(user_id,pref_key) DO UPDATE SET value=excluded.value';
    const statements=entries.map(([k,v])=>db.prepare(sql).bind(userId,k,JSON.stringify(v)));
    statements.push(db.prepare('INSERT INTO user_preferences (user_id,pref_key,value) VALUES (?,\'initialized\',\'true\') ON CONFLICT(user_id,pref_key) DO NOTHING').bind(userId));
@@ -1223,7 +1224,7 @@ function financialSectorPoint(f){
  return {date:last.date,score,rates:[roe,growth],currency:last.currency||'TWD',method:'金融業'};
 }
 // 動能分：與排行榜相同＝技術40＋籌碼24＋延續16＋大戶持股位階20；缺延續分或大戶位階時，其權重按比例分給其餘項目。
-function momentumComposite(s){const ok=Number.isFinite,w={technical:40,chips:24,continuity:16,holders:20};if(!ok(s?.technical)||!ok(s?.chips))return null;const known=Object.keys(w).filter(k=>ok(s[k])),sum=known.reduce((a,k)=>a+w[k],0);return known.reduce((a,k)=>a+s[k]*w[k],0)/sum}
+function momentumComposite(s){const ok=Number.isFinite,w={technical:34,chips:20,continuity:14,holders:17,mainForce:15};if(!ok(s?.technical)||!ok(s?.chips))return null;const known=Object.keys(w).filter(k=>ok(s[k])),sum=known.reduce((a,k)=>a+w[k],0);return known.reduce((a,k)=>a+s[k]*w[k],0)/sum}
 // 加權總分＝動能45＋基本35＋產業20。技術、籌碼、新聞只透過動能或作參考，不另外計權。
 function weightedComposition(scores,newsStatus='pending'){
  scores={...scores,momentum:Number.isFinite(scores?.momentum)?scores.momentum:momentumComposite(scores)};
@@ -1823,6 +1824,37 @@ async function runTierPipeline(env,origin,limit=4){
  }catch(e){console.error('tier pipeline failed',e?.message);return{status:'error'}}
  finally{await db.prepare("UPDATE tier_state SET lease_until=0 WHERE id='pipeline' AND info=?").bind(token).run()}
 }
+/* 綜合評分權重（2026-12-22 起）：技術34＋籌碼20＋延續14＋大戶位階17＋主力15。
+   主力分＝近 5 日主力買賣超合計 ÷ 20 日平均成交量（張），換成全市場（20 日平均成交額 ≥ 3000 萬）百分位 0–100。
+   回測（2026/1–9）：加入主力後前 30 名超額報酬較高、盤整期失準較少。缺某項時，其權重按比例分給其餘項目。 */
+const MOM_W={ts:34,cs:20,cont:14,hp:17,mf:15};
+function momFromTier(r,mf){if(!r)return null;const v={ts:valid(r.ts)?r.ts:null,cs:valid(r.cs)?r.cs:null,cont:valid(r.cont?.score)?r.cont.score:null,hp:valid(r.hp)?r.hp:null,mf:valid(mf)?mf:null};if(v.ts===null||v.cs===null)return null;const k=Object.keys(MOM_W).filter(x=>v[x]!==null),sum=k.reduce((n,x)=>n+MOM_W[x],0);return k.reduce((n,x)=>n+v[x]*MOM_W[x],0)/sum}
+let mfScoreTableReady=false;
+async function mfScoreTable(db){if(mfScoreTableReady)return;await db.prepare('CREATE TABLE IF NOT EXISTS mf_score(date TEXT PRIMARY KEY,payload TEXT NOT NULL,created_at TEXT NOT NULL)').run();mfScoreTableReady=true}
+// 讀多天的主力分；某天還沒算好（主力資料夜間才收齊）就沿用前一個有的交易日
+async function mfScoreMaps(db,dates){await mfScoreTable(db);const out=new Map();if(!dates.length)return out;const sorted=[...dates].sort(),lo=sorted[0],hi=sorted.at(-1);
+ const res=await db.prepare('SELECT date,payload FROM mf_score WHERE date>=? AND date<=? ORDER BY date').bind(lo,hi).all();const have=new Map();for(const r of res.results||[]){try{have.set(r.date,JSON.parse(r.payload))}catch{}}
+ let prev=null;if(!have.has(lo)){const p=await db.prepare('SELECT date,payload FROM mf_score WHERE date<? ORDER BY date DESC LIMIT 1').bind(lo).first();if(p)try{prev=JSON.parse(p.payload)}catch{}}
+ for(const d of sorted){if(have.has(d))prev=have.get(d);out.set(d,prev||{})}return out}
+async function mfScoreOne(db,symbol){await mfScoreTable(db);const res=await db.prepare('SELECT date,json_extract(payload,?) AS v FROM mf_score ORDER BY date').bind('$."'+symbol+'"').all();const m=new Map();for(const r of res.results||[])if(valid(r.v))m.set(r.date,r.v);return m}
+// 每分鐘排程：主力資料收齊的交易日，算出當天全市場主力分存起來（每次最多 2 天）
+async function mfScoreUpdate(env){const db=env.DB;await mfScoreTable(db);
+ // 第一次：匯入回補好的歷史主力分（2025-12 起，scripts 用同一公式算好放在 data/mf-score-history.json，網址對外不開放）
+ const n=(await db.prepare('SELECT count(*) n FROM mf_score').first())?.n||0;
+ if(n<200){try{const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev',a=await env.ASSETS.fetch(new Request(origin+'/data/mf-score-history.json'));if(a.ok){const h=await a.json(),have=new Set(((await db.prepare('SELECT date FROM mf_score').all()).results||[]).map(r=>r.date)),st=[],now=new Date().toISOString();for(const [d,o] of Object.entries(h))if(!have.has(d))st.push(db.prepare('INSERT INTO mf_score(date,payload,created_at) VALUES(?,?,?) ON CONFLICT(date) DO NOTHING').bind(d,JSON.stringify(o),now));for(let i=0;i<st.length;i+=20)await db.batch(st.slice(i,i+20));return {imported:st.length}}}catch(e){return {importError:String(e?.message||e)}}}
+ const days=((await db.prepare('SELECT date FROM tier_bars ORDER BY date DESC LIMIT 30').all()).results||[]).map(r=>r.date).reverse();if(days.length<20)return {skip:'bars'};
+ const done=new Set(((await db.prepare('SELECT date FROM mf_score WHERE date>=?').bind(days[0]).all()).results||[]).map(r=>r.date));
+ const cnt=new Map(((await db.prepare('SELECT date,count(*) n FROM main_force_history WHERE date>=? GROUP BY date').bind(days[0]).all()).results||[]).map(r=>[r.date,r.n]));
+ const med=[...cnt.values()].sort((a,b)=>a-b)[cnt.size>>1]||0;const todo=days.filter((d,i)=>i>=19&&!done.has(d)&&(cnt.get(d)||0)>=med*0.9&&med>500).slice(-2);let made=0;
+ for(const d of todo){const i=days.indexOf(d),win20=days.slice(i-19,i+1),win5=win20.slice(-5);
+  const bars=[];for(const x of win20){const r=await db.prepare('SELECT payload FROM tier_bars WHERE date=?').bind(x).first();bars.push(r?JSON.parse(r.payload):{})}
+  const mf={};const q=await db.prepare(`SELECT symbol,date,json_extract(payload,'$.value') v FROM main_force_history WHERE date IN (${win5.map(()=>'?').join(',')})`).bind(...win5).all();for(const r of q.results||[])if(valid(r.v))(mf[r.symbol]??={})[r.date]=r.v;
+  const vals=[];for(const [sym,m] of Object.entries(mf)){if(!bars.at(-1)[sym])continue;let m5=0,k=0;for(const x of win5)if(valid(m[x])){m5+=m[x];k++}if(k<4)continue;let vs=0,vn=0,tv=0;for(const b of bars){const r=b[sym];if(!r)continue;const c=r[3],v=r[4];if(valid(v)&&v>0){vs+=v;vn++}if(valid(c)&&valid(v))tv+=c*v}if(vn<15)continue;const av=vs/vn/1000;if(!(av>0))continue;vals.push({sym,r:m5/av,liq:tv/20>=3e7})}
+  const uni=vals.filter(x=>x.liq).map(x=>x.r).sort((a,b)=>a-b);if(uni.length<100)continue;
+  const pct=r=>{let lo=0,hi=uni.length;while(lo<hi){const mid=(lo+hi)>>1;if(uni[mid]<r)lo=mid+1;else hi=mid}let h2=lo;while(h2<uni.length&&uni[h2]===r)h2++;return Math.max(0,Math.min(100,Math.round(((lo+h2-1)/2)/(uni.length-1)*1000)/10))};
+  const o={};for(const x of vals)o[x.sym]=pct(x.r);
+  await db.prepare('INSERT INTO mf_score(date,payload,created_at) VALUES(?,?,?) ON CONFLICT(date) DO UPDATE SET payload=excluded.payload,created_at=excluded.created_at').bind(d,JSON.stringify(o),new Date().toISOString()).run();made++}
+ return {made,todo}}
 /* 個股過往綜合評分：每天收盤層級資料（tier_days）裡的技術、籌碼、延續性、大戶位階，依動能權重合成。 */
 
 // Weekly backup of non-personal history tables (no account, member or payment data).
@@ -1853,10 +1885,10 @@ async function historyBackupResponse(request,env){
 // 依網頁送來的產業成員，用和網頁相同的穩健平均（6 檔以上去頭尾、往當日市場平均拉回 2 檔、成員足夠才排名）算出每天的產業分與名次。
 async function combinedDays(env,url){
  const db=env.DB;await tierTables(db);const last=(await db.prepare('SELECT MAX(date) AS d FROM tier_days WHERE rule=?').bind(tierRule).first())?.d;if(!last)return null;
- const cache=caches.default,key=new Request(new URL('/api/industry-combined-v1?d='+last,url).toString()),hit=await cache.match(key);if(hit)return hit.json();
- const res=await db.prepare('SELECT date,payload FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 45').bind(tierRule).all(),days=(res.results||[]).reverse(),w={ts:40,cs:24,cont:16,hp:20},symIndex=new Map(),syms=[],vals=[];
+ const cache=caches.default,key=new Request(new URL('/api/industry-combined-v2?d='+last,url).toString()),hit=await cache.match(key);if(hit)return hit.json();
+ const res=await db.prepare('SELECT date,payload FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 45').bind(tierRule).all(),days=(res.results||[]).reverse(),mfm=await mfScoreMaps(db,days.map(d=>d.date)),symIndex=new Map(),syms=[],vals=[];
  for(const x of days){let rows;try{rows=JSON.parse(x.payload).rows||{}}catch{rows={}}const day=[];
-  for(const [sym,r] of Object.entries(rows)){const v={ts:valid(r.ts)?r.ts:null,cs:valid(r.cs)?r.cs:null,cont:valid(r.cont?.score)?r.cont.score:null,hp:valid(r.hp)?r.hp:null};if(v.ts===null||v.cs===null)continue;const known=Object.keys(w).filter(k=>v[k]!==null),sum=known.reduce((n,k)=>n+w[k],0);if(!symIndex.has(sym)){symIndex.set(sym,syms.length);syms.push(sym)}day[symIndex.get(sym)]=Math.round(known.reduce((n,k)=>n+v[k]*w[k],0)/sum*10)/10}
+  const mfd=mfm.get(x.date)||{};for(const [sym,r] of Object.entries(rows)){const m=momFromTier(r,mfd[sym]);if(m===null)continue;if(!symIndex.has(sym)){symIndex.set(sym,syms.length);syms.push(sym)}day[symIndex.get(sym)]=Math.round(m*10)/10}
   vals.push(day)}
  const data={dates:days.map(d=>d.date),syms,vals:vals.map(d=>Array.from({length:syms.length},(_,i)=>d[i]??null))};
  const out=json(data);out.headers.set('cache-control','public,max-age=43200');await cache.put(key,out);return data;
@@ -1874,16 +1906,16 @@ async function industryHistoryResponse(request,env){
    ranked.sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));let prior=null,rank=0;ranked.forEach(([id,s],i)=>{if(s!==prior)rank=i+1;prior=s;out[id].r.push(rank)})});
   // 成員廣度：最近一日比 5 個交易日前分數上升的檔數
   const L=data.dates.length-1,P=Math.max(0,L-5);for(const [id,members] of Object.entries(groups)){let up=0,n=0;for(const s of members){const i=idx.get(s);if(i===undefined)continue;const a=data.vals[L][i],b=data.vals[P][i];if(a===null||b===null)continue;n++;if(a>b)up++}out[id].up=n?[up,n]:null}
-  return json({status:'ok',dates:data.dates,groups:out,weights:{tech:40,chips:24,continuity:16,holders:20}});
+  return json({status:'ok',dates:data.dates,groups:out,weights:{tech:MOM_W.ts,chips:MOM_W.cs,continuity:MOM_W.cont,holders:MOM_W.hp,mainForce:MOM_W.mf}});
  }catch(e){return json({status:'unavailable',error:String(e?.message||e)},503)}
 }
 async function viewerHasAccess(request,env){const userId=memberIdentity(request);if(!userId)return false;try{return await alertAccess(env,env.DB,userId)}catch{return false}}
 // 開網頁時先用伺服器每日收盤存好的綜合排名排序（不再先照代碼排）；非會員只給前 20 名。
 async function boardOrderResponse(request,env){
  try{const last=await env.DB.prepare('SELECT date FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 1').bind(tierRule).first();if(!last)return json({status:'unavailable'},503);
-  const cache=caches.default,key=new Request(new URL('/api/board-order-full-v1?d='+last.date,request.url).toString());let full=await cache.match(key).then(r=>r?r.json():null).catch(()=>null);
-  if(!full){const row=await env.DB.prepare('SELECT payload FROM tier_days WHERE date=? AND rule=?').bind(last.date,tierRule).first();const rows=JSON.parse(row.payload).rows||{},w={tech:40,chips:24,continuity:16,holders:20},list=[];
-   for(const [s,r] of Object.entries(rows)){const v={tech:valid(r.ts)?r.ts:null,chips:valid(r.cs)?r.cs:null,continuity:valid(r.cont?.score)?r.cont.score:null,holders:valid(r.hp)?r.hp:null};if(v.tech===null||v.chips===null)continue;const k=Object.keys(w).filter(x=>v[x]!==null),sum=k.reduce((n,x)=>n+w[x],0);list.push([s,k.reduce((n,x)=>n+v[x]*w[x],0)/sum])}
+  const cache=caches.default,key=new Request(new URL('/api/board-order-full-v2?d='+last.date,request.url).toString());let full=await cache.match(key).then(r=>r?r.json():null).catch(()=>null);
+  if(!full){const row=await env.DB.prepare('SELECT payload FROM tier_days WHERE date=? AND rule=?').bind(last.date,tierRule).first();const rows=JSON.parse(row.payload).rows||{},mfd=(await mfScoreMaps(env.DB,[last.date])).get(last.date)||{},list=[];
+   for(const [s,r] of Object.entries(rows)){const m=momFromTier(r,mfd[s]);if(m!==null)list.push([s,m])}
    list.sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));full={date:last.date,order:list.map(x=>x[0])};
    await cache.put(key,new Response(JSON.stringify(full),{headers:{'content-type':'application/json','cache-control':'public,max-age=3600'}}))}
   const access=await viewerHasAccess(request,env),out=json({status:'ok',date:full.date,member:access,order:access?full.order:full.order.slice(0,20)});out.headers.set('cache-control','private, no-store');return out;
@@ -1892,13 +1924,13 @@ async function boardOrderResponse(request,env){
 async function lockedAsset(request,env,url){const access=await viewerHasAccess(request,env);if(!access){const r=json({rows:{},locked:true});r.headers.set('cache-control','private, no-store');return r}const a=await env.ASSETS.fetch(request);const r=new Response(a.body,a);r.headers.set('cache-control','private, no-store');return r}
 async function scoreHistoryResponse(request,env){
  const symbol=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4}\.(TW|TWO)$/.test(symbol))return json({status:'not_supported',rows:[]},400);
- const cache=caches.default,key=new Request(new URL('/api/score-history-v2?symbol='+symbol,request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ const cache=caches.default,key=new Request(new URL('/api/score-history-v3?symbol='+symbol,request.url).toString()),hit=await cache.match(key);if(hit)return hit;
  try{await tierTables(env.DB);const res=await env.DB.prepare('SELECT date,json_extract(payload,?) AS r FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 400').bind('$.rows."'+symbol+'"',tierRule).all();
-  const w={tech:40,chips:24,continuity:16,holders:20},rows=[];
-  for(const x of (res.results||[]).reverse()){if(!x.r)continue;let r;try{r=JSON.parse(x.r)}catch{continue}const v={tech:valid(r.ts)?r.ts:null,chips:valid(r.cs)?r.cs:null,continuity:valid(r.cont?.score)?r.cont.score:null,holders:valid(r.hp)?r.hp:null},known=Object.keys(w).filter(k=>v[k]!==null);if(!known.includes('tech')||!known.includes('chips'))continue;const sum=known.reduce((n,k)=>n+w[k],0),value=known.reduce((n,k)=>n+v[k]*w[k],0)/sum;rows.push({date:x.date,value:Math.round(value*10)/10,...v,techRank:r.tr??null,chipRank:r.cr??null})}
+  const mfs=await mfScoreOne(env.DB,symbol),mfLast=[...mfs.keys()].at(-1),mfAt=d=>mfs.has(d)?mfs.get(d):(mfLast&&d>mfLast?mfs.get(mfLast):null),rows=[];
+  for(const x of (res.results||[]).reverse()){if(!x.r)continue;let r;try{r=JSON.parse(x.r)}catch{continue}const mf=mfAt(x.date),value=momFromTier(r,mf);if(value===null)continue;const v={tech:r.ts,chips:r.cs,continuity:valid(r.cont?.score)?r.cont.score:null,holders:valid(r.hp)?r.hp:null,mainForce:valid(mf)?mf:null};rows.push({date:x.date,value:Math.round(value*10)/10,...v,techRank:r.tr??null,chipRank:r.cr??null})}
   // 每日收盤紀錄開始之前的日子：用同一套評分函式回補的歷史（scripts/backfill-score-history.mjs）。
-  try{const first=rows[0]?.date||'9999';const a=await env.ASSETS.fetch(new Request(new URL('/data/score-history/'+symbol.split('.')[0]+'.json',request.url)));if(a.ok){const h=await a.json(),old=[];for(let i=0;i<(h.d||[]).length;i++)if(h.d[i]<first&&h.d[i]<tierStart)old.push({date:h.d[i],value:h.v[i],tech:h.t[i],chips:h.c[i],continuity:h.k[i],holders:h.h[i],techRank:h.tr[i],chipRank:h.cr[i],backfill:true});rows.unshift(...old)}}catch{}
-  const out=json({status:'ok',symbol,rows,weights:w,source:'每日收盤後技術、籌碼、延續性、大戶位階（同動能排行權重）；2026-10 以前為同規則歷史回補'});out.headers.set('cache-control','public,max-age=900');await cache.put(key,out.clone());return out;
+  try{const first=rows[0]?.date||'9999';const a=await env.ASSETS.fetch(new Request(new URL('/data/score-history/'+symbol.split('.')[0]+'.json',request.url)));if(a.ok){const h=await a.json(),old=[];for(let i=0;i<(h.d||[]).length;i++)if(h.d[i]<first&&h.d[i]<tierStart)old.push({date:h.d[i],value:h.v[i],tech:h.t[i],chips:h.c[i],continuity:h.k[i],holders:h.h[i],mainForce:h.m?.[i]??null,techRank:h.tr[i],chipRank:h.cr[i],backfill:true});rows.unshift(...old)}}catch{}
+  const out=json({status:'ok',symbol,rows,weights:{tech:MOM_W.ts,chips:MOM_W.cs,continuity:MOM_W.cont,holders:MOM_W.hp,mainForce:MOM_W.mf},source:'每日收盤後技術、籌碼、延續性、大戶位階、主力買賣（同動能排行權重）；2026-10 以前為同規則歷史回補'});out.headers.set('cache-control','public,max-age=900');await cache.put(key,out.clone());return out;
  }catch(e){return json({status:'unavailable',rows:[],error:String(e?.message||e)},503)}
 }
 async function dailyTiersResponse(request,env,ctx){
@@ -2043,7 +2075,7 @@ async function ghDispatchStatus(env){let rows=[];try{rows=(await env.DB.prepare(
 async function siteScheduled(event,env,ctx){
  const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev';
  // 主力：每分鐘一批（全市場每日資料＋近 60 個交易日回補；補齊後每批只剩當天新增）。
- if(event.cron==='* * * * *'){const t0=Date.now(),note=v=>env.DB.prepare("INSERT INTO notify_state(key,value) VALUES('mf:last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({...v,ms:Date.now()-t0,at:new Date().toISOString()})).run().catch(()=>{});ctx.waitUntil(mainForceCollect(env,{batch:450,conc:14,spread:4}).then(r=>note(r)).catch(e=>note({error:String(e?.message||e)})));ctx.waitUntil(trialNotify(env,origin,event.scheduledTime).catch(e=>console.log('trial notify',e?.message)));}
+ if(event.cron==='* * * * *'){const t0=Date.now(),note=v=>env.DB.prepare("INSERT INTO notify_state(key,value) VALUES('mf:last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({...v,ms:Date.now()-t0,at:new Date().toISOString()})).run().catch(()=>{});ctx.waitUntil(mainForceCollect(env,{batch:450,conc:14,spread:4}).then(r=>note(r)).catch(e=>note({error:String(e?.message||e)})));ctx.waitUntil(trialNotify(env,origin,event.scheduledTime).catch(e=>console.log('trial notify',e?.message)));if(new Date(event.scheduledTime||Date.now()).getUTCMinutes()%10===3)ctx.waitUntil(mfScoreUpdate(env).then(r=>env.DB.prepare("INSERT INTO notify_state(key,value) VALUES('mfscore:last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({...r,at:new Date().toISOString()})).run()).catch(e=>console.log('mf score',e?.message)));}
 
  // 只用一個「每分鐘」排程（兩個排程同一分鐘重疊時不可靠）：盤中任務看台灣時間是否為平日交易時段；其餘每 5 分鐘一次。
  const at=new Date((event.scheduledTime||Date.now())+8*3600e3),twMin=at.getUTCHours()*60+at.getUTCMinutes(),twDay=at.getUTCDay(),marketWindow=twDay>=1&&twDay<=5&&twMin>=8*60&&twMin<15*60;
@@ -2082,6 +2114,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/board-order')return boardOrderResponse(request,env);
   if(url.pathname==='/company-history.json')return lockedAsset(request,env,url);
   if(url.pathname==='/data/trial/portfolio.json')return lockedAsset(request,env,url);
+  if(url.pathname.startsWith('/data/mf-score'))return json({status:'not_found'},404);
   if(url.pathname==='/api/admin/history-backup')return historyBackupResponse(request,env);
   if(sharedPublicReaders[url.pathname])return publicSnapshotResponse(request,env);
   if(url.pathname==='/api/weighted-ranking')return sharedWeightedRankingResponse(request,env,ctx);

@@ -157,7 +157,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAll
 
 window.addEventListener('online',()=>{refreshAllMargin();const co=analysisCompany();if(co){const old=marginHistory.get(co.symbol);if(old)old.checkedAt=0;loadMarginHistory(co)}});
 
-/* 過往綜合評分（盤後）：來自每日收盤的技術、籌碼、延續性、大戶位階，與動能排行同權重 */
+/* 過往綜合評分（盤後）：來自每日收盤的技術、籌碼、延續性、大戶位階、主力買賣，與動能排行同權重 */
 chipModuleDefs.combined={label:'過往綜合評分 · 盤後',unit:'分',color:'#e69a3e',carry:true};
 const scoreHistoryCache=new Map();
 function loadScoreHistory(co){

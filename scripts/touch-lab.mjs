@@ -75,6 +75,22 @@ const SCENARIOS={
   log(`點 × 移除「${chips[0]}」：剩 ${after.length} 條，選取${act2===act?'不變':'被改了'}`,!after.includes(chips[0])&&act2===act);
  },
  // 試驗分頁：分組（摘要、持有中、明天要買、等大盤、最近賣出）、每檔停損停利列；切到焦點不殘留；免費版鎖住（樣本 tests/fixtures/trial-portfolio.json）
+ // 綜合評分含主力：排行榜點綜合評分 → 明細有「主力買賣」一列、占比 15%、點開有近 5 日說明；合計與排行榜數字相同
+ async 'score-mainforce'(page,f,log){
+  await f.wait(6000);
+  const pos=await page.evaluate(()=>{const b=[...document.querySelectorAll('#momentumBoard .score-value-button[data-score-detail]')].find(x=>x.querySelector('.rank-score-parts')&&x.getBoundingClientRect().width>0&&/\d/.test(x.textContent)&&typeof mainForcePct!=='undefined'&&mainForcePct.has(x.dataset.scoreDetail));if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {xy:[Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)],sym:b.dataset.scoreDetail,shown:parseFloat(b.textContent)}});
+  if(!pos)throw new Error('排行榜找不到有主力分的綜合評分按鈕');
+  await f.tap(pos.xy);await f.wait(1200);
+  const d=await page.evaluate(()=>{const dlg=document.querySelector('dialog[open]');if(!dlg)return null;const row=dlg.querySelector('tr.sd-row[data-sd-key="mainForce"]');const total=parseFloat(dlg.querySelector('.sd-head strong')?.textContent);return {row:!!row,text:row?.textContent||'',total}});
+  log(`明細有主力買賣：${d?.row}（${(d?.text||'').replace(/\s+/g,' ').slice(0,60)}）`,!!d?.row&&/15%/.test(d.text)&&/\d/.test(d.text));
+  log(`明細合計 ${d?.total} 與排行榜 ${pos.shown} 相同`,d&&Math.abs(d.total-pos.shown)<0.06);
+  const rp=await center(page,'dialog[open] tr.sd-row[data-sd-key="mainForce"]');if(rp){await f.tap(rp);await f.wait(800)}
+  const det=await page.evaluate(()=>document.querySelector('dialog[open] tr.sd-detail')?.textContent||'');
+  log(`點開主力列有說明：${det.includes('近 5 日主力買賣超')}`,det.includes('近 5 日主力買賣超')&&det.includes('百分位'));
+  const w=await page.evaluate(()=>[...document.querySelectorAll('dialog[open] [data-sd-weight]')].map(i=>i.dataset.sdWeight+'='+i.value).join(','));
+  log(`權重預設：${w}`,w==='tech=34,chips=20,continuity=14,holders=17,mainForce=15');
+  await page.evaluate(()=>document.querySelector('dialog[open]')?.close());
+ },
  async 'trial-tab'(page,f,log){
   const fx=fs.readFileSync(path.resolve('tests/fixtures/trial-portfolio.json'));
   await page.route('**/data/trial/portfolio.json*',r=>r.fulfill({status:200,contentType:'application/json',body:fx}));

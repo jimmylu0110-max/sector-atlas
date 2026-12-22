@@ -2,8 +2,8 @@
    - 每一列可直接點開，細項就展開在那一列下方。
    - 下方「調整權重」可直接改占比，排行榜立即重算並記住（登入後跨裝置同步）。 */
 const scoreDialogState={kind:null,symbol:null,open:new Set(),editing:false};
-const scoreLabels={tech:'技術評分',chips:'籌碼評分',continuity:'延續性',holders:'大戶持股位階',momentum:'綜合評分',basic:'基本面',industry:'產業景氣'};
-const scoreNotes={tech:'均線、斜率、漲幅、箱頂、量能 11 項',chips:'外資、投信近 5 日買超天數、淨買力度、連買',continuity:'近 20 日進前 50 名頻率、趨勢、回檔深度、過熱扣分',holders:'400 張以上大戶持股比例在自己過去一年的位置',momentum:'技術＋籌碼＋延續＋大戶位階',basic:'近四季營益率、淨利率、營業現金流／營收',industry:'需求、展望、供需、競爭力、營收比重、訂單 6 項'};
+const scoreLabels={tech:'技術評分',chips:'籌碼評分',continuity:'延續性',holders:'大戶持股位階',mainForce:'主力買賣',momentum:'綜合評分',basic:'基本面',industry:'產業景氣'};
+const scoreNotes={tech:'均線、斜率、漲幅、箱頂、量能 11 項',chips:'外資、投信近 5 日買超天數、淨買力度、連買',continuity:'近 20 日進前 50 名頻率、趨勢、回檔深度、過熱扣分',holders:'400 張以上大戶持股比例在自己過去一年的位置',mainForce:'近 5 日主力買賣超÷20 日均量，在全市場的百分位',momentum:'技術＋籌碼＋延續＋大戶位階＋主力買賣',basic:'近四季營益率、淨利率、營業現金流／營收',industry:'需求、展望、供需、競爭力、營收比重、訂單 6 項'};
 function scoreSubTable(rows){
  const list=(rows||[]).filter(r=>r&&r.name);if(!list.length)return '<p class="sd-empty">細項資料尚未取得。</p>';
  return `<table class="sd-sub"><tbody>${list.map(r=>`<tr><td>${esc(r.name)}</td><td class="num">${finite(r.value)?decimal(r.value,1):'—'}<small>／${esc(r.max)}</small></td><td class="ev">${esc(r.evidence||'')}${r.source?` · <a href="${esc(r.source)}" target="_blank" rel="noopener">依據</a>`:''}</td></tr>`).join('')}</tbody></table>`;
@@ -15,12 +15,15 @@ function scoreDetailFor(co,key,ctx){
   return scoreSubTable([{name:'進前 50 名頻率',value:p.frequency,max:40,evidence:'近 20 日技術名次在前 50 名的天數，越近越重'},{name:'趨勢',value:p.trend,max:35,evidence:'站上 20／60 日線、均線上升'},{name:'回檔深度',value:p.pullback,max:25,evidence:`距 20 日高點 ${decimal(c.drawdownATR,1)} 倍 ATR`},{name:'過熱扣分',value:p.overheat,max:-15,evidence:'股價高於 20 日線 15% 以上開始扣'}])+(c.broken?'<p class="sd-note">跌破 60 日線，上限 40 分。</p>':'')+`<p class="sd-note">截至 ${esc(dailyTiers.asOf||'')} 收盤。</p>`}
  if(key==='holders'){const hp=ctx.scores.holders,w=(ownership.weeks?.[co.symbol]||[]).slice(-1)[0]||ownership.rows?.[co.symbol];if(!finite(hp))return '<p class="sd-empty">大戶資料不足 26 週或超過 3 週未更新，不計分。</p>';return `<p class="sd-note">最新一週${w?`（${esc(w.date)}）400 張以上大戶持股 ${decimal(w.over400,2)}%`:''}，比這檔股票過去 52 週中 ${decimal(hp,0)}% 的週數都高；100＝一年新高。</p>`}
  if(key==='momentum')return scoreTableMarkup(co,'momentum',true);
+ if(key==='mainForce'){const v=ctx.scores.mainForce,row=typeof mainForceRows!=='undefined'?mainForceRows.get(co.yahoo):null;if(!finite(v))return '<p class="sd-empty">主力資料不足（近 5 個交易日至少要有 4 天的分點資料），不計分，權重按比例分給其他項目。</p>';
+  const hist=[...(row?.history||[]),...(finite(row?.value)&&row.date?[{date:row.date,value:row.value}]:[])].filter((x,i,a)=>a.findIndex(y=>y.date===x.date)===i).sort((a,b)=>a.date<b.date?-1:1),sum=n=>{const l=hist.slice(-n).filter(x=>finite(x.value));return l.length?l.reduce((a,x)=>a+x.value,0):null},q=quoteFor(co),vols=(q?.bars||[]).slice(-21,-1).map(b=>b.v).filter(x=>finite(x)&&x>0),av=vols.length>=10?vols.reduce((a,b)=>a+b,0)/vols.length/1000:null,m5=sum(5),fmtL=n=>finite(n)?`${n>0?'+':''}${Math.round(n).toLocaleString()} 張`:'—';
+  return scoreSubTable([{name:'近 5 日主力買賣超',value:v,max:100,evidence:`${fmtL(m5)}${finite(m5)&&finite(av)?`，約 20 日均量的 ${(m5/av*100).toFixed(0)}%`:''}`},{name:'最新一天',value:null,max:'—',evidence:row?`${row.date} ${fmtL(row.value)}`:'—'},{name:'近 20 日合計',value:null,max:'—',evidence:fmtL(sum(20))}])+`<p class="sd-note">主力＝每天買超前 15 大券商合計減賣超前 15 大券商合計。原始分＝近 5 日合計除以 20 日平均成交量後，在全市場（20 日均成交額 3,000 萬以上）的百分位：100 是全市場主力買得最兇，0 是賣得最兇。${mainForcePct.date?`主力分資料到 ${esc(mainForcePct.date)}。`:''}</p>`}
  if(key==='basic'){const d=typeof basicScoreDetail==='function'?basicScoreDetail(co):null;return scoreSubTable(d?.rows)+(d?.reason?`<p class="sd-note">${esc(d.reason)}</p>`:'')}
  if(key==='industry'){const d=ctx.report?.industry||(typeof companyIndustryDetail==='function'?companyIndustryDetail(co):null);return scoreSubTable(d?.rows)+(d?.reason?`<p class="sd-note">${esc(d.reason)}</p>`:'')}
  return '';
 }
 function scoreContext(co,kind){
- if(kind==='momentum'){const s=rankingScores(co);return {scores:{tech:s.tech,chips:s.chips,continuity:s.continuity,holders:s.holders},total:s.combined,rules:personalRules.momentum,required:personalRequired.momentum}}
+ if(kind==='momentum'){const s=rankingScores(co);return {scores:{tech:s.tech,chips:s.chips,continuity:s.continuity,holders:s.holders,mainForce:s.mainForce},total:s.combined,rules:personalRules.momentum,required:personalRequired.momentum}}
  const r=sharedWeightedReport(co),sc=r.scores||{};return {report:r,scores:{momentum:finite(sc.momentum)?sc.momentum:rankingScores(co).combined,basic:sc.basic,industry:sc.industry},total:r.total,rules:personalRules.weighted,required:personalRequired.weighted};
 }
 function scoreTableMarkup(co,kind,nested=false){
