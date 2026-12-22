@@ -822,11 +822,15 @@ async function trialNotify(env,origin,scheduledTime){
   // 盤中即時報價（伺服器 5 秒快照）
   const syms=[...new Set([...(tp.holdings||[]).map(h=>h.symbol),...(tp.orders||[]).map(o=>o.symbol)])];if(!syms.length)return {skip:'nothing held'};
   const lr=await liveObject(env).fetch(new Request('https://live.local/?symbols='+encodeURIComponent(syms.join(','))));const ld=await lr.json().catch(()=>null);
-  const fi=k=>(ld?.fields||[]).indexOf(k),row=sym=>ld?.rows?.[sym]||null,price=sym=>{const a=row(sym);const v=a?.[fi('price')];return Number.isFinite(v)&&v>0?v:null},open=sym=>{const a=row(sym);const v=a?.[fi('sessionOpen')];return Number.isFinite(v)&&v>0?v:null};
+  const fi=k=>(ld?.fields||[]).indexOf(k),row=sym=>ld?.rows?.[sym]||null,price=sym=>{const a=row(sym);const v=a?.[fi('price')];return Number.isFinite(v)&&v>0?v:null},liveOpen=sym=>{const a=row(sym);const v=a?.[fi('sessionOpen')];return Number.isFinite(v)&&v>0?v:null};
+  // 開盤價以證交所／櫃買官方（MIS）為準：即時快照的開盤可能來自延遲資料，買進判斷用官方開盤與官方昨收
+  const off={};if(tp.asOf<today&&mins>=9*60){const os=(tp.orders||[]).map(o=>o.symbol);for(let i=0;i<os.length;i+=24){try{Object.assign(off,await fetchOfficialDailyLimits(os.slice(i,i+24),origin))}catch{}}}
+  const offOk=sym=>{const o=off[sym];return o&&o.sessionDate===today&&!o.preopen?o:null};
+  const open=sym=>{const o=offOk(sym);return o&&Number.isFinite(o.officialOpen)&&o.officialOpen>0?o.officialOpen:liveOpen(sym)},prevOf=o=>{const x=offOk(o.symbol);return x&&x.referencePrice>0?x.referencePrice:o.prevClose};
   const sessionToday=syms.some(sym=>String(row(sym)?.[fi('sessionDate')]||'')===today);if(!sessionToday)return {skip:'no session'};
   // 依名次模擬今天開盤買進（同回測與網頁）
   const bought=[],skipped=[];let filled=0;const slots=tp.free??Math.max(0,10-(tp.holdings||[]).length);let pending=0;
-  if(tp.asOf<today)for(const o of tp.orders||[]){const op=open(o.symbol);if(!op){pending++;continue}const gap=op/o.prevClose-1;if(gap>0.03){skipped.push({o,op,gap});continue}if(filled<slots){filled++;bought.push({o,op})}}
+  if(tp.asOf<today)for(const o of tp.orders||[]){const op=open(o.symbol);if(!op){pending++;continue}const gap=op/prevOf(o)-1;if(gap>0.03){skipped.push({o,op,gap});continue}if(filled<slots){filled++;bought.push({o,op})}}
   if(phase==='intraday'&&tp.asOf<today&&(tp.orders||[]).length&&(pending===0||mins>=9*60+15))events.push({id:'trial:open:'+today,msg:`【試驗】今天開盤買進 ${bought.length} 檔：${bought.map(b=>`${nm(b.o.symbol)} ${f2(b.op)}（停損 ${f2(b.op*0.93)}）`).join('、')||'無'}${skipped.length?`。開高不追：${skipped.map(x=>`${nm(x.o.symbol)} +${(x.gap*100).toFixed(1)}%`).join('、')}`:''}`});
   // 每檔要看的線：持有的用前一天收盤算好的停損／移動停利／60 日線；今天剛買的只有停損
   const lines=[...(tp.holdings||[]).map(h=>({sym:h.symbol,stop:h.stopPrice,trail:h.trailOn?h.trailLine:null,ma60:h.ma60})),...(tp.asOf<today?bought.map(b=>({sym:b.o.symbol,stop:b.op*0.93,trail:null,ma60:null})):[])];

@@ -15,13 +15,21 @@
  const PRI=['高','中','低'];
  function livePrice(sym){try{const co=companyForSymbol(sym),q=co?quoteFor(co):null;const p=Number(q?.price);if(Number.isFinite(p)&&p>0)return p;const b=q?.bars?.at(-1);return Number.isFinite(b?.c)?b.c:null}catch{return null}}
  // 今天（資料日之後）的日線：開盤後才有；盤中用即時報價，收盤後是今天的收盤
- function todayBar(sym){try{const co=companyForSymbol(sym),bars=co?quoteFor(co)?.bars:null;const b=(bars||[]).filter(x=>String(x.date).slice(0,10)>tp.asOf).at(-1);return b&&Number.isFinite(b.o)&&b.o>0?b:null}catch{return null}}
+ // 開盤價以證交所／櫃買官方（MIS）為準：排行榜的即時資料可能延遲，開盤價、昨收另外直接向官方抓（每 10 秒）
+ const off={};let offAt=0,offBusy=false;
+ async function refreshOfficial(){if(!tp||offBusy||document.hidden)return;const n=twNow();if(n.mins<9*60||n.mins>13*60+40||tp.asOf>=n.date)return;
+  const syms=[...new Set([...(tp.orders||[]).map(o=>o.symbol),...(tp.holdings||[]).map(h=>h.symbol)])];if(!syms.length)return;offBusy=true;
+  try{let changed=false;for(let i=0;i<syms.length;i+=24){const r=await fetch('/api/limit-quotes?symbols='+encodeURIComponent(syms.slice(i,i+24).join(',')),{cache:'no-store'});if(!r.ok)continue;const d=await r.json();
+    for(const [k,v]of Object.entries(d.rows||{})){if(v.sessionDate!==n.date||v.preopen)continue;const o=Number(v.officialOpen??v.sessionOpen),c=Number(v.officialPrice??v.price),ref=Number(v.referencePrice);const nv={date:v.sessionDate,o:o>0?o:null,c:c>0?c:null,h:Number(v.officialHigh)||null,l:Number(v.officialLow)||null,ref:ref>0?ref:null,official:true};const old=off[k];if(!old||old.o!==nv.o||old.c!==nv.c)changed=true;off[k]=nv}}
+   offAt=Date.now();if(changed&&momentumMode==='trial')renderMomentumBoard({userAction:true})}catch{}finally{offBusy=false}}
+ setInterval(refreshOfficial,10000);setTimeout(refreshOfficial,1500);
+ function todayBar(sym){try{const x=off[sym];if(x&&x.date>tp.asOf&&x.o>0)return {...x,c:x.c??livePrice(sym)};const co=companyForSymbol(sym),bars=co?quoteFor(co)?.bars:null;const b=(bars||[]).filter(x=>String(x.date).slice(0,10)>tp.asOf).at(-1);return b&&Number.isFinite(b.o)&&b.o>0?b:null}catch{return null}}
  const twNow=()=>{const t=new Date(Date.now()+8*36e5);return {date:t.toISOString().slice(0,10),mins:t.getUTCHours()*60+t.getUTCMinutes()}};
  const closedToday=b=>{const n=twNow();return b&&String(b.date).slice(0,10)<n.date||n.mins>=13*60+31};
  // 照回測的順序模擬今天開盤：依名次往下，開高超過 3% 的跳過、由後面遞補，額滿為止
  function liveFills(){const res=new Map();let filled=0;const slots=tp.free??Math.max(0,10-tp.holdings.length);
   for(const o of tp.orders||[]){const b=todayBar(o.symbol);if(!b){res.set(o.symbol,{st:'pending'});continue}
-   const gap=b.o/o.prevClose-1;if(gap>0.03){res.set(o.symbol,{st:'skip',open:b.o,gap});continue}
+   const gap=b.o/(b.ref>0?b.ref:o.prevClose)-1;if(gap>0.03){res.set(o.symbol,{st:'skip',open:b.o,gap});continue}
    if(filled<slots){filled++;res.set(o.symbol,{st:'bought',open:b.o,gap,bar:b,n:filled})}else res.set(o.symbol,{st:'spare',open:b.o,gap})}
   return res}
  // 畫面上的列：持有 → 明天要買 → 等大盤 → 最近賣出（同一檔只出現一次）
