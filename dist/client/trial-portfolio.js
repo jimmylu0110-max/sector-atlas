@@ -78,6 +78,7 @@
   if(e.kind==='hold'){
    const tb=todayBar(e.sym),done=tb&&closedToday(tb),days=d.days+(tb?1:0);
    const now=tb?.c??livePrice(e.sym),parts=[`買進 ${md(d.entryDate)} 開盤 <b>${fmt(d.entry)}</b> · 持有第 <b>${days}</b> 天${tb?'（含今天）':`（到 ${md(tp.asOf)}）`} · ${md(tp.asOf)} 收盤 ${fmt(d.lastClose)}（${pct(d.ret)}）`];
+   if(d.pendingSell)parts.push(`<b class="tp-warn">⚠ ${md(d.pendingSince)} 已觸發賣出（${d.pendingSell}），但收盤鎖跌停賣不掉：下個交易日開盤賣，開盤仍鎖跌停就再等</b>`);
    parts.push(`<b class="tp-stop">停損</b>：收盤 ≤ <b>${fmt(d.stopPrice)}</b> 就賣`);
    parts.push(d.trailOn?`<b class="tp-trail">移動停利已啟動</b>：收盤 &lt; <b>${fmt(d.trailLine)}</b>（前 10 天最低價）就賣`:`<b>移動停利未啟動</b>：收盤 ≥ ${fmt(d.trigPrice)}（+10%）後啟動`);
    if(Number.isFinite(d.ma60))parts.push(`60 日線 ${fmt(d.ma60)}：收盤跌破就賣`);

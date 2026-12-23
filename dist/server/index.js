@@ -837,13 +837,15 @@ async function trialNotify(env,origin,scheduledTime){
   // 每檔要看的線：持有的用前一天收盤算好的停損／移動停利／60 日線；今天剛買的只有停損
   const lines=[...(tp.holdings||[]).map(h=>({sym:h.symbol,stop:h.stopPrice,trail:h.trailOn?h.trailLine:null,ma60:h.ma60})),...(tp.asOf<today?bought.map(b=>({sym:b.o.symbol,stop:b.op*0.93,trail:null,ma60:null})):[])];
   const hit=l=>{const p=price(l.sym);if(!p)return null;if(p<=l.stop)return {p,why:`停損 ${f2(l.stop)}`};if(Number.isFinite(l.trail)&&p<l.trail)return {p,why:`移動停利線 ${f2(l.trail)}`};if(Number.isFinite(l.ma60)&&p<l.ma60)return {p,why:`60 日線 ${f2(l.ma60)}`};return null};
+  const pend=(tp.holdings||[]).filter(h=>h.pendingSell);if(phase==='intraday'&&pend.length&&tp.asOf<today)events.push({id:'trial:pending:'+today,msg:`【試驗】前一天鎖跌停沒賣掉，今天開盤賣出：${pend.map(h=>`${nm(h.symbol)}${open(h.symbol)?` 開盤 ${f2(open(h.symbol))}`:''}（${h.pendingSell}）`).join('、')}；開盤若仍鎖跌停就再等`});
   if(phase==='intraday')for(const l of lines){const h=hit(l);if(h)events.push({s:l.sym,id:`trial:touch:${today}:${l.sym}`,msg:`【試驗】${nm(l.sym)} 現價 ${f2(h.p)} 已碰到${h.why}；要看收盤，收盤仍在線下才賣`})}
   if(phase==='pre'){const hs=lines.map(l=>({l,h:hit(l)})).filter(x=>x.h);await db.prepare("INSERT INTO notify_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind('trial:pre:'+today,JSON.stringify(hs.map(x=>x.l.sym))).run();
    if(hs.length)events.push({id:'trial:pre:'+today,msg:`【試驗】13:20 預告，收盤若仍在線下就要賣：${hs.map(x=>`${nm(x.l.sym)} 現價 ${f2(x.h.p)}（${x.h.why}）`).join('、')}。要在收盤集合競價賣，13:25 前下單；也可等 13:31 確認後用盤後定價賣`})}
   if(phase==='close'){const done=syms.every(sym=>{const st=row(sym)?.[fi('status')];return st==null||liveStatuses[st]!=='open'})||mins>=13*60+35;if(!done)return {wait:'close'};
    const pre=new Set(JSON.parse((await db.prepare('SELECT value FROM notify_state WHERE key=?').bind('trial:pre:'+today).first())?.value||'[]'));
    const sell=lines.map(l=>({l,h:hit(l)})).filter(x=>x.h),back=[...pre].filter(sym=>!sell.some(x=>x.l.sym===sym));
-   if(sell.length||back.length)events.push({id:'trial:close:'+today,msg:`【試驗】收盤確認${sell.length?`，要賣：${sell.map(x=>`${nm(x.l.sym)} 收盤 ${f2(x.h.p)}（跌破${x.h.why}）`).join('、')}，請在 14:00–14:30 用盤後定價（收盤價）賣出`:''}${back.length?`${sell.length?'；':'：'}收盤已站回、不用賣：${back.map(nm).join('、')}`:''}`})}
+   const ldOf=sym=>{const v=row(sym)?.[fi('limitDown')];const p=price(sym);return Number.isFinite(v)&&p!=null&&p<=v+1e-9};const ld=sell.filter(x=>ldOf(x.l.sym));const sellOk=sell.filter(x=>!ldOf(x.l.sym));
+   if(sell.length||back.length)events.push({id:'trial:close:'+today,msg:`【試驗】收盤確認${sellOk.length?`，要賣：${sellOk.map(x=>`${nm(x.l.sym)} 收盤 ${f2(x.h.p)}（跌破${x.h.why}）`).join('、')}，請在 14:00–14:30 用盤後定價（收盤價）賣出`:''}${ld.length?`${sellOk.length?'；':'，'}收盤鎖跌停、賣不掉：${ld.map(x=>nm(x.l.sym)).join('、')}，明天開盤再賣（開盤沒鎖跌停就用開盤價賣）`:''}${back.length?`${sell.length?'；':'：'}收盤已站回、不用賣：${back.map(nm).join('、')}`:''}`})}
  }
  if(!events.length)return {events:0};
  const now=Date.now(),iso=new Date().toISOString(),stmts=[],pushTo=[];

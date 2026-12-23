@@ -71,8 +71,19 @@ for(const X of todo){
   st.holdings.push({symbol:o.symbol,entryDate:X,entry:b.o,shares:amount/b.o,cost:amount,peak:b.o,trailOn:false,tierAtEntry:o.tier,rankAtEntry:o.rank});
  }
  st.orders=[];
+ // a2) 前一天該賣但收盤鎖跌停賣不掉的：今天開盤沒鎖跌停就用開盤價賣；開盤也鎖住就等收盤，收盤還鎖住就再等一天
+ const prevC=(sym,d)=>barsUpTo(sym,d).filter(x=>x.date<d).at(-1)?.c??null;
+ const lockedDown=(sym,b,d)=>{const pc=prevC(sym,d);return pc!=null&&b.c<=pc*0.905&&b.c<=b.l+1e-9};
+ const sell=(h,X,px,reason)=>{const proceeds=h.shares*px*(1-FEE-TAX);st.cash+=proceeds;const held=dates.filter(d=>d>=h.entryDate&&d<=X).length;st.closed.push({symbol:h.symbol,entryDate:h.entryDate,entry:h.entry,exitDate:X,exit:px,ret:proceeds/(h.cost*(1+FEE))-1,reason,days:held});st.holdings=st.holdings.filter(x=>x!==h)};
+ for(const h of [...st.holdings].filter(h=>h.pendingSell)){
+  const b=barOn(h.symbol,X);if(!b)continue;const pc=prevC(h.symbol,X);
+  if(pc!=null&&b.o>pc*0.905+1e-9){sell(h,X,b.o,h.pendingSell+'（前一天鎖跌停賣不掉，今天開盤賣出）');continue}
+  if(!lockedDown(h.symbol,b,X)){sell(h,X,b.c,h.pendingSell+'（前一天鎖跌停賣不掉，今天收盤賣出）');continue}
+  h.pendingDays=(h.pendingDays||1)+1;
+ }
  // b) 收盤檢查出場（順序同回測：停損 → 移動停利 → 60 日線）
  for(const h of [...st.holdings]){
+  if(h.pendingSell)continue;
   const b=barOn(h.symbol,X);if(!b)continue;               // 停牌：不動
   h.peak=Math.max(h.peak,b.c);if(h.peak>=h.entry*(1+TRIG))h.trailOn=true;
   let reason=null;
@@ -80,10 +91,9 @@ for(const X of todo){
   else if(h.trailOn){const lo=low10Before(h.symbol,X);if(lo!=null&&b.c<lo)reason=`移動停利：收盤跌破前 10 天最低價 ${r2(lo)}`}
   if(!reason){const m=ma60(h.symbol,X);if(m!=null&&b.c<m)reason=`跌破 60 日線 ${r2(m)}`}
   if(reason){
-   const proceeds=h.shares*b.c*(1-FEE-TAX);st.cash+=proceeds;
-   const held=dates.filter(d=>d>=h.entryDate&&d<=X).length;
-   st.closed.push({symbol:h.symbol,entryDate:h.entryDate,entry:h.entry,exitDate:X,exit:b.c,ret:proceeds/(h.cost*(1+FEE))-1,reason,days:held});
-   st.holdings=st.holdings.filter(x=>x!==h);
+   // 收盤鎖跌停（收在跌停價且是當天最低）＝掛賣也賣不掉：記下來，下個交易日開盤再賣
+   if(lockedDown(h.symbol,b,X)){h.pendingSell=reason;h.pendingSince=X;h.pendingDays=1;continue}
+   sell(h,X,b.c,reason);
   }
  }
  // c) 收盤淨值
