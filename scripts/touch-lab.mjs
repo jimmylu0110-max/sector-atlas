@@ -28,6 +28,8 @@ function fingers(cdp){
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  return {
   async tap([x,y]){await send('touchStart',[[x,y]]);await wait(60);await send('touchEnd',[])},
+  // 兩指縮放：從中心往外（spread>0 放大看細節）或往內；兩根手指 id 不同
+  async pinch([cx,cy],from,to,ms=400,steps=16){const tp=d=>[{x:cx-d/2,y:cy,radiusX:6,radiusY:6,force:1,id:1},{x:cx+d/2,y:cy,radiusX:6,radiusY:6,force:1,id:2}];await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:tp(from)});for(let i=1;i<=steps;i++){await wait(ms/steps);await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:tp(from+(to-from)*i/steps)})}await wait(30);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})},
   // 快滑：一按就移動（像正常捲動）
   async swipe([x1,y1],[x2,y2],ms=250,steps=12){await send('touchStart',[[x1,y1]]);for(let i=1;i<=steps;i++){await wait(ms/steps);await send('touchMove',[[x1+(x2-x1)*i/steps,y1+(y2-y1)*i/steps]])}await wait(30);await send('touchEnd',[])},
   // 長按後拖曳：先按住不動 hold 毫秒，再慢慢移到目標，停一下再放開
@@ -77,6 +79,28 @@ const SCENARIOS={
  // 試驗分頁：分組（摘要、持有中、明天要買、等大盤、最近賣出）、每檔停損停利列；切到焦點不殘留；免費版鎖住（樣本 tests/fixtures/trial-portfolio.json）
  // 綜合評分含主力：排行榜點綜合評分 → 明細有「主力買賣」一列、占比 15%、點開有近 5 日說明；合計與排行榜數字相同
  // 自選星號：點下去 0.2 秒內就要變 ★，背景重畫後仍是 ★；再點一次變回 ☆
+ // K 線縮放：兩指縮放與滑鼠滾輪，每次重畫要夠快（手機 < 16ms 一格），縮放後根數真的有變
+ async 'kline-zoom'(page,f,log){
+  await f.wait(3000);
+  await page.evaluate(()=>{const i=document.querySelector('input[type=search],.topbar input');i.focus();i.value='2330';i.dispatchEvent(new Event('input',{bubbles:true}))});await f.wait(500);await page.keyboard.press('Enter');
+  await page.waitForSelector('.trade-chart svg',{timeout:20000});await f.wait(2500);
+  await page.evaluate(()=>{const el=document.querySelector('.trade-chart');el.scrollIntoView({block:'center'});window.__rt=[];const o=window.renderTradeChart;window.renderTradeChart=id=>{const a=performance.now();o(id);window.__rt.push(performance.now()-a)};window.__lt=[];new PerformanceObserver(l=>{for(const e of l.getEntries())window.__lt.push(Math.round(e.duration))}).observe({type:'longtask',buffered:false})});
+  await f.wait(600);
+  const before=await page.evaluate(()=>tradeChartStore.get(document.querySelector('.trade-chart').dataset.tradeChart).count);
+  const r=await page.evaluate(()=>{const b=document.querySelector('.trade-chart').getBoundingClientRect();return [Math.round(b.left+b.width/2),Math.round(b.top+b.height/2),Math.round(b.width)]});
+  const prof=process.env.KPROF?await page.context().newCDPSession(page):null;if(prof){await prof.send('Profiler.enable');await prof.send('Profiler.setSamplingInterval',{interval:200});await prof.send('Profiler.start')}
+  const t0=Date.now();await f.pinch([r[0],r[1]],60,Math.min(r[2]-40,300),500,20);await f.wait(400);const pinchMs=Date.now()-t0;
+  if(prof){const {profile}=await prof.send('Profiler.stop');const self=new Map(),byId=new Map(profile.nodes.map(n=>[n.id,n]));const dt=profile.timeDeltas;profile.samples.forEach((id,i)=>{const n=byId.get(id);const k=n.callFrame.functionName+' '+n.callFrame.url.split('/').pop()+':'+n.callFrame.lineNumber;self.set(k,(self.get(k)||0)+(dt[i]||0))});console.log([...self].sort((a,b)=>b[1]-a[1]).slice(0,25).map(([k,v])=>(v/1000).toFixed(0)+'ms '+k).join('\n'));const par=new Map();for(const n of profile.nodes)for(const c of n.children||[])par.set(c,n.id);const callers=new Map();profile.samples.forEach((id,i)=>{let n=byId.get(id);if(!/uniqCompanies|getBoundingClientRect/.test(n.callFrame.functionName))return;const chain=[];let x=par.get(n.id);for(let k=0;k<4&&x;k++){const m=byId.get(x);chain.push(m.callFrame.functionName+':'+m.callFrame.url.split('/').pop().split('?')[0]+':'+m.callFrame.lineNumber);x=par.get(x)}const key=n.callFrame.functionName+' <- '+chain.join(' <- ');callers.set(key,(callers.get(key)||0)+(dt[i]||0))});console.log('CALLERS\n'+[...callers].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>(v/1000).toFixed(0)+'ms '+k).join('\n'))}
+  const after=await page.evaluate(()=>tradeChartStore.get(document.querySelector('.trade-chart').dataset.tradeChart).count);
+  const m=await page.evaluate(()=>{const a=window.__rt.slice().sort((x,y)=>x-y);return {n:a.length,med:a[a.length>>1]||0,max:a.at(-1)||0,lt:window.__lt.slice(0,10)}});
+  log(`兩指放大：根數 ${before}→${after}，重畫 ${m.n} 次，每次中位 ${m.med.toFixed(1)}ms、最慢 ${m.max.toFixed(1)}ms，長任務 ${JSON.stringify(m.lt)}`,after<before&&m.n>=5&&m.med<16);
+  const lab=await page.evaluate(()=>{const mob=matchMedia('(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse)').matches;const svg=document.querySelector('.stock-terminal .market-chart');return {mob,layer:!!svg?.mobileLabelLayer?.isConnected,n:svg?.mobileLabelLayer?.children.length||0}});
+  log(`停手後文字標籤有重排：${lab.mob?`標籤 ${lab.n} 個`:'（非手機版，不需要）'}`,!lab.mob||lab.layer&&lab.n>0);
+  await page.evaluate(()=>{window.__rt=[];window.__lt=[]});
+  for(let i=0;i<8;i++){await page.mouse.move(r[0],r[1]);await page.mouse.wheel(0,120);await f.wait(30)}await f.wait(400);
+  const m2=await page.evaluate(()=>{const a=window.__rt.slice().sort((x,y)=>x-y);return {n:a.length,med:a[a.length>>1]||0,max:a.at(-1)||0,lt:window.__lt.slice(0,10),count:tradeChartStore.get(document.querySelector('.trade-chart').dataset.tradeChart).count}});
+  log(`滾輪縮小：根數→${m2.count}，重畫 ${m2.n} 次，中位 ${m2.med.toFixed(1)}ms、最慢 ${m2.max.toFixed(1)}ms，長任務 ${JSON.stringify(m2.lt)}`,m2.count>after&&m2.med<16);
+ },
  async 'watch-star'(page,f,log){
   await f.wait(5000);
   const sel=await page.evaluate(()=>{const b=[...document.querySelectorAll('#momentumBoard .momentum-star')].find(x=>x.textContent.trim()==='☆'&&x.getBoundingClientRect().width>0);if(!b)return null;b.scrollIntoView({block:'center'});return b.dataset.watchToggle});

@@ -78,11 +78,15 @@ for(const entry of [['map',()=>drawMap,fn=>drawMap=fn],['ranking',()=>renderMome
  const [key,get,set]=entry,original=get();set(function(...args){const run=()=>{const restore=key==='workspace'?captureChipScroll():null;const result=original(...args);if(restore)queueMicrotask(restore);if(key==='ranking'&&typeof applyRankingLayout==='function')applyRankingLayout();return result};if(mobileInteractionBusy()&&!(key==='ranking'&&args[0]?.userAction)){queueMobileView(key,run);return}return run()});
 }
 const plotLabelMemo=new WeakMap();
-function sizeMobilePlotText(){
+// 連續重畫（縮放、拖曳）期間，各處要求重排標籤一律延到停手後再做一次
+let plotBusyUntil=0,plotTextTimer=0,plotTextPrev=0;
+function sizeMobilePlotText(){if(performance.now()<plotBusyUntil){clearTimeout(plotTextTimer);plotTextTimer=setTimeout(sizeMobilePlotTextNow,130);return}clearTimeout(plotTextTimer);sizeMobilePlotTextNow()}
+function sizeMobilePlotTextNow(){
  const mobile=matchMedia('(max-width:600px), (min-width:601px) and (max-width:1100px) and (orientation:portrait) and (pointer:coarse)').matches;
- for(const svg of document.querySelectorAll('.stock-terminal .market-chart,.stock-terminal .volume-chart,.stock-terminal .terminal-chip-svg,.market-dialog .market-chart,.market-dialog .volume-chart,.market-dialog [data-market-chip]')){
+ // 先一次量好所有圖的位置，再開始改樣式：邊量邊改會讓瀏覽器每張圖都重新排版一次（縮放 K 線時很卡）
+ const plots=[...document.querySelectorAll('.stock-terminal .market-chart,.stock-terminal .volume-chart,.stock-terminal .terminal-chip-svg,.market-dialog .market-chart,.market-dialog .volume-chart,.market-dialog [data-market-chip]')].map(svg=>[svg,svg.getBoundingClientRect(),svg.parentElement.getBoundingClientRect()]);
+ for(const [svg,rect,parentRect] of plots){
   // Unchanged plots keep their labels; cursor movement must not rebuild every panel.
-  const rect=svg.getBoundingClientRect(),parentRect=svg.parentElement.getBoundingClientRect();
   if(!rect.width||!rect.height)continue;
   const labelSignature=JSON.stringify([mobile,!!svg.closest('.stock-terminal.expanded'),document.documentElement.dataset.theme,rect.width,rect.height,rect.left-parentRect.left,rect.top-parentRect.top,svg.getAttribute('viewBox'),svg.closest('.trade-chart')?.classList.contains('inspecting'),Array.from(svg.querySelectorAll('text'),t=>[t.textContent,t.getAttribute('x'),t.getAttribute('y'),t.getAttribute('class'),t.getAttribute('text-anchor')])]);
   if(plotLabelMemo.get(svg)===labelSignature&&svg.mobileLabelLayer?.isConnected)continue;
@@ -106,7 +110,8 @@ function sizeMobilePlotText(){
   layer.replaceChildren(labels);
  }
 }
-const mobileTradeRender=renderTradeChart;renderTradeChart=function(id){mobileTradeRender(id);sizeMobilePlotText()};
+// 縮放／拖曳 K 線時每秒重畫幾十次：連續重畫期間先不重排文字標籤（每次都要強迫整頁重新排版），停手 0.12 秒後再排一次
+const mobileTradeRender=renderTradeChart;renderTradeChart=function(id){const now=performance.now();if(now-plotTextPrev<150)plotBusyUntil=now+150;plotTextPrev=now;mobileTradeRender(id);sizeMobilePlotText()};
 let plotResizeFrame=0;window.addEventListener('resize',()=>{if(plotResizeFrame)return;plotResizeFrame=requestAnimationFrame(()=>{plotResizeFrame=0;sizeMobilePlotText()})});
 requestAnimationFrame(sizeMobilePlotText);
 
