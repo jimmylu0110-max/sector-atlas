@@ -1,0 +1,40 @@
+// 規則 A 回測核心（重建版）：資料＝bt-data-<年> 分支的 prices/flows ＋ backfill-score-history 算出的每日技術／籌碼名次
+import fs from 'node:fs';
+const Y=process.env.Y;const PR=JSON.parse(fs.readFileSync(`/tmp/bt${Y}/prices.json`));const SH=`/tmp/sh${Y}/`;
+export const dates=Object.keys(PR).sort();
+const COST=0.001425*2+0.003;
+// 個股還原價格（用官方參考價還原除權息）
+export const bars={};{const raw={};for(const d of dates)for(const [s,q] of Object.entries(PR[d])){if(!/^\d{4}\.TWO?$/.test(s)&&s!=='0050.TW')continue;(raw[s]??=[]).push({date:d,o:q[0],h:q[1],l:q[2],c:q[3],v:q[4],t:q[5],ref:q[6]})}
+ for(const [s,a] of Object.entries(raw)){let f=1;const out=new Array(a.length);for(let i=a.length-1;i>=0;i--){const b=a[i];out[i]={date:b.date,o:b.o*f,h:b.h*f,l:b.l*f,c:b.c*f,v:b.v,t:b.t};if(i>0&&b.ref>0&&a[i-1].c>0){const r=b.ref/a[i-1].c;if(Math.abs(r-1)>0.0005&&r>0.2&&r<1.2)f*=r}}bars[s.split('.')[0]]=out}}
+export const idx={};for(const [c,a] of Object.entries(bars))idx[c]=new Map(a.map((b,i)=>[b.date,i]));
+const ma=(a,i,n)=>{if(i<n-1)return null;let s=0;for(let k=i-n+1;k<=i;k++)s+=a[k].c;return s/n};
+// 大盤（0050 還原）狀態
+const M=bars['0050'];export const mk={};M.forEach((b,i)=>{const m20=ma(M,i,20),m60=ma(M,i,60),m20p=i>=25?ma(M,i-5,20):null;if(m20==null)return;mk[b.date]={a20:b.c>m20,a60:m60!=null&&b.c>m60,up:m20p!=null&&m20>m20p}});
+export const regOf=d=>{const x=mk[d];if(!x)return 'W';return x.a20&&x.a60&&x.up?'S':(x.a20||x.a60)?'M':'W'};
+// 每日技術名次 → 分層（含緩衝）、在層天數、是否降層
+const bounds=[[5,8],[20,25],[50,60],[100,120],[200,230]];
+const tierFor=(r,p)=>{if(!Number.isInteger(r))return null;for(let k=0;k<5;k++){if(r<=bounds[k][0])return k;if(Number.isInteger(p)&&p<=k&&r<=bounds[k][1])return k}return null};
+const adv=(ps,t)=>{const s=[];for(let k=0;k<5;k++){const p=ps?.[k]||[0,0];if(Number.isInteger(t)&&t<=k)s.push([p[0]+1,p[1]===1?2:0]);else if(p[0]>0&&p[1]!==1)s.push([p[0],1]);else s.push([0,0])}return s};
+export const F=[];
+for(const f of fs.readdirSync(SH)){if(!/^\d{4}\.json$/.test(f))continue;const c=f.slice(0,4),h=JSON.parse(fs.readFileSync(SH+f)),a=bars[c];if(!a)continue;let pt=null,st=null;
+ h.d.forEach((d,i)=>{const t=tierFor(h.tr[i],pt);st=adv(st,t);const down=Number.isInteger(pt)&&(!Number.isInteger(t)||t>pt);const prev=pt;pt=t;if(!Number.isInteger(t)||t>1)return;const j=idx[c].get(d);if(j==null||j<60)return;
+  const b=a[j],m20=ma(a,j,20),m60=ma(a,j,60);let turn=0;for(let k=j-19;k<=j;k++)turn+=a[k].t||a[k].c*(a[k].v||0);turn/=20;
+  F.push({c,d,i:j,rank:h.tr[i],cr:h.cr[i],tier:t+1,days:st[t][0],down,turn20:turn,below60:b.c<m60,ext:(b.c/m20-1)*100,m:mk[d]})})}
+const pass=(f,p)=>{const m=f.m||{};if(p.mkt==='20'&&!m.a20)return false;if(p.mkt==='60'&&!m.a60)return false;if(p.mkt==='both'&&!(m.a20&&m.a60))return false;return f.turn20>=p.liq&&!f.down&&f.days<=p.fresh&&!f.below60&&f.cr<=200&&f.ext<=p.extMax};
+const cache=new Map();
+function tradeOf(f,p){const a=bars[f.c],i=f.i;if(i+1>=a.length)return null;const e=a[i+1];if(e.o/a[i].c-1>p.gap)return 'gap';
+ for(let k=i+1;k<Math.min(a.length,i+400);k++){const r=a[k].c/a[k-1].c;if(r<0.88||r>1.12)return null}
+ const key=f.c+f.d+p.stop+p.lb+p.trig;if(cache.has(key))return cache.get(key);
+ const entry=e.o;let peak=-1,j=a.length-1,why='持有中';const locked=k=>a[k].c<=a[k-1].c*0.905&&a[k].c<=a[k].l+1e-9;
+ for(let k=i+1;k<a.length;k++){const b=a[k];let r=null;if(b.c<=entry*(1-p.stop))r='停損';else if(peak>=entry*(1+p.trig)&&k-p.lb>=0){let lo=Infinity;for(let q=k-p.lb;q<k;q++)lo=Math.min(lo,a[q].l);if(b.c<lo)r='移動停利'}if(!r){const m60=ma(a,k,60);if(m60!=null&&b.c<m60)r='跌破60日線'}peak=Math.max(peak,b.c);if(r){j=k;why=r;break}}
+ let px=a[j].c,jj=j;if(why!=='持有中'&&locked(j)){let k=j+1;for(;k<a.length;k++){if(a[k].o>a[k-1].c*0.905+1e-9){px=a[k].o;break}if(!locked(k)){px=a[k].c;break}}if(k>=a.length){k=a.length-1;px=a[k].c}jj=k}
+ const t={c:f.c,d:f.d,i,j:jj,px,out:a[jj].date,why};cache.set(key,t);return t}
+export function portfolio(p,from,to){const sig=F.filter(f=>f.d>=from&&f.d<=to&&pass(f,p)).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:x.rank-y.rank);const by=new Map();for(const f of sig)(by.get(f.d)||by.set(f.d,[]).get(f.d)).push(f);
+ const ds=dates.filter(d=>d>=from&&d<=to);let cash=1,peak=1,mdd=0,n=0,w=0,v=1;const open=[],held=new Set(),log=[];
+ const px=(c,d)=>{const i=idx[c].get(d);if(i!=null)return bars[c][i].c;const a=bars[c];for(let k=a.length-1;k>=0;k--)if(a[k].date<=d)return a[k].c;return null};
+ for(const d of ds){for(let k=open.length-1;k>=0;k--){const t=open[k];if(t.out<=d){cash+=t.sh*t.px*(1-0.001425-0.003);if(t.px/t.entry-1-COST>0)w++;log.push({...t,ret:t.px/t.entry-1-COST});held.delete(t.c);open.splice(k,1)}}
+  v=cash+open.reduce((s,t)=>s+t.sh*(px(t.c,d)??t.entry),0);peak=Math.max(peak,v);mdd=Math.min(mdd,v/peak-1);
+  const r=p.regime?regOf(d):null,rp=r?{...p,...p.regime[r]}:p,cap=r?p.regime[r].slots:p.slots;
+  for(const f of by.get(d)||[]){if(open.length>=cap||held.has(f.c))continue;const t=tradeOf(f,rp);if(!t||t==='gap')continue;const entry=bars[f.c][t.i+1].o;const amt=Math.min(v/p.slots,cash/(1+0.001425));if(amt<=0)break;cash-=amt*(1+0.001425);open.push({...t,sh:amt/entry,entry});held.add(f.c);n++}}
+ return {eq:v,mdd,n,win:log.length?w/log.length:0,log}}
+export function bench(from,to){const a=M.filter(b=>b.date>=from&&b.date<=to);const p0=M.filter(b=>b.date<from).at(-1)?.c??a[0].o;let pk=p0,m=0;for(const b of a){pk=Math.max(pk,b.c);m=Math.min(m,b.c/pk-1)}return {ret:a.at(-1).c/p0-1,mdd:m}}
