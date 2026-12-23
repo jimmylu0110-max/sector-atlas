@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-22",
+  "checkedAt": "2026-12-23",
   "targets": {
     "2330.TW": [
       {
@@ -13,6 +13,19 @@
         "action": "首次／未標示",
         "previous": 3500,
         "headline": "【下班經濟學】高盛喊台積電目標價5000元！阿斯匹靈逆風示警：明年恐難破前高！曝產業3大隱憂！",
+        "auto": true
+      },
+      {
+        "institution": "高盛",
+        "price": 3500,
+        "date": "2026-12-21",
+        "source": "https://news.google.com/rss/articles/CBMiWkFVX3lxTFBINjRMWDVMVmxuSnItVlBfb2lQdlNaeFdUYUJZWDVJOEliREF4SHdfS0pwTkluaUl2NldNSUdtZUU2Q3hvMkVuMWxWdjgzY0IwclhNVnZiUVJwZ9IBX0FVX3lxTFBud2loNkZ3R3pIOG1GTUIwSDB5Q1RFTTBUUnVqMmFodkxRXzlyLWt5Xy0tY1NCQnV0V2FFX1BNMXl6MHFkVVlrZDlFcWZIWXg2NDBDc3h0b0hrR2RXUkNv?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": 5000,
+        "headline": "高盛喊台積電目標價3500元 投資人不敢投？正是布局半導體 ETF 時機",
         "auto": true
       },
       {
