@@ -478,6 +478,36 @@
         "headline": "2026.12.23 豐泰（9910）｜外資高盛｜目標價下修至47.4元，營收轉正為何仍評賣出？",
         "auto": true
       }
+    ],
+    "5274.TWO": [
+      {
+        "institution": "高盛",
+        "price": 18900,
+        "date": "2026-12-24",
+        "source": "https://news.google.com/rss/articles/CBMiXkFVX3lxTFBoR2xCS0tTeVFWTnFJSGlUUkFXM1ROcm9laHN0UWVmaUNVY3VvUnlOX0FPNHlRRmNoNlpjVUhES1JCeFlHZ0wwUnc4a2RscHp2X1M2eS1iTjVoQXJCbnfSAWNBVV95cUxPQ1pyY2tZcXZvSVEtM25NTzk3VEJEcEM4VzVtOVAxNlJtbF9jSkQ5NGI3d2VRQUMzVWxOd1NBajNBdjBZT0lZRnBGMUFaTTAwSlp6S2JKOXM5bmlTLWJyTDRMZFE?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "下修",
+        "previous": null,
+        "headline": "2026.12.24 信驊（5274）｜外資高盛｜目標價下修至18,900元，為何仍評買進？",
+        "auto": true
+      }
+    ],
+    "6274.TWO": [
+      {
+        "institution": "美銀",
+        "price": 1400,
+        "date": "2026-12-24",
+        "source": "https://news.google.com/rss/articles/CBMikAFBVV95cUxQM01JMXJaNnk0cVlua3lXQjlYR1psTnFHcnp5MEhoY1gwdjdpbzR5QXp0Qm9MZDFQWGZDNEJJcXh6TkwycUNhcGc2ZjVJSzdjWEs1SVNtRXdaTEl6SU83N24za242VWhkUHRCQkhweEdwbUViN2g0OU45YTZNX0N2cGkyRjYxWWJYd3lGaDBKR1M?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "下修",
+        "previous": null,
+        "headline": "【即時新聞】台燿(6274)逢產業逆風，美銀下修目標價至1400元與EPS預估！",
+        "auto": true
+      }
     ]
   }
 }
