@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-23",
+  "checkedAt": "2026-12-24",
   "targets": {
     "2330.TW": [
       {
@@ -461,6 +461,21 @@
         "action": "上修",
         "previous": null,
         "headline": "力旺（3529）獲大摩上調目標價，股價衝上4,000元！搭 PQC 後量子密碼學題材，矽智財龍頭成長動能全解析",
+        "auto": true
+      }
+    ],
+    "9910.TW": [
+      {
+        "institution": "高盛",
+        "price": 47.4,
+        "date": "2026-12-23",
+        "source": "https://news.google.com/rss/articles/CBMiXkFVX3lxTE9yWVlwLTVrTEFidFQ3NDZqZWNyMnlwaGYyREFzYmxZX05jNVljWldZdk9FTE9DUF9OTW10S3l1RGlaRzF1aDhnMzExa1pDN1JJTzcwN2Z0ZVNOZlFXUUHSAWNBVV95cUxOQkZSdW5MXzk0SGVabE10M19YZUdKSmVodzlhQnM5LWJidnJMY2xFdzhXcU80eWI1ZG5paVFWNnItcEp4WnVQSEI1aHRvMnZRbm50TXA4cTk2cnVQNTM1NGQyLUk?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "下修",
+        "previous": null,
+        "headline": "2026.12.23 豐泰（9910）｜外資高盛｜目標價下修至47.4元，營收轉正為何仍評賣出？",
         "auto": true
       }
     ]
