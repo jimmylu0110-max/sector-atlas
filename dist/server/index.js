@@ -1642,6 +1642,7 @@ function parseMisOhlc(d){
  return day&&pts.length?{date:day,ref:Number.isFinite(ref)&&ref>0?ref:null,pts}:null;
 }
 async function indexIntradayResponse(request,env){
+ if(new URL(request.url).searchParams.get('raw')==='1'){const r=await misJson('https://mis.twse.com.tw/stock/data/mis_ohlc_TSE.txt?_='+Date.now());const o=await misJson('https://mis.twse.com.tw/stock/data/mis_ohlc_OTC.txt?_='+Date.now());const pick=d=>({info:d?.infoArray,keys:Object.keys(d||{}),head:(d?.ohlcArray||[]).slice(0,3),tail:(d?.ohlcArray||[]).slice(-3),n:(d?.ohlcArray||[]).length});const m=await misJson('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw%7Cotc_o00.tw&json=1&delay=0&_='+Date.now());return json({tse:pick(r),otc:pick(o),live:m?.msgArray})}
  const cache=caches.default,key=new Request(new URL('/api/index-intraday-v2',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
  const out={status:'ok',date:null,rows:{},source:'證交所基本市況報導（每分鐘）'};
  const files=await Promise.all([['TWSE','TSE'],['TPEX','OTC']].map(async([m,f])=>[m,parseMisOhlc(await misJson('https://mis.twse.com.tw/stock/data/mis_ohlc_'+f+'.txt?_='+Date.now()))]));
