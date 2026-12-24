@@ -1638,15 +1638,34 @@ async function misJson(url){
 }
 function parseMisOhlc(d){
  const info=d?.infoArray?.[0]||{},day=/^\d{8}$/.test(info.d||'')?info.d.slice(0,4)+'-'+info.d.slice(4,6)+'-'+info.d.slice(6):null,ref=Number(info.y);
- const pts=[];for(const r of d?.ohlcArray||[]){const ts=String(r.ts||''),c=Number(r.c);if(!/^\d{6}$/.test(ts)||!Number.isFinite(c)||c<=0)continue;const t=Number(ts.slice(0,2))*60+Number(ts.slice(2,4));const last=pts.at(-1);if(last&&last[0]===t)last[1]=c;else if(!last||t>last[0])pts.push([t,c])}
- return day&&pts.length?{date:day,ref:Number.isFinite(ref)&&ref>0?ref:null,pts}:null;
+ // s＝該分鐘成交金額（百萬元），累加成當天到該分鐘的成交值；info.v＝目前累計成交金額（百萬元）、info.m＝累計成交量（張）
+ const pts=[],amt=[];let cum=0;for(const r of d?.ohlcArray||[]){const ts=String(r.ts||''),c=Number(r.c);if(!/^\d{6}$/.test(ts))continue;const t=Number(ts.slice(0,2))*60+Number(ts.slice(2,4));const sv=Number(r.s);if(Number.isFinite(sv)&&sv>0){cum+=sv;const la=amt.at(-1);if(la&&la[0]===t)la[1]=cum;else amt.push([t,cum])}if(!Number.isFinite(c)||c<=0)continue;const last=pts.at(-1);if(last&&last[0]===t)last[1]=c;else if(!last||t>last[0])pts.push([t,c])}
+ const v=Number(info.v),m=Number(info.m),tm=twMinute(info.t||info['%']);
+ return day&&pts.length?{date:day,ref:Number.isFinite(ref)&&ref>0?ref:null,pts,amt,value:Number.isFinite(v)&&v>0?v:null,lots:Number.isFinite(m)&&m>0?m:null,at:tm}:null;
+}
+// 今日預估成交值：目前累計 ÷「過去幾個交易日在同一分鐘時，已完成全天的比例」（用伺服器存下的每日分鐘累計曲線；還沒存滿前用一般台股的量能分布）
+const TURN_PROFILE=[[540,.05],[550,.13],[570,.24],[600,.35],[630,.43],[660,.51],[690,.58],[720,.66],[750,.74],[780,.82],[800,.89],[808,.9],[810,1]];
+async function turnoverTable(db){await db.prepare('CREATE TABLE IF NOT EXISTS index_turnover (date TEXT NOT NULL,market TEXT NOT NULL,total REAL NOT NULL,lots REAL,curve TEXT NOT NULL,PRIMARY KEY(date,market))').run()}
+function fracAt(curve,t){if(!curve?.length)return null;let f=null;for(const [m,x] of curve){if(m<=t)f=x;else break}return f}
+async function turnoverEstimate(env,request,market,r){
+ const db=env.DB;await turnoverTable(db);const closed=r.at!=null&&r.at>=13*60+30;
+ // 收盤後存下今天的曲線（每分鐘累計占全天比例），之後幾天用來估量
+ if(closed&&r.value&&r.amt.length>100){const tot=r.amt.at(-1)[1];const curve=r.amt.filter((x,i)=>i%5===0||x[0]>=13*60+20).map(([t,c])=>[t,Math.round(c/tot*10000)/10000]);await db.prepare('INSERT INTO index_turnover(date,market,total,lots,curve) VALUES(?,?,?,?,?) ON CONFLICT(date,market) DO UPDATE SET total=excluded.total,lots=excluded.lots,curve=excluded.curve').bind(r.date,market,r.value,r.lots,JSON.stringify(curve)).run()}
+ const past=((await db.prepare('SELECT date,total,lots,curve FROM index_turnover WHERE market=? AND date<? ORDER BY date DESC LIMIT 5').bind(market,r.date).all()).results||[]);
+ let prevTotal=past[0]?.total||null,prevLots=past[0]?.lots||null,prevDate=past[0]?.date||null;
+ // 還沒有存過前一天的成交值時，用每日指數資料的成交股數比較量增量縮
+ if(!prevLots){try{const a=await env.ASSETS.fetch(new Request(new URL('/data/index-days.json',request.url)));if(a.ok){const j=await a.json(),row=(j[market]||[]).filter(x=>x.date<r.date).at(-1);if(row?.v){prevLots=row.v/1000;prevDate=row.date}}}catch{}}
+ let frac=1;if(!closed&&r.at!=null){const fs=past.map(p=>fracAt(JSON.parse(p.curve),r.at)).filter(x=>x>0);frac=fs.length?fs.reduce((a,b)=>a+b,0)/fs.length:fracAt(TURN_PROFILE,r.at)}
+ if(!(frac>0)||!r.value)return null;
+ const est=closed?r.value:r.value/frac,estLots=r.lots?(closed?r.lots:r.lots/frac):null;
+ const change=prevTotal?est/prevTotal-1:(prevLots&&estLots?estLots/prevLots-1:null);
+ return {value:r.value,est:Math.round(est),closed,frac:Math.round(frac*1000)/1000,basis:past.length?`前 ${past.length} 個交易日同一時間的量能比例`:'一般台股量能分布',prevDate,prevTotal,change:change==null?null:Math.round(change*1000)/1000,by:prevTotal?'成交值':'成交量（張）'};
 }
 async function indexIntradayResponse(request,env){
- if(new URL(request.url).searchParams.get('raw')==='1'){const r=await misJson('https://mis.twse.com.tw/stock/data/mis_ohlc_TSE.txt?_='+Date.now());const o=await misJson('https://mis.twse.com.tw/stock/data/mis_ohlc_OTC.txt?_='+Date.now());const pick=d=>({info:d?.infoArray,keys:Object.keys(d||{}),head:(d?.ohlcArray||[]).slice(0,3),tail:(d?.ohlcArray||[]).slice(-3),n:(d?.ohlcArray||[]).length});const m=await misJson('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw%7Cotc_o00.tw&json=1&delay=0&_='+Date.now());return json({tse:pick(r),otc:pick(o),live:m?.msgArray})}
- const cache=caches.default,key=new Request(new URL('/api/index-intraday-v2',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ const cache=caches.default,key=new Request(new URL('/api/index-intraday-v3',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
  const out={status:'ok',date:null,rows:{},source:'證交所基本市況報導（每分鐘）'};
  const files=await Promise.all([['TWSE','TSE'],['TPEX','OTC']].map(async([m,f])=>[m,parseMisOhlc(await misJson('https://mis.twse.com.tw/stock/data/mis_ohlc_'+f+'.txt?_='+Date.now()))]));
- for(const [m,r] of files)if(r){out.rows[m]={ref:r.ref,pts:r.pts};out.date=out.date&&out.date>r.date?out.date:r.date}
+ for(const [m,r] of files)if(r){let turn=null;try{turn=await turnoverEstimate(env,request,m,r)}catch{}out.rows[m]={ref:r.ref,pts:r.pts,turnover:turn};out.date=out.date&&out.date>r.date?out.date:r.date}
  if(Object.keys(out.rows).length<2){
   const db=env.DB;await indexIntradayTable(db);const latest=await db.prepare('SELECT max(date) d FROM index_intraday').first();
   if(latest?.d){for(const r of (await db.prepare('SELECT market,ref,pts FROM index_intraday WHERE date=?').bind(latest.d).all()).results||[]){if(!out.rows[r.market]){out.rows[r.market]={ref:r.ref,pts:JSON.parse(r.pts)};out.date=out.date||latest.d}}}

@@ -9,13 +9,15 @@
 .index-card .ic-val{font-size:22px;font-weight:700;line-height:1.2;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .index-card .ic-chg{font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .index-card svg{display:block;width:100%;height:46px;margin-top:4px}
+.index-card .ic-vol{font-size:11.5px;color:var(--sub,#8a8f98);white-space:nowrap;font-variant-numeric:tabular-nums;margin-top:1px;overflow:hidden;text-overflow:ellipsis}
+.index-card .ic-vol b{font-weight:600}.index-card .ic-vol .vu{color:var(--rise,#d64550)}.index-card .ic-vol .vd{color:var(--fall,#2f9e6e)}
 .index-card.up .ic-val,.index-card.up .ic-chg{color:var(--rise,#d64550)}
 .index-card.down .ic-val,.index-card.down .ic-chg{color:var(--fall,#2f9e6e)}
 @media (max-width:380px){.index-card .ic-val{font-size:19px}}`;
  const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
  const NAMES={TWSE:['加權指數','TSE'],TPEX:['櫃買指數','OTC']};
  const strip=document.createElement('div');strip.className='index-strip';strip.setAttribute('aria-label','大盤即時指數');
- strip.innerHTML=Object.entries(NAMES).map(([m,[n,c]])=>`<button type="button" class="index-card" data-index-card="${m}" aria-label="${n}，點開大盤"><div><span class="ic-name">${n}</span><span class="ic-code">${c}</span></div><span class="ic-val">—</span><span class="ic-chg">&nbsp;</span><svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg></button>`).join('');
+ strip.innerHTML=Object.entries(NAMES).map(([m,[n,c]])=>`<button type="button" class="index-card" data-index-card="${m}" aria-label="${n}，點開大盤"><div><span class="ic-name">${n}</span><span class="ic-code">${c}</span></div><span class="ic-val">—</span><span class="ic-chg">&nbsp;</span><span class="ic-vol">&nbsp;</span><svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg></button>`).join('');
  let live={},day={rows:{}},liveDate='';
  const fmt=(v,d=2)=>Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
  function draw(){
@@ -28,6 +30,10 @@
    card.querySelector('.ic-val').textContent=Number.isFinite(cur)?fmt(cur):'—';
    const d=cur-ref,p=d/ref*100;
    card.querySelector('.ic-chg').textContent=Number.isFinite(d)&&ref?`${d>0?'▲':d<0?'▼':''}${fmt(Math.abs(d))} ${p>0?'+':''}${p.toFixed(2)}%`:' ';
+   // 今日預估成交值（伺服器依過去幾天同一時間的量能比例推估）＋跟前一天比量增／量縮
+   const tv=r?.turnover,vol=card.querySelector('.ic-vol');let vh='&nbsp;';
+   if(tv&&day.date===(b?.date||day.date)&&Number.isFinite(tv.est)){const yi=(tv.est/100).toLocaleString('en-US',{maximumFractionDigits:0}),ch=tv.change;const tag=ch==null?'':Math.abs(ch)<0.03?`<b>量平</b>`:ch>0?`<b class="vu">量增 ${(ch*100).toFixed(0)}%</b>`:`<b class="vd">量縮 ${(Math.abs(ch)*100).toFixed(0)}%</b>`;vh=`${tv.closed?'成交':'預估量'} ${yi} 億　${tag}`}
+   if(vol.innerHTML!==vh)vol.innerHTML=vh;vol.title=tv?`${tv.closed?'今日成交值':'今日預估成交值'}；比較：${tv.prevDate||'前一交易日'}（${tv.by||''}）；推估依據：${tv.basis||''}`:'';
    const svg=card.querySelector('svg');
    if(pts.length<2||!ref){svg.innerHTML='';continue}
    const x0=9*60,x1=13*60+30,vals=pts.map(p=>p[1]).concat([ref]),lo=Math.min(...vals),hi=Math.max(...vals),span=hi-lo||1;
