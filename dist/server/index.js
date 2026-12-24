@@ -1927,13 +1927,13 @@ async function boardOrderResponse(request,env){
 async function lockedAsset(request,env,url){const access=await viewerHasAccess(request,env);if(!access){const r=json({rows:{},locked:true});r.headers.set('cache-control','private, no-store');return r}const a=await env.ASSETS.fetch(request);const r=new Response(a.body,a);r.headers.set('cache-control','private, no-store');return r}
 async function scoreHistoryResponse(request,env){
  const symbol=new URL(request.url).searchParams.get('symbol')||'';if(!/^\d{4}\.(TW|TWO)$/.test(symbol))return json({status:'not_supported',rows:[]},400);
- const cache=caches.default,key=new Request(new URL('/api/score-history-v3?symbol='+symbol,request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ const cache=caches.default,key=new Request(new URL('/api/score-history-v4?symbol='+symbol,request.url).toString()),hit=await cache.match(key);if(hit)return hit;
  try{await tierTables(env.DB);const res=await env.DB.prepare('SELECT date,json_extract(payload,?) AS r FROM tier_days WHERE rule=? ORDER BY date DESC LIMIT 400').bind('$.rows."'+symbol+'"',tierRule).all();
   const mfs=await mfScoreOne(env.DB,symbol),mfLast=[...mfs.keys()].at(-1),mfAt=d=>mfs.has(d)?mfs.get(d):(mfLast&&d>mfLast?mfs.get(mfLast):null),rows=[];
   for(const x of (res.results||[]).reverse()){if(!x.r)continue;let r;try{r=JSON.parse(x.r)}catch{continue}const mf=mfAt(x.date),value=momFromTier(r,mf);if(value===null)continue;const v={tech:r.ts,chips:r.cs,continuity:valid(r.cont?.score)?r.cont.score:null,holders:valid(r.hp)?r.hp:null,mainForce:valid(mf)?mf:null};rows.push({date:x.date,value:Math.round(value*10)/10,...v,techRank:r.tr??null,chipRank:r.cr??null})}
   // 每日收盤紀錄開始之前的日子：用同一套評分函式回補的歷史（scripts/backfill-score-history.mjs）。
   try{const first=rows[0]?.date||'9999';const a=await env.ASSETS.fetch(new Request(new URL('/data/score-history/'+symbol.split('.')[0]+'.json',request.url)));if(a.ok){const h=await a.json(),old=[];for(let i=0;i<(h.d||[]).length;i++)if(h.d[i]<first&&h.d[i]<tierStart)old.push({date:h.d[i],value:h.v[i],tech:h.t[i],chips:h.c[i],continuity:h.k[i],holders:h.h[i],mainForce:h.m?.[i]??null,techRank:h.tr[i],chipRank:h.cr[i],backfill:true});rows.unshift(...old)}}catch{}
-  const out=json({status:'ok',symbol,rows,weights:{tech:MOM_W.ts,chips:MOM_W.cs,continuity:MOM_W.cont,holders:MOM_W.hp,mainForce:MOM_W.mf},source:'每日收盤後技術、籌碼、延續性、大戶位階、主力買賣（同動能排行權重）；2026-10 以前為同規則歷史回補'});out.headers.set('cache-control','public,max-age=900');await cache.put(key,out.clone());return out;
+  const out=json({status:'ok',symbol,rows,weights:{tech:MOM_W.ts,chips:MOM_W.cs,continuity:MOM_W.cont,holders:MOM_W.hp,mainForce:MOM_W.mf},source:'每日收盤後技術、籌碼、延續性、大戶位階、主力買賣（同動能排行權重）；2026-10 以前為同規則歷史回補（2024-11～2025-11 的籌碼只有三大法人）'});out.headers.set('cache-control','public,max-age=900');await cache.put(key,out.clone());return out;
  }catch(e){return json({status:'unavailable',rows:[],error:String(e?.message||e)},503)}
 }
 async function dailyTiersResponse(request,env,ctx){
