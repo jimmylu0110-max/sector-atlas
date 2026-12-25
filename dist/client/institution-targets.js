@@ -53,7 +53,7 @@ function observeTargetChart(){const svg=document.querySelector('.stock-terminal 
 const targetsPanelRender=renderPanel;renderPanel=function(...args){targetsPanelRender(...args);paintInstitutionTargets();observeTargetChart()};
 // 縮放／拖曳時連續重畫：目標價線停手 0.15 秒後再畫（要量版面位置，每格都畫會讓縮放卡）
 let targetsPrevAt=0,targetsTimer=0;
-const targetsChartRender=renderTradeChart;renderTradeChart=function(...args){targetsChartRender(...args);const now=performance.now(),busy=now-targetsPrevAt<150;targetsPrevAt=now;clearTimeout(targetsTimer);if(busy){targetsTimer=setTimeout(()=>{paintInstitutionTargets();observeTargetChart()},150);return}paintInstitutionTargets();observeTargetChart()};
+const targetsChartRender=renderTradeChart;renderTradeChart=function(...args){targetsChartRender(...args);if(!tradeChartElement(args[0])?.closest('.stock-terminal'))return;const now=performance.now(),busy=now-targetsPrevAt<150;targetsPrevAt=now;clearTimeout(targetsTimer);if(busy){targetsTimer=setTimeout(()=>{paintInstitutionTargets();observeTargetChart()},150);return}paintInstitutionTargets();observeTargetChart()};
 const targetsDialog=document.createElement('dialog');targetsDialog.className='target-dialog';document.body.append(targetsDialog);
 function setInstitutionTargetVisibility(enabled){institutionTargetsEnabled=!!enabled;try{localStorage.setItem('atlas-targets-visible-v1',String(institutionTargetsEnabled))}catch{}document.querySelectorAll('[data-target-visible]').forEach(input=>{input.checked=institutionTargetsEnabled});paintInstitutionTargets()}
 document.addEventListener('change',e=>{if(e.target.matches('[data-target-visible]'))setInstitutionTargetVisibility(e.target.checked)});

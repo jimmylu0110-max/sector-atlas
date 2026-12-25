@@ -80,6 +80,24 @@ const SCENARIOS={
  // 綜合評分含主力：排行榜點綜合評分 → 明細有「主力買賣」一列、占比 15%、點開有近 5 日說明；合計與排行榜數字相同
  // 自選星號：點下去 0.2 秒內就要變 ★，背景重畫後仍是 ★；再點一次變回 ☆
  // K 線縮放：兩指縮放與滑鼠滾輪，每次重畫要夠快（手機 < 16ms 一格），縮放後根數真的有變
+ // 大盤 K 線：兩指縮放、單指左右拖動，每次重畫要夠快；停手後籌碼圖跟著對齊
+ async 'market-kline'(page,f,log){
+  await f.wait(3000);const tOpen=Date.now();await page.evaluate(()=>document.querySelector('[data-market-open]')?.click());
+  await page.waitForSelector('.market-dialog .trade-chart svg',{timeout:20000});const openMs=Date.now()-tOpen;log(`打開大盤到 K 線出現：${openMs} ms`,openMs<1500);await f.wait(2500);
+  const setup=()=>page.evaluate(()=>{window.__rt=[];if(!window.__wrapped){const o=window.renderTradeChart;window.renderTradeChart=id=>{const a=performance.now();o(id);window.__rt.push(performance.now()-a)};window.__wrapped=1}});
+  await setup();
+  const r=await page.evaluate(()=>{const el=document.querySelector('.market-dialog .trade-chart');el.scrollIntoView({block:'center'});const b=el.getBoundingClientRect();return [Math.round(b.left+b.width/2),Math.round(b.top+b.height/2),Math.round(b.width)]});
+  const cnt=()=>page.evaluate(()=>{const id=document.querySelector('.market-dialog .trade-chart').dataset.tradeChart;const s=tradeChartStore.get(id);return {count:s.count,end:s.start}});
+  const prof=process.env.KPROF?await page.context().newCDPSession(page):null;if(prof){await prof.send('Profiler.enable');await prof.send('Profiler.setSamplingInterval',{interval:200});await prof.send('Profiler.start')}
+  const c0=await cnt();await f.pinch([r[0],r[1]],60,Math.min(r[2]-40,300),500,20);await f.wait(400);const c1=await cnt();
+  const st=()=>page.evaluate(()=>{const a=window.__rt.slice().sort((x,y)=>x-y);return {n:a.length,med:a[a.length>>1]||0,max:a.at(-1)||0}});
+  const m1=await st();log(`大盤兩指放大：根數 ${c0.count}→${c1.count}，重畫 ${m1.n} 次，中位 ${m1.med.toFixed(1)}ms、最慢 ${m1.max.toFixed(1)}ms`,c1.count<c0.count&&m1.med<12);
+  await setup();await f.swipe([r[0]-100,r[1]],[r[0]+120,r[1]],500,20);await f.wait(400);const c2=await cnt();const m2=await st();
+  log(`大盤左右拖動：結尾 ${c1.end}→${c2.end}，重畫 ${m2.n} 次，中位 ${m2.med.toFixed(1)}ms、最慢 ${m2.max.toFixed(1)}ms`,c2.end!==c1.end&&m2.med<12);
+  if(prof){const {profile}=await prof.send('Profiler.stop');const self=new Map(),byId=new Map(profile.nodes.map(n=>[n.id,n]));const dt=profile.timeDeltas;profile.samples.forEach((id,i)=>{const n=byId.get(id);const k=n.callFrame.functionName+' '+n.callFrame.url.split('/').pop().split('?')[0]+':'+n.callFrame.lineNumber;self.set(k,(self.get(k)||0)+(dt[i]||0))});console.log([...self].sort((a,b)=>b[1]-a[1]).slice(0,18).map(([k,v])=>(v/1000).toFixed(0)+'ms '+k).join('\n'))}
+  const chips=await page.evaluate(()=>!!document.querySelector('.market-dialog [data-market-chip="flows"]'));
+  log(`停手後籌碼圖仍在：${chips}`,chips);
+ },
  async 'kline-zoom'(page,f,log){
   await f.wait(3000);
   await page.evaluate(()=>{const i=document.querySelector('input[type=search],.topbar input');i.focus();i.value='2330';i.dispatchEvent(new Event('input',{bubbles:true}))});await f.wait(500);await page.keyboard.press('Enter');
@@ -103,12 +121,12 @@ const SCENARIOS={
  },
  async 'watch-star'(page,f,log){
   await f.wait(5000);
-  const sel=await page.evaluate(()=>{const b=[...document.querySelectorAll('#momentumBoard .momentum-star')].find(x=>x.textContent.trim()==='☆'&&x.getBoundingClientRect().width>0);if(!b)return null;b.scrollIntoView({block:'center'});return b.dataset.watchToggle});
+  const sel=await page.evaluate(()=>{const b=[...document.querySelectorAll('#momentumBoard .momentum-star')].slice(0,8).find(x=>x.textContent.trim()==='☆'&&x.getBoundingClientRect().width>0);if(!b)return null;b.scrollIntoView({block:'center'});return b.dataset.watchToggle});
   if(!sel)throw new Error('找不到可點的 ☆');
   const q=`#momentumBoard .momentum-star[data-watch-toggle="${sel}"]`;
   const watchFor=want=>page.evaluate(([q,want])=>new Promise(res=>{const a=performance.now();const tick=()=>{const t=document.querySelector(q)?.textContent.trim();if(t===want)return res(Math.round(performance.now()-a));if(performance.now()-a>3000)return res(9999);requestAnimationFrame(tick)};tick()}),[q,want]);
   // 等表格穩定（1 秒內沒有重畫），並確認手指位置上真的是那顆星
-  const ready=async()=>{for(let i=0;i<10;i++){await page.evaluate(()=>new Promise(r=>{let last=performance.now();const mo=new MutationObserver(()=>last=performance.now());mo.observe(document.querySelector('#momentumBoard'),{subtree:true,childList:true});const t=()=>performance.now()-last>1000||performance.now()-last<0?(mo.disconnect(),r()):setTimeout(t,100);setTimeout(t,100)}));const xy=await center(page,q);await f.wait(300);const ok=await page.evaluate(([x,y,q])=>document.elementFromPoint(x,y)===document.querySelector(q),[xy[0],xy[1],q]);if(ok)return xy}const dbg=await page.evaluate(q=>{const el=document.querySelector(q);if(!el)return 'no star';el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();const e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return JSON.stringify({r:[r.left,r.top,r.width,r.height].map(Math.round),at:(e?.outerHTML||'').slice(0,160),n:document.querySelectorAll(q).length,txt:el.textContent,chain:(()=>{const out=[];let x=el;while(x&&x!==document.body){const cs=getComputedStyle(x);if(cs.display==='none'||x.hidden||cs.visibility==='hidden'||cs.contentVisibility==='hidden')out.push(x.tagName+'.'+x.className+':'+cs.display+'/'+cs.contentVisibility+'/'+x.hidden);x=x.parentElement}return out.join(' < ')})(),mode:momentumMode})},q);throw new Error('星號一直被蓋住或位置在跳 '+dbg)};
+  const ready=async()=>{for(let i=0;i<10;i++){if(!(await page.evaluate(q=>!!document.querySelector(q),q))){await f.wait(500);continue}await page.evaluate(()=>new Promise(r=>{let last=performance.now();const mo=new MutationObserver(()=>last=performance.now());mo.observe(document.querySelector('#momentumBoard'),{subtree:true,childList:true});const t=()=>performance.now()-last>1000||performance.now()-last<0?(mo.disconnect(),r()):setTimeout(t,100);setTimeout(t,100)}));const xy=await center(page,q);if(!xy){await f.wait(500);continue}await f.wait(300);const ok=await page.evaluate(([x,y,q])=>document.elementFromPoint(x,y)===document.querySelector(q),[xy[0],xy[1],q]);if(ok)return xy}const dbg=await page.evaluate(q=>{const el=document.querySelector(q);if(!el)return 'no star';el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();const e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return JSON.stringify({r:[r.left,r.top,r.width,r.height].map(Math.round),at:(e?.outerHTML||'').slice(0,160),n:document.querySelectorAll(q).length,txt:el.textContent,chain:(()=>{const out=[];let x=el;while(x&&x!==document.body){const cs=getComputedStyle(x);if(cs.display==='none'||x.hidden||cs.visibility==='hidden'||cs.contentVisibility==='hidden')out.push(x.tagName+'.'+x.className+':'+cs.display+'/'+cs.contentVisibility+'/'+x.hidden);x=x.parentElement}return out.join(' < ')})(),mode:momentumMode})},q);throw new Error('星號一直被蓋住或位置在跳 '+dbg)};
   let xy=await ready();const p1=watchFor('★');await f.tap(xy);const ms1=await p1;
   log(`加入自選：${ms1} ms 變 ★`,ms1<200);
   await f.wait(1500);const still=await page.evaluate(q=>document.querySelector(q)?.textContent.trim(),q);

@@ -16,7 +16,8 @@ function drawPriceAlerts(){
  arrangeTerminalChartControls();
 }
 const alertRenderTradeChart=renderTradeChart;
-renderTradeChart=function(id){alertRenderTradeChart(id);drawPriceAlerts()};
+// 到價線只畫在個股頁的 K 線；大盤、產業的 K 線重畫時不用跑（每次都要重找公司，拖慢縮放）
+renderTradeChart=function(id){alertRenderTradeChart(id);if(tradeChartElement(id)?.closest('.stock-terminal'))drawPriceAlerts()};
 const alertRefreshWorkspace=refreshAnalysisWorkspace;
 refreshAnalysisWorkspace=function(){alertRefreshWorkspace();drawPriceAlerts()};
 const priceAlertDialog=document.createElement('dialog');priceAlertDialog.className='price-alert-dialog';document.body.append(priceAlertDialog);
