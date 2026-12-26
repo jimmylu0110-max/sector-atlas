@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-24",
+  "checkedAt": "2026-12-26",
   "targets": {
     "2330.TW": [
       {
@@ -491,6 +491,19 @@
         "action": "下修",
         "previous": null,
         "headline": "2026.12.24 信驊（5274）｜外資高盛｜目標價下修至18,900元，為何仍評買進？",
+        "auto": true
+      },
+      {
+        "institution": "瑞銀",
+        "price": 10000,
+        "date": "2026-12-24",
+        "source": "https://news.google.com/rss/articles/CBMiXkFVX3lxTFBMLTdfLTdkb3lfb1kyTXROWDJJQ0J5QVdyZFFPakVjdlJJZnpveXk5TDVkODVPM3E4RlNnM2M0cHdYVFljVGNtOFlzZmVmOGxTeXNCMXczT2dmdzRQQkHSAWNBVV95cUxQTkdUTFkxamV5cE5ZckdlUGhHQnJhdnU1ZW91aGIxYjA0S0lRTXRfS3pDWDFrNFdWTTNMWXFSVTRPRlFKdm9odGpuSm0xaHQ4bERHbHZieUJPZEtnN3J6WkdTdGM?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": null,
+        "headline": "2026.12.23 信驊（5274）｜外資瑞銀｜BMC出貨比衝上108%，為何只給中立、目標價10,000元？",
         "auto": true
       }
     ],
