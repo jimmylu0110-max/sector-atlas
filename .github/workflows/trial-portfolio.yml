@@ -21,7 +21,11 @@ jobs:
       - run: git pull --rebase -q || true
       - run: node scripts/trial-portfolio.mjs
         env: {REPLAN: "${{ github.event.inputs.replan || '0' }}"}
+      - name: 試驗 B（熱門題材＋長線趨勢，3 檔）
+        if: ${{ !cancelled() }}
+        run: node scripts/trial-portfolio-b.mjs
       - name: Commit if changed
+        if: ${{ !cancelled() }}
         run: |
           git config user.name "trial bot"
           git config user.email "bot@users.noreply.github.com"

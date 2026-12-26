@@ -814,40 +814,44 @@ async function trialNotify(env,origin,scheduledTime){
  const db=env.DB;await notifyTables(db);await ensureAlertTables(db);
  const users=((await db.prepare('SELECT user_id FROM notify_settings WHERE trial=1').all()).results)||[];if(!users.length)return {users:0};
  const ok=[];for(const u of users)if(await alertAccess(env,db,u.user_id))ok.push(u.user_id);if(!ok.length)return {users:0};
- const r=await env.ASSETS.fetch(new Request(origin+'/data/trial/portfolio.json'));if(!r.ok)return {skip:'no portfolio'};const tp=await r.json();if(!tp?.asOf)return {skip:'empty'};
  const dir=(await (await env.ASSETS.fetch(new Request(origin+'/stock-directory.json'))).json()).rows||[],name=new Map(dir.map(x=>[x.yahoo,x.name])),nm=sym=>`${name.get(sym)||sym.split('.')[0]}(${sym.split('.')[0]})`,f2=v=>Number.isFinite(v)?String(+(+v).toFixed(2)):'—';
- const events=[];
+ const events=[],why=[];for(const acc of ['A','B']){const e=await trialEvents(acc).catch(x=>({skip:String(x?.message||x)}));if(e.list)events.push(...e.list);else why.push(acc+':'+(e.skip||e.wait))}
+ async function trialEvents(acc){const B=acc==='B',K=B?'trialb':'trial',T=B?'【試驗 B】':'【試驗】',SL=B?0.88:0.93,events=[];
+ const r=await env.ASSETS.fetch(new Request(origin+(B?'/data/trial/portfolio-b.json':'/data/trial/portfolio.json')));if(!r.ok)return {skip:'no portfolio'};const tp=await r.json();if(!tp?.asOf)return {skip:'empty'};
  if(phase==='plan'){if(tp.asOf!==today)return {skip:'plan not ready'};const os=tp.orders||[],free=tp.free??0;
-  if(!os.length){if(tp.market&&!tp.market.above)events.push({id:'trial:plan:'+today,msg:`【試驗】明天不買新股：加權收盤 ${f2(tp.market.close)} 在 20 日線 ${f2(tp.market.ma20)} 下。持有 ${tp.holdings.length} 檔照停損停利處理。`})}
-  else events.push({id:'trial:plan:'+today,msg:`【試驗】明天開盤依序買（預定 ${free} 檔）：${os.slice(0,free).map(o=>`${nm(o.symbol)}≤${f2(o.maxOpen)}`).join('、')}。開高 3% 以上不追，由候補 ${os.slice(free,free+5).map(o=>nm(o.symbol)).join('、')}${os.length>free+5?' 等':''} 遞補。`})}
+  if(!os.length){if(tp.market&&!tp.market.above&&(!B||tp.holdings.length))events.push({id:K+':plan:'+today,msg:`${T}明天不買新股：${B?'0050':'加權'}收盤 ${f2(tp.market.close)} 在 ${B?60:20} 日線 ${f2(B?tp.market.ma60:tp.market.ma20)} 下。持有 ${tp.holdings.length} 檔照停損停利處理。`})}
+  else events.push({id:K+':plan:'+today,msg:`${T}明天開盤依序買（預定 ${free} 檔）：${os.slice(0,free).map(o=>`${nm(o.symbol)}≤${f2(o.maxOpen)}`).join('、')}。開高 3% 以上不追${os.length>free?`，由候補 ${os.slice(free,free+5).map(o=>nm(o.symbol)).join('、')}${os.length>free+5?' 等':''} 遞補`:''}。`})}
  else{
   // 盤中即時報價（伺服器 5 秒快照）
   const syms=[...new Set([...(tp.holdings||[]).map(h=>h.symbol),...(tp.orders||[]).map(o=>o.symbol)])];if(!syms.length)return {skip:'nothing held'};
   const lr=await liveObject(env).fetch(new Request('https://live.local/?symbols='+encodeURIComponent(syms.join(','))));const ld=await lr.json().catch(()=>null);
   const fi=k=>(ld?.fields||[]).indexOf(k),row=sym=>ld?.rows?.[sym]||null,price=sym=>{const a=row(sym);const v=a?.[fi('price')];return Number.isFinite(v)&&v>0?v:null},liveOpen=sym=>{const a=row(sym);const v=a?.[fi('sessionOpen')];return Number.isFinite(v)&&v>0?v:null};
   // 開盤價以證交所／櫃買官方（MIS）為準：即時快照的開盤可能來自延遲資料，買進判斷用官方開盤與官方昨收
-  const off={};if(tp.asOf<today&&mins>=9*60){const os=(tp.orders||[]).map(o=>o.symbol);for(let i=0;i<os.length;i+=24){try{Object.assign(off,await fetchOfficialDailyLimits(os.slice(i,i+24),origin))}catch{}}}
+  const off={};if(tp.asOf<today&&mins>=9*60){const os=[...(tp.orders||[]),...(B?tp.holdings||[]:[])].map(o=>o.symbol);for(let i=0;i<os.length;i+=24){try{Object.assign(off,await fetchOfficialDailyLimits(os.slice(i,i+24),origin))}catch{}}}
   const offOk=sym=>{const o=off[sym];return o&&o.sessionDate===today&&!o.preopen?o:null};
   const open=sym=>{const o=offOk(sym);return o&&Number.isFinite(o.officialOpen)&&o.officialOpen>0?o.officialOpen:liveOpen(sym)},prevOf=o=>{const x=offOk(o.symbol);return x&&x.referencePrice>0?x.referencePrice:o.prevClose};
   const sessionToday=syms.some(sym=>String(row(sym)?.[fi('sessionDate')]||'')===today);if(!sessionToday)return {skip:'no session'};
   // 依名次模擬今天開盤買進（同回測與網頁）
-  const bought=[],skipped=[];let filled=0;const slots=tp.free??Math.max(0,10-(tp.holdings||[]).length);let pending=0;
+  const bought=[],skipped=[];let filled=0;const slots=tp.free??Math.max(0,(B?3:10)-(tp.holdings||[]).length);let pending=0;
   if(tp.asOf<today)for(const o of tp.orders||[]){const op=open(o.symbol);if(!op){pending++;continue}const gap=op/prevOf(o)-1;if(gap>0.03){skipped.push({o,op,gap});continue}if(filled<slots){filled++;bought.push({o,op})}}
-  if(phase==='intraday'&&tp.asOf<today&&(tp.orders||[]).length&&(pending===0||mins>=9*60+15))events.push({id:'trial:open:'+today,msg:`【試驗】今天開盤買進 ${bought.length} 檔：${bought.map(b=>`${nm(b.o.symbol)} ${f2(b.op)}（停損 ${f2(b.op*0.93)}）`).join('、')||'無'}${skipped.length?`。開高不追：${skipped.map(x=>`${nm(x.o.symbol)} +${(x.gap*100).toFixed(1)}%`).join('、')}`:''}`});
+  if(phase==='intraday'&&tp.asOf<today&&(tp.orders||[]).length&&(pending===0||mins>=9*60+15))events.push({id:K+':open:'+today,msg:`${T}今天開盤買進 ${bought.length} 檔：${bought.map(b=>`${nm(b.o.symbol)} ${f2(b.op)}（停損 ${f2(b.op*SL)}）`).join('、')||'無'}${skipped.length?`。開高不追：${skipped.map(x=>`${nm(x.o.symbol)} +${(x.gap*100).toFixed(1)}%`).join('、')}`:''}`});
   // 每檔要看的線：持有的用前一天收盤算好的停損／移動停利／60 日線；今天剛買的只有停損
-  const lines=[...(tp.holdings||[]).map(h=>({sym:h.symbol,stop:h.stopPrice,trail:h.trailOn?h.trailLine:null,ma60:h.ma60})),...(tp.asOf<today?bought.map(b=>({sym:b.o.symbol,stop:b.op*0.93,trail:null,ma60:null})):[])];
+  // B：遇除權息日，停損與 60 日線依官方參考價同比例調整，避免誤報
+  const adj=h=>{const x=B?offOk(h.symbol):null,k=x&&x.referencePrice>0&&h.lastClose>0?x.referencePrice/h.lastClose:1;return k>0.2&&k<1.2&&Math.abs(k-1)>0.0005?k:1};
+  const lines=[...(tp.holdings||[]).filter(h=>!B||!h.pendingSell).map(h=>({sym:h.symbol,stop:h.stopPrice*adj(h),trail:h.trailOn?h.trailLine:null,ma60:Number.isFinite(h.ma60)?h.ma60*adj(h):h.ma60})),...(tp.asOf<today&&!B?bought.map(b=>({sym:b.o.symbol,stop:b.op*SL,trail:null,ma60:null})):[])];
   const hit=l=>{const p=price(l.sym);if(!p)return null;if(p<=l.stop)return {p,why:`停損 ${f2(l.stop)}`};if(Number.isFinite(l.trail)&&p<l.trail)return {p,why:`移動停利線 ${f2(l.trail)}`};if(Number.isFinite(l.ma60)&&p<l.ma60)return {p,why:`60 日線 ${f2(l.ma60)}`};return null};
-  const pend=(tp.holdings||[]).filter(h=>h.pendingSell);if(phase==='intraday'&&pend.length&&tp.asOf<today)events.push({id:'trial:pending:'+today,msg:`【試驗】前一天鎖跌停沒賣掉，今天開盤賣出：${pend.map(h=>`${nm(h.symbol)}${open(h.symbol)?` 開盤 ${f2(open(h.symbol))}`:''}（${h.pendingSell}）`).join('、')}；開盤若仍鎖跌停就再等`});
-  if(phase==='intraday')for(const l of lines){const h=hit(l);if(h)events.push({s:l.sym,id:`trial:touch:${today}:${l.sym}`,msg:`【試驗】${nm(l.sym)} 現價 ${f2(h.p)} 已碰到${h.why}；要看收盤，收盤仍在線下才賣`})}
-  if(phase==='pre'){const hs=lines.map(l=>({l,h:hit(l)})).filter(x=>x.h);await db.prepare("INSERT INTO notify_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind('trial:pre:'+today,JSON.stringify(hs.map(x=>x.l.sym))).run();
-   if(hs.length)events.push({id:'trial:pre:'+today,msg:`【試驗】13:20 預告，收盤若仍在線下就要賣：${hs.map(x=>`${nm(x.l.sym)} 現價 ${f2(x.h.p)}（${x.h.why}）`).join('、')}。要在收盤集合競價賣，13:25 前下單；也可等 13:31 確認後用盤後定價賣`})}
+  const pend=(tp.holdings||[]).filter(h=>h.pendingSell);if(phase==='intraday'&&pend.length&&tp.asOf<today)events.push({id:K+':pending:'+today,msg:`${T}前一天鎖跌停沒賣掉，今天開盤賣出：${pend.map(h=>`${nm(h.symbol)}${open(h.symbol)?` 開盤 ${f2(open(h.symbol))}`:''}（${h.pendingSell}）`).join('、')}；開盤若仍鎖跌停就再等`});
+  if(phase==='intraday')for(const l of lines){const h=hit(l);if(h)events.push({s:l.sym,id:`${K}:touch:${today}:${l.sym}`,msg:`${T}${nm(l.sym)} 現價 ${f2(h.p)} 已碰到${h.why}；要看收盤，收盤仍在線下才賣`})}
+  if(phase==='pre'){const hs=lines.map(l=>({l,h:hit(l)})).filter(x=>x.h);await db.prepare("INSERT INTO notify_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(K+':pre:'+today,JSON.stringify(hs.map(x=>x.l.sym))).run();
+   if(hs.length)events.push({id:K+':pre:'+today,msg:`${T}13:20 預告，收盤若仍在線下就要賣：${hs.map(x=>`${nm(x.l.sym)} 現價 ${f2(x.h.p)}（${x.h.why}）`).join('、')}。要在收盤集合競價賣，13:25 前下單；也可等 13:31 確認後用盤後定價賣`})}
   if(phase==='close'){const done=syms.every(sym=>{const st=row(sym)?.[fi('status')];return st==null||liveStatuses[st]!=='open'})||mins>=13*60+35;if(!done)return {wait:'close'};
-   const pre=new Set(JSON.parse((await db.prepare('SELECT value FROM notify_state WHERE key=?').bind('trial:pre:'+today).first())?.value||'[]'));
+   const pre=new Set(JSON.parse((await db.prepare('SELECT value FROM notify_state WHERE key=?').bind(K+':pre:'+today).first())?.value||'[]'));
    const sell=lines.map(l=>({l,h:hit(l)})).filter(x=>x.h),back=[...pre].filter(sym=>!sell.some(x=>x.l.sym===sym));
    const ldOf=sym=>{const v=row(sym)?.[fi('limitDown')];const p=price(sym);return Number.isFinite(v)&&p!=null&&p<=v+1e-9};const ld=sell.filter(x=>ldOf(x.l.sym));const sellOk=sell.filter(x=>!ldOf(x.l.sym));
-   if(sell.length||back.length)events.push({id:'trial:close:'+today,msg:`【試驗】收盤確認${sellOk.length?`，要賣：${sellOk.map(x=>`${nm(x.l.sym)} 收盤 ${f2(x.h.p)}（跌破${x.h.why}）`).join('、')}，請在 14:00–14:30 用盤後定價（收盤價）賣出`:''}${ld.length?`${sellOk.length?'；':'，'}收盤鎖跌停、賣不掉：${ld.map(x=>nm(x.l.sym)).join('、')}，明天開盤再賣（開盤沒鎖跌停就用開盤價賣）`:''}${back.length?`${sell.length?'；':'：'}收盤已站回、不用賣：${back.map(nm).join('、')}`:''}`})}
+   if(sell.length||back.length)events.push({id:K+':close:'+today,msg:`${T}收盤確認${sellOk.length?`，要賣：${sellOk.map(x=>`${nm(x.l.sym)} 收盤 ${f2(x.h.p)}（跌破${x.h.why}）`).join('、')}，請在 14:00–14:30 用盤後定價（收盤價）賣出`:''}${ld.length?`${sellOk.length?'；':'，'}收盤鎖跌停、賣不掉：${ld.map(x=>nm(x.l.sym)).join('、')}，明天開盤再賣（開盤沒鎖跌停就用開盤價賣）`:''}${back.length?`${sell.length?'；':'：'}收盤已站回、不用賣：${back.map(nm).join('、')}`:''}`})}
  }
- if(!events.length)return {events:0};
+ return {list:events}}
+ if(!events.length)return {events:0,why};
  const now=Date.now(),iso=new Date().toISOString(),stmts=[],pushTo=[];
  for(const uid of ok){const sent=new Set(((await db.prepare(`SELECT event_id FROM notify_sent WHERE user_id=? AND event_id IN (${events.map(()=>'?').join(',')})`).bind(uid,...events.map(e=>e.id)).all()).results||[]).map(x=>x.event_id));
   const todo=events.filter(e=>!sent.has(e.id));if(!todo.length)continue;
@@ -2136,7 +2140,7 @@ export default {MarketLive,async scheduled(event,env,ctx){liveEnvRef=env;return 
   if(url.pathname==='/api/score-history')return scoreHistoryResponse(request,env);
   if(url.pathname==='/api/board-order')return boardOrderResponse(request,env);
   if(url.pathname==='/company-history.json')return lockedAsset(request,env,url);
-  if(url.pathname==='/data/trial/portfolio.json')return lockedAsset(request,env,url);
+  if(url.pathname==='/data/trial/portfolio.json'||url.pathname==='/data/trial/portfolio-b.json')return lockedAsset(request,env,url);
   if(url.pathname.startsWith('/data/mf-score'))return json({status:'not_found'},404);
   if(url.pathname==='/api/admin/history-backup')return historyBackupResponse(request,env);
   if(sharedPublicReaders[url.pathname])return publicSnapshotResponse(request,env);

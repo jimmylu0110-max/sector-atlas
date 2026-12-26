@@ -155,6 +155,32 @@ const SCENARIOS={
   log(`權重預設：${w}`,w==='tech=34,chips=20,continuity=14,holders=17,mainForce=15');
   await page.evaluate(()=>document.querySelector('dialog[open]')?.close());
  },
+ // 試驗 A／B 切換：手指點「B 題材趨勢 3 檔」→ 換成 B 的持股、題材與 12% 停損；點 A 換回來；重新整理記得上次選的帳戶
+ async 'trial-b'(page,f,log){
+  const fx=k=>fs.readFileSync(path.resolve('tests/fixtures/trial-portfolio'+k+'.json')),B=JSON.parse(fx('-b'));
+  await page.route('**/data/trial/portfolio*.json*',r=>r.fulfill({status:200,contentType:'application/json',body:fx(r.request().url().includes('portfolio-b')?'-b':'')}));
+  await page.reload({waitUntil:'domcontentloaded'});await f.wait(3000);
+  const tapSel=async sel=>{const p=await page.evaluate(sel=>{const b=[...document.querySelectorAll(sel)].find(x=>x.getBoundingClientRect().width>0);if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2),Math.round(r.height)]},sel);if(p){await f.wait(300);await f.tap(p);await f.wait(2000)}return p};
+  await tapSel('[data-momentum-mode="trial"]');await f.wait(2000);
+  const info=()=>page.evaluate(()=>({text:document.querySelector('#momentumBoard tr.tp-group')?.textContent||document.querySelector('.tp-empty')?.textContent||'',on:document.querySelector('.tp-acct .on')?.dataset.tpAcct,rows:[...document.querySelectorAll('#momentumBoard tr[data-momentum-stock]')].map(t=>t.dataset.momentumStock),why:[...document.querySelectorAll('#momentumBoard tr.tp-why')].map(t=>t.textContent),sub:document.querySelector('.momentum-title-line small')?.textContent}));
+  const a=await info();const hit=await tapSel('[data-tp-acct="B"]');if(!hit)throw new Error('沒有 A／B 切換鈕');
+  const b=await info();log(`點 B：選到 ${b.on}，按鈕高 ${hit[2]}px，標題列「${b.sub}」`,a.on==='A'&&b.on==='B'&&hit[2]>=32&&b.text.includes('規則 B')&&b.sub.includes('／3'));
+  const want=[...B.holdings,...B.orders,...B.closed.slice(-10)].map(x=>x.symbol),miss=[...new Set(want)].filter(x=>!b.rows.includes(x));
+  log(`B 的股票都有列出 ${b.rows.length} 檔，漏 ${miss.join()||'無'}`,miss.length===0&&b.rows.length>=3);
+  const hold=b.why.filter(t=>t.includes('持有第'));log(`B 持有 ${hold.length} 檔：有題材、停損、60 日線，沒有移動停利`,hold.length===B.holdings.length&&hold.every(t=>t.includes('題材：')&&t.includes('停損')&&t.includes('60 日線')&&!t.includes('移動停利')));
+  log(`B 有列熱門題材`,b.text.includes('最熱題材'));
+  const wide=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);log(`沒有撐寬頁面（${wide}px）`,wide<=1);
+  await page.evaluate(()=>document.querySelector('.tp-acct')?.scrollIntoView({block:'start'}));await f.wait(400);await page.screenshot({path:'output/touch-lab/trial-b-'+page.viewportSize().width+'.png'});
+  const muts=await page.evaluate(async()=>{let n=0;const mo=new MutationObserver(m=>n+=m.length);mo.observe(document.querySelector('#momentumBoard'),{subtree:true,childList:true});await new Promise(r=>setTimeout(r,3000));mo.disconnect();return n});log(`畫面穩定（3 秒內 DOM 變動 ${muts} 次）`,muts<20);
+  await page.reload({waitUntil:'domcontentloaded'});await f.wait(3000);await tapSel('[data-momentum-mode="trial"]');await f.wait(1500);const c=await info();log(`重新整理後仍是 ${c.on}`,c.on==='B');
+  await tapSel('[data-tp-acct="A"]');const d=await info();log(`點 A 換回：${d.on}`,d.on==='A'&&d.text.includes('規則 A')&&JSON.stringify(d.rows)===JSON.stringify(a.rows));
+  // 目前真實狀態：空手、等大盤
+  const real=fs.readFileSync(path.join(ROOT,'data/trial/portfolio-b.json'));await page.unroute('**/data/trial/portfolio*.json*');await page.route('**/data/trial/portfolio*.json*',r=>r.fulfill({status:200,contentType:'application/json',body:r.request().url().includes('portfolio-b')?real:fx('')}));
+  await page.reload({waitUntil:'domcontentloaded'});await f.wait(3000);await tapSel('[data-momentum-mode="trial"]');await tapSel('[data-tp-acct="B"]');const e=await info();
+  await page.evaluate(()=>document.querySelector('.tp-acct')?.scrollIntoView({block:'start'}));await f.wait(400);await page.screenshot({path:'output/touch-lab/trial-b-real-'+page.viewportSize().width+'.png'});
+  log(`實際的 B 帳戶顯示正常（${e.rows.length} 檔）`,e.on==='B'&&e.text.includes('規則 B')&&e.text.includes('0050'));
+  await page.unroute('**/data/trial/portfolio*.json*');
+ },
  async 'trial-tab'(page,f,log){
   const fx=fs.readFileSync(path.resolve('tests/fixtures/trial-portfolio.json'));
   await page.route('**/data/trial/portfolio.json*',r=>r.fulfill({status:200,contentType:'application/json',body:fx}));

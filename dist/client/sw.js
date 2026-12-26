@@ -3,7 +3,7 @@ self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('push',e=>{
  e.waitUntil((async()=>{
-  const titleOf=m=>/^【財報】|^【營收】/.test(m)?'財報通知':/^【新聞】|^【重大訊息】/.test(m)?'新聞通知':/^【試驗】/.test(m)?'試驗帳戶':/^【通知】/.test(m)?'產業星圖通知':'到價提醒';
+  const titleOf=m=>/^【財報】|^【營收】/.test(m)?'財報通知':/^【新聞】|^【重大訊息】/.test(m)?'新聞通知':/^【試驗/.test(m)?'試驗帳戶':/^【通知】/.test(m)?'產業星圖通知':'到價提醒';
   let shown=0;
   try{const r=await fetch('/api/alerts',{credentials:'include',cache:'no-store'});if(r.ok){const d=await r.json();const unread=(d.events||[]).filter(x=>!x.read_at).slice(0,4);
    for(const ev of unread.reverse()){await self.registration.showNotification(titleOf(ev.message),{body:ev.message.replace(/^【[^】]+】/,''),tag:'atlas-alert-'+ev.id,icon:'/img/icons/icon-192.png',badge:'/img/icons/icon-192.png',data:{url:ev.url||'/#alerts'}});shown++}}}catch{}

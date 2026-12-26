@@ -49,7 +49,7 @@
   return `<h4>財報／新聞通知（自選股）</h4><p class="muted">你的自選股有新財報、月營收、重大訊息或新聞時通知你。新聞與重大訊息約每天 8:20、14:20、20:20 更新；季報與月營收每天 13:35、18:35、22:35 檢查。</p>
    <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" data-notify="reports" ${n.reports?'checked':''}> 財報通知（季報、月營收、財報相關重大訊息）</label>
    <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" data-notify="news" ${n.news?'checked':''}> 新聞通知（新聞與其他重大訊息）</label>
-   <h4>試驗帳戶通知</h4><p class="muted">排行榜「試驗」分頁的模擬帳戶：9:05 開盤買進結果、盤中碰到停損／移動停利線／60 日線（每檔每天一次）、13:20 收盤前預告、13:31 收盤確認要賣哪些（用 14:00–14:30 盤後定價賣）、晚上 23:00 前後隔天要買的清單。</p>
+   <h4>試驗帳戶通知</h4><p class="muted">排行榜「試驗」分頁的模擬帳戶 A、B（B 的訊息開頭是【試驗 B】）：9:05 開盤買進結果、盤中碰到停損／移動停利線／60 日線（每檔每天一次）、13:20 收盤前預告、13:31 收盤確認要賣哪些（用 14:00–14:30 盤後定價賣）、晚上 23:00 前後隔天要買的清單。</p>
    <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" data-notify="trial" ${n.trial?'checked':''}> 試驗帳戶通知（買進、觸價、賣出、隔天清單）</label>
    <p class="muted" data-notify-msg>${pushOn?'':'這台裝置還沒開啟通知：要先按上面的「開啟通知」，手機通知欄才會出現。'}</p>`}
  function extraHtml(){
