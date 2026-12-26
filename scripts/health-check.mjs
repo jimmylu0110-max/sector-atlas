@@ -3,7 +3,9 @@
 const base=(process.env.SITE_BASE||'https://sector-atlas.jimmylu0110.workers.dev').replace(/\/$/,'');
 const today=new Date(Date.now()+8*3600e3);
 // last weekday before today (Taipei) — institutional data is published after the close
-const prior=(()=>{const d=new Date(today);do{d.setUTCDate(d.getUTCDate()-1)}while([0,6].includes(d.getUTCDay()));return d.toISOString().slice(0,10).replaceAll('-','')})();
+// 前一個「真的有開盤」的交易日：用網站的加權指數日資料（國定假日如 12/25 行憲紀念日休市，不能只跳過週末）
+const weekdayPrior=(()=>{const d=new Date(today);do{d.setUTCDate(d.getUTCDate()-1)}while([0,6].includes(d.getUTCDay()));return d.toISOString().slice(0,10).replaceAll('-','')})();
+const prior=await(async()=>{try{const t=today.toISOString().slice(0,10),j=await fetch(base+'/data/index-days.json?'+Date.now()).then(r=>r.json());const d=(j.TWSE||[]).map(x=>x.date).filter(x=>x<t).at(-1);if(d&&d.replaceAll('-','')>=weekdayPrior.slice(0,6)+'01')return d.replaceAll('-','')}catch{}return weekdayPrior})();
 const checks=[
  ['首頁','/',r=>r.text.includes('產業星圖')],
  ['股票清單','/stock-directory.json',r=>r.json?.rows?.length>1500],
