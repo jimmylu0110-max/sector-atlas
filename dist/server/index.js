@@ -1656,17 +1656,19 @@ async function turnoverEstimate(env,request,market,r){
  // 收盤後存下今天的曲線（每分鐘累計占全天比例），之後幾天用來估量
  if(closed&&r.value&&r.amt.length>100){const tot=r.amt.at(-1)[1];const curve=r.amt.filter((x,i)=>i%5===0||x[0]>=13*60+20).map(([t,c])=>[t,Math.round(c/tot*10000)/10000]);await db.prepare('INSERT INTO index_turnover(date,market,total,lots,curve) VALUES(?,?,?,?,?) ON CONFLICT(date,market) DO UPDATE SET total=excluded.total,lots=excluded.lots,curve=excluded.curve').bind(r.date,market,r.value,r.lots,JSON.stringify(curve)).run()}
  const past=((await db.prepare('SELECT date,total,lots,curve FROM index_turnover WHERE market=? AND date<? ORDER BY date DESC LIMIT 5').bind(market,r.date).all()).results||[]);
- let prevTotal=past[0]?.total||null,prevLots=past[0]?.lots||null,prevDate=past[0]?.date||null;
- // 還沒有存過前一天的成交值時，用每日指數資料的成交股數比較量增量縮
- if(!prevLots){try{const a=await env.ASSETS.fetch(new Request(new URL('/data/index-days.json',request.url)));if(a.ok){const j=await a.json(),row=(j[market]||[]).filter(x=>x.date<r.date).at(-1);if(row?.v){prevLots=row.v/1000;prevDate=row.date}}}catch{}}
+ // 前一個交易日的全天成交值：優先用存下的；沒存到（剛上線或漏一天）就用當天官方個股成交金額加總，乘上「大盤合計／個股合計」比例（12/24 實測：上市 1.039、上櫃 1.005，差額是 ETF 以外商品等）
+ let prevTotal=null,prevDate=null,by='成交值';const asset=async p=>{const a=await env.ASSETS.fetch(new Request(new URL(p,request.url)));return a.ok?await a.json():null};
+ try{prevDate=((await asset('/data/index-days.json'))?.[market]||[]).filter(x=>x.date<r.date).at(-1)?.date||null}catch{}
+ if(past[0]&&(!prevDate||past[0].date>=prevDate)){prevTotal=past[0].total;prevDate=past[0].date}
+ else if(prevDate){try{const d=await asset('/data/days/'+prevDate+'.json'),end=market==='TWSE'?'.TW':'.TWO';let sum=0,n=0;for(const [k,q] of Object.entries(d?.quotes||{}))if(k.endsWith(end)&&q[5]>0){sum+=q[5];n++}if(n>500){prevTotal=sum/1e6*(market==='TWSE'?1.039:1.005);by='成交值（前一天為個股加總推算）'}}catch{}}
  let frac=1;if(!closed&&r.at!=null){const fs=past.map(p=>fracAt(JSON.parse(p.curve),r.at)).filter(x=>x>0);frac=fs.length?fs.reduce((a,b)=>a+b,0)/fs.length:fracAt(TURN_PROFILE,r.at)}
  if(!(frac>0)||!r.value)return null;
- const est=closed?r.value:r.value/frac,estLots=r.lots?(closed?r.lots:r.lots/frac):null;
- const change=prevTotal?est/prevTotal-1:(prevLots&&estLots?estLots/prevLots-1:null);
- return {value:r.value,est:Math.round(est),closed,frac:Math.round(frac*1000)/1000,basis:past.length?`前 ${past.length} 個交易日同一時間的量能比例`:'一般台股量能分布',prevDate,prevTotal,change:change==null?null:Math.round(change*1000)/1000,by:prevTotal?'成交值':'成交量（張）'};
+ const est=closed?r.value:r.value/frac;
+ const change=prevTotal?est/prevTotal-1:null;
+ return {value:r.value,est:Math.round(est),closed,frac:Math.round(frac*1000)/1000,basis:past.length?`前 ${past.length} 個交易日同一時間的量能比例`:'一般台股量能分布',prevDate,prevTotal,change:change==null?null:Math.round(change*1000)/1000,by};
 }
 async function indexIntradayResponse(request,env){
- const cache=caches.default,key=new Request(new URL('/api/index-intraday-v3',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
+ const cache=caches.default,key=new Request(new URL('/api/index-intraday-v4',request.url).toString()),hit=await cache.match(key);if(hit)return hit;
  const out={status:'ok',date:null,rows:{},source:'證交所基本市況報導（每分鐘）'};
  const files=await Promise.all([['TWSE','TSE'],['TPEX','OTC']].map(async([m,f])=>[m,parseMisOhlc(await misJson('https://mis.twse.com.tw/stock/data/mis_ohlc_'+f+'.txt?_='+Date.now()))]));
  for(const [m,r] of files)if(r){let turn=null;try{turn=await turnoverEstimate(env,request,m,r)}catch{}out.rows[m]={ref:r.ref,pts:r.pts,turnover:turn};out.date=out.date&&out.date>r.date?out.date:r.date}
