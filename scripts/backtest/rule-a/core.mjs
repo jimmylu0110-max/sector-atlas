@@ -1,5 +1,5 @@
 // 規則 A 回測核心（重建版）：資料＝bt-data-<年> 分支的 prices/flows ＋ backfill-score-history 算出的每日技術／籌碼名次
-import fs from 'node:fs';
+import fs from 'node:fs';import {extraExit} from '../exits.mjs';
 // Y=<年>：單一年度；Y=all：2020～今天連續（各年分支＋data/long＋data/days；2026-10 起的名次用 TIERS26＝資料庫匯出檔）
 const Y=process.env.Y,ALL=Y==='all',SITE='/home/claude/sector-atlas/dist/client/data/';
 const PR=ALL?{}:JSON.parse(fs.readFileSync(`/tmp/bt${Y}/prices.json`));const SH=ALL?'/tmp/sh2024/':`/tmp/sh${Y}/`;const H=new Map();
@@ -40,15 +40,16 @@ for(const f of ALL?[...H.keys()].map(c=>c+'.json'):fs.readdirSync(SH)){if(!/^\d{
 const pass=(f,p)=>{const m=f.m||{};if(p.mkt==='20'&&!m.a20)return false;if(p.mkt==='60'&&!m.a60)return false;if(p.mkt==='both'&&!(m.a20&&m.a60))return false;return f.turn20>=p.liq&&!f.down&&f.days<=p.fresh&&!f.below60&&(f.cr<=200||f.mf===true)&&f.ext<=p.extMax};
 const cache=new Map();
 function tradeOf(f,p){const a=bars[f.c],i=f.i;if(i+1>=a.length)return null;const e=a[i+1];if(e.o/a[i].c-1>p.gap)return 'gap';
- const key=f.c+f.d+p.stop+p.lb+p.trig+'/'+(p.maDays||1)+'/'+(p.maBuf||0);if(cache.has(key))return cache.get(key);
- const entry=e.o;let under=0,peak=-1,j=a.length-1,why='持有中';const locked=k=>a[k].c<=a[k-1].c*0.905&&a[k].c<=a[k].l+1e-9;
- for(let k=i+1;k<a.length;k++){const b=a[k];let r=null;if(b.c<=entry*(1-p.stop))r='停損';else if(peak>=entry*(1+p.trig)&&k-p.lb>=0){let lo=Infinity;for(let q=k-p.lb;q<k;q++)lo=Math.min(lo,a[q].l);if(b.c<lo)r='移動停利'}if(!r){const m60=ma(a,k,60);under=m60!=null&&b.c<m60?under+1:0;if(under>=(p.maDays||1)&&b.c<m60*(1-(p.maBuf||0)))r='跌破60日線'}peak=Math.max(peak,b.c);if(r){j=k;why=r;break}}
+ const key=f.c+f.d+p.stop+p.lb+p.trig+JSON.stringify([p.target,p.trailPct,p.trailFrom,p.maN,p.maFrom,p.oh,p.ohMa,p.tiers,p.half])+'/'+(p.maDays||1)+'/'+(p.maBuf||0);if(cache.has(key))return cache.get(key);
+ const entry=e.o,xt={};let hf=null,under=0,peak=-1,j=a.length-1,why='持有中';const locked=k=>a[k].c<=a[k-1].c*0.905&&a[k].c<=a[k].l+1e-9;
+ for(let k=i+1;k<a.length;k++){const b=a[k];let r=null;if(b.c<=entry*(1-p.stop))r='停損';else if(peak>=entry*(1+p.trig)&&k-p.lb>=0){let lo=Infinity;for(let q=k-p.lb;q<k;q++)lo=Math.min(lo,a[q].l);if(b.c<lo)r='移動停利'}if(!r){const m60=ma(a,k,60);under=m60!=null&&b.c<m60?under+1:0;if(under>=(p.maDays||1)&&b.c<m60*(1-(p.maBuf||0)))r='跌破60日線'}peak=Math.max(peak,b.c);if(!r)r=extraExit(p,a,k,entry,peak,xt);if(!r&&p.half&&!hf&&b.c>=entry*(1+p.half))hf={d:b.date,px:b.c};if(r){j=k;why=r;break}}
  let px=a[j].c,jj=j;if(why!=='持有中'&&locked(j)){let k=j+1;for(;k<a.length;k++){if(a[k].o>a[k-1].c*0.905+1e-9){px=a[k].o;break}if(!locked(k)){px=a[k].c;break}}if(k>=a.length){k=a.length-1;px=a[k].c}jj=k}
- const t={c:f.c,d:f.d,i,j:jj,px,out:a[jj].date,why};cache.set(key,t);return t}
+ const t={c:f.c,d:f.d,i,j:jj,pk:peak,hf,px,out:a[jj].date,why};cache.set(key,t);return t}
 export function portfolio(p,from,to){const sig=F.filter(f=>f.d>=from&&f.d<=to&&pass(f,p)).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:x.rank-y.rank);const by=new Map();for(const f of sig)(by.get(f.d)||by.set(f.d,[]).get(f.d)).push(f);
  const ds=dates.filter(d=>d>=from&&d<=to);let cash=1,peak=1,mdd=0,n=0,w=0,v=1;const watch=new Map(),open=[],held=new Set(),log=[],curve=[];
  const px=(c,d)=>{const i=idx[c].get(d);if(i!=null)return bars[c][i].c;const a=bars[c];for(let k=a.length-1;k>=0;k--)if(a[k].date<=d)return a[k].c;return null};
- for(const d of ds){for(let k=open.length-1;k>=0;k--){const t=open[k];if(t.out<=d){cash+=t.sh*t.px*(1-0.001425-0.003);if(t.px/t.entry-1-COST>0)w++;log.push({...t,ret:t.px/t.entry-1-COST});held.delete(t.c);open.splice(k,1);if(p.rebuy&&t.why==='跌破60日線')watch.set(t.c,ds.indexOf(d))}}
+ for(const d of ds){for(const t of open)if(t.hf&&!t.hfd&&t.hf.d<=d&&t.hf.d<t.out){t.hfd=1;cash+=t.sh/2*t.hf.px*(1-0.001425-0.003);t.sh/=2}
+  for(let k=open.length-1;k>=0;k--){const t=open[k];if(t.out<=d){cash+=t.sh*t.px*(1-0.001425-0.003);if(t.px/t.entry-1-COST>0)w++;log.push({...t,ret:t.px/t.entry-1-COST});held.delete(t.c);open.splice(k,1);if(p.rebuy&&t.why==='跌破60日線')watch.set(t.c,ds.indexOf(d))}}
   v=cash+open.reduce((s,t)=>s+t.sh*(px(t.c,d)??t.entry),0);peak=Math.max(peak,v);mdd=Math.min(mdd,v/peak-1);curve.push([d,v]);
   const r=p.regime?regOf(d):null,rp=r?{...p,...p.regime[r]}:p,cap=r?p.regime[r].slots:p.slots;
   let td=by.get(d)||[];if(p.rebuy&&watch.size){const n0=ds.indexOf(d),re=[];for(const [c,x] of [...watch]){if(n0-x>p.rebuy||held.has(c)){watch.delete(c);continue}const i=idx[c].get(d);if(i==null||n0===x)continue;const m6=ma(bars[c],i,60);if(m6!=null&&bars[c][i].c>=m6&&(p.rebuyAnyMkt||mk[d]?.a20)){re.push({c,d,i,re:1});watch.delete(c)}}td=[...re,...td]}
