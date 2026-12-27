@@ -93,6 +93,8 @@
  const HEAD={buy:n=>`<b class="tp-h-buy">✅ 今天開盤已買進</b>　${n} 檔（依名次、開高 3% 以上不追；收盤後約 17:30 正式入帳）`,miss:n=>`<b class="tp-h-miss">⏭ 今天沒買</b>　${n} 檔（開高超過 3% 不追，或名額已滿沒用到）`,hold:n=>`<b>持有中</b>　${n} 檔`,order:n=>{const f=tp.free??0,any=(tp.orders||[]).some(o=>todayBar(o.symbol));return any?`<b>今天開盤買進結果</b>　預定 ${f} 檔，依名次買、開高 3% 以上不追就往下遞補（收盤後約 17:30 正式入帳）`:`<b>下個交易日開盤依序買進</b>　預定 ${f} 檔，其餘 ${Math.max(0,n-f)} 檔是候補：前面的開盤比前一天收盤高超過 3% 就不買，改由下一檔遞補，額滿為止`},wait:n=>`<b>符合但等大盤</b>　${n} 檔（${isB()?'0050 站回 60 日線':'大盤站回 20 日線'}前不買）`,closed:n=>`<b>最近賣出</b>　${n} 筆`};
  // B：今天若是除權息日，買進價、停損、60 日線依官方參考價同比例調整（A 不調整，維持原規則）
  function exAdj(h){if(!isB())return h;const b=todayBar(h.symbol),k=b?.ref>0&&h.lastClose>0?b.ref/h.lastClose:1;if(!(k>0.2&&k<1.2)||Math.abs(k-1)<=0.0005)return h;return {...h,entry:h.entry*k,shares:h.shares/k,lastClose:h.lastClose*k,stopPrice:h.stopPrice*k,ma60:Number.isFinite(h.ma60)?h.ma60*k:h.ma60,adjusted:true}}
+ // B 的「為什麼買」：題材熱度、近 120 日漲幅排名、支撐、離 20 日線、大盤
+ function whyBuy(theme,b,wait){if(!b)return '';return `<br><span class="tp-buywhy"><b>${wait?'為什麼選它':'為什麼買'}</b>：題材「${theme}」當時第 ${b.hk} 熱（成員近 60 日漲幅中位數 ${pct(b.h60)}）；近 120 日漲 ${pct(b.r120)}，${b.nc} 檔合格股中第 ${b.rk}；近 60 天有 ${Math.round(b.ab*100)}% 站在 60 日線上；離 20 日線 ${pct(b.ext)}${wait?'':`；大盤 0050 收 ${fmt(b.mc)}，在 60 日線 ${fmt(b.mm)} 上`}</span>`}
  function why(e){
   const d=e.kind==='hold'?exAdj(e.data):e.data;
   if(e.kind==='hold'){
@@ -107,10 +109,11 @@
    // 移動停利：今天收盤若讓獲利首次 ≥ 10%，今天起就算啟動（出場線用前 10 天最低價，正式數字 17:30 更新）
    const trailOn=!isB()&&(d.trailOn||(done&&Number.isFinite(now)&&now>=d.trigPrice));
    if(Number.isFinite(now)){if(now<=d.stopPrice)warn.push(`${tag} ${fmt(now)} ≤ 停損 ${fmt(d.stopPrice)}，${done?act:'收盤仍 ≤ 就賣'}`);else if(trailOn&&Number.isFinite(d.trailLine)&&now<d.trailLine)warn.push(`${tag} ${fmt(now)} 低於移動停利線 ${fmt(d.trailLine)}，${act}`);else if(Number.isFinite(d.ma60)&&now<d.ma60)warn.push(`${tag} ${fmt(now)} 在 60 日線 ${fmt(d.ma60)} 下，${act}`)}
+   if(isB()&&d.buy)parts[0]+=whyBuy(d.theme,d.buy);
    return parts.join('<br>')+(warn.length?`<br><b class="tp-warn">提醒</b>：${warn.join('；')}`:Number.isFinite(now)?`<br><span class="tp-ok">現價 ${fmt(now)}，離停損 ${pct(now/d.stopPrice-1)}</span>`:'');
   }
   if(e.kind==='order'||e.kind==='buy'||e.kind==='miss'){
-   const f=e.live||{st:'pending'},role=d._i<(tp.free??0)?`預定第 ${d._i+1} 檔`:`候補第 ${d._i-(tp.free??0)+1} 檔`,base=isB()?`${role} · 題材：${d.theme} · 近 120 日 ${pct(d.r120)} · ${md(d.signalDate)} 收盤 ${fmt(d.prevClose)}（60 日線 ${fmt(d.ma60)}）`:`${role} · 優先度 ${PRI[d.tier]||'低'}（技術第 ${d.rank} 名）· ${md(d.signalDate)} 收盤 ${fmt(d.prevClose)}`;
+   const f=e.live||{st:'pending'},role=d._i<(tp.free??0)?`預定第 ${d._i+1} 檔`:`候補第 ${d._i-(tp.free??0)+1} 檔`,base=isB()?`${role} · 題材：${d.theme} · ${md(d.signalDate)} 收盤 ${fmt(d.prevClose)}（60 日線 ${fmt(d.ma60)}）${d.buy?whyBuy(d.theme,d.buy):` · 近 120 日 ${pct(d.r120)}`}`:`${role} · 優先度 ${PRI[d.tier]||'低'}（技術第 ${d.rank} 名）· ${md(d.signalDate)} 收盤 ${fmt(d.prevClose)}`;
    if(f.st==='bought'){const b=f.bar,stop=f.open*(1-cfg().stop),c=b.c,done=closedToday(b);let s=`<b class="tp-trail">✅ 開盤 ${fmt(f.open)} 買進</b>（${f.gap>=0?'+':''}${(f.gap*100).toFixed(1)}%）· 停損 ${fmt(stop)}${isB()?' · 明天起收盤跌破 60 日線也賣':` · 收盤 ≥ ${fmt(f.open*1.1)} 啟動移動停利`}`;
     if(Number.isFinite(c)){s+=`<br>${done?'今天收盤':'現價'} ${fmt(c)}（${pct(c/f.open-1)}）`;if(c<=stop&&isB())s+=' · <b class="tp-warn">已低於停損價；買進當天不賣，明天收盤仍在線下就賣</b>';else if(c<=stop)s+=done?` · <b class="tp-warn">收盤已跌破停損，照規則用收盤價賣出</b>`:` · <b class="tp-warn">已到停損價，收盤仍 ≤ ${fmt(stop)} 就賣</b>`}
     return base+'<br>'+s}
@@ -118,8 +121,8 @@
    if(f.st==='spare')return base+`<br>今天名額已補滿，這檔沒用到（開盤 ${fmt(f.open)}）`;
    return base+`<br>開盤 ≤ <b>${fmt(d.maxOpen)}</b> 才買，高過就不追；買進後停損＝實際開盤價 × ${(1-cfg().stop).toFixed(2)}`;
   }
-  if(e.kind==='wait')return isB()?'題材與線型都符合，等 0050 收盤站回 60 日線才買':'條件都符合，等加權收盤站回 20 日線才買';
-  if(e.kind==='closed')return `${md(d.entryDate)} 買 ${fmt(d.entry)} → ${md(d.exitDate)} 收盤賣 ${fmt(d.exit)} · <b class="${d.ret>=0?'tp-up':'tp-down'}">${pct(d.ret)}</b>（含成本）· 持有 ${d.days} 天 · ${d.reason}`;
+  if(e.kind==='wait')return isB()?'題材與線型都符合，等 0050 收盤站回 60 日線才買'+(x=>x?whyBuy(x.theme,x.buy,true):'')(tp.waitingInfo?.[e.sym]):'條件都符合，等加權收盤站回 20 日線才買';
+  if(e.kind==='closed')return `${md(d.entryDate)} 買 ${fmt(d.entry)} → ${md(d.exitDate)} 收盤賣 ${fmt(d.exit)} · <b class="${d.ret>=0?'tp-up':'tp-down'}">${pct(d.ret)}</b>（含成本）· 持有 ${d.days} 天 · ${d.reason}${isB()&&d.buy?whyBuy(d.theme,d.buy):''}`;
   return '';
  }
  function paint(){

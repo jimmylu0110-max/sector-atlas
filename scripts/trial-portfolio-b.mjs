@@ -52,7 +52,7 @@ const ix=new Map((readJson(path.join(DATA,'index-days.json'))?.TWSE||[]).map(r=>
 if(!RF&&!ix.has(D)){console.log(`加權日線還沒有 ${D}`);process.exit(0)}
 const navAt=d=>st.cash+st.holdings.reduce((s,h)=>s+h.shares*(lastBar(code(h.symbol),d)?.c??h.entry),0);
 const heldDays=(from,to)=>dates.filter(d=>d>=from&&d<=to).length;
-function sell(h,X,px,reason){const got=h.shares*px*(1-FEE-TAX);st.cash+=got;st.closed.push({symbol:h.symbol,theme:h.theme,entryDate:h.entryDate,entry:r2(h.entry),exitDate:X,exit:px,ret:got/(h.cost*(1+FEE))-1,reason,days:heldDays(h.entryDate,X)});st.holdings=st.holdings.filter(x=>x!==h)}
+function sell(h,X,px,reason){const got=h.shares*px*(1-FEE-TAX);st.cash+=got;st.closed.push({symbol:h.symbol,theme:h.theme,buy:h.buy,entryDate:h.entryDate,entry:r2(h.entry),exitDate:X,exit:px,ret:got/(h.cost*(1+FEE))-1,reason,days:heldDays(h.entryDate,X)});st.holdings=st.holdings.filter(x=>x!==h)}
 
 function settle(X){
  // 0) 除權息：買進價、股數、賣出參考一起調整
@@ -64,7 +64,7 @@ function settle(X){
  for(const o of st.orders){if(st.holdings.length>=SLOTS)break;const c=code(o.symbol),b=barOn(c,X);if(!b){st.skipped.push({symbol:o.symbol,date:X,reason:'今天沒有成交'});continue}
   const gap=b.o/refOf(c,b)-1;if(gap>GAP){st.skipped.push({symbol:o.symbol,date:X,reason:`開盤高 ${(gap*100).toFixed(1)}%，超過 3% 不追`,open:b.o});continue}
   const amt=Math.min(nav0/SLOTS,st.cash/(1+FEE));if(amt<nav0/SLOTS*0.5)break;
-  st.cash-=amt*(1+FEE);st.holdings.push({symbol:o.symbol,theme:o.theme,entryDate:X,entry:b.o,shares:amt/b.o,cost:amt,rankAtEntry:o.rank})}
+  st.cash-=amt*(1+FEE);st.holdings.push({symbol:o.symbol,theme:o.theme,entryDate:X,entry:b.o,shares:amt/b.o,cost:amt,rankAtEntry:o.rank,buy:o.buy})}
  st.orders=[];
  // b) 前一天鎖跌停沒賣掉的
  for(const h of [...st.holdings].filter(h=>h.pendingSell)){const c=code(h.symbol),b=barOn(c,X);if(!b)continue;
@@ -81,12 +81,13 @@ function plan(X){
  const heat=[];for(const t of themeOk){const x=t.mem.map(g).filter(Boolean),v20=x.map(b=>b.r20).filter(v=>v!=null),v60=x.map(b=>b.r60).filter(v=>v!=null);if(v20.length>=4&&v60.length)heat.push({t,h20:med(v20),h60:med(v60)})}
  heat.sort((a,b)=>b.h60-a.h60);const hot=heat.slice(0,HOT);st.hot=hot.map(h=>({id:h.t.id,name:h.t.name,r60:+h.h60.toFixed(4),r20:+h.h20.toFixed(4)}));
  const held=new Set(st.holdings.map(h=>code(h.symbol))),seen=new Set(),cand=[];
- for(const h of hot){if(h.h20<=0)continue;for(const c of h.t.mem){if(held.has(c)||seen.has(c))continue;const b=g(c);if(!b||!(b.t20>=LIQ)||b.m120==null||b.m120p==null)continue;
+ hot.forEach((h,hi)=>{if(h.h20<=0)return;for(const c of h.t.mem){if(held.has(c)||seen.has(c))continue;const b=g(c);if(!b||!(b.t20>=LIQ)||b.m120==null||b.m120p==null)continue;
   if(!(b.c>b.m60&&b.m60>b.m120&&b.m120>b.m120p&&b.ab60>=SUPPORT&&b.c/b.m20-1<=EXT))continue;
-  seen.add(c);cand.push({symbol:S.get(c).sym,theme:h.t.name,r120:+b.r120.toFixed(4),support:+b.ab60.toFixed(3),prevClose:b.c,ma60:r2(b.m60),signalDate:X,maxOpen:r2(b.c*(1+GAP))})}}
- cand.sort((a,b)=>b.r120-a.r120);cand.forEach((c,i)=>c.rank=i+1);
+  seen.add(c);cand.push({symbol:S.get(c).sym,theme:h.t.name,r120:+b.r120.toFixed(4),support:+b.ab60.toFixed(3),prevClose:b.c,ma60:r2(b.m60),signalDate:X,maxOpen:r2(b.c*(1+GAP)),
+   buy:{hk:hi+1,h60:+h.h60.toFixed(4),r120:+b.r120.toFixed(4),ab:+b.ab60.toFixed(3),ext:+(b.c/b.m20-1).toFixed(4),mc:st.market.close,mm:st.market.ma60,d:X}})}});   // buy＝為什麼選它（網頁顯示用）
+ cand.sort((a,b)=>b.r120-a.r120);cand.forEach((c,i)=>{c.rank=i+1;c.buy.rk=i+1;c.buy.nc=cand.length});
  const free=Math.max(0,SLOTS-st.holdings.length);st.free=free;
- st.orders=st.market.above&&free?cand.slice(0,free+SPARE):[];st.waiting=st.market.above?[]:cand.slice(0,free).map(c=>c.symbol);
+ st.orders=st.market.above&&free?cand.slice(0,free+SPARE):[];st.waiting=st.market.above?[]:cand.slice(0,free).map(c=>c.symbol);st.waitingInfo=st.market.above?{}:Object.fromEntries(cand.slice(0,free).map(c=>[c.symbol,{theme:c.theme,prevClose:c.prevClose,buy:c.buy}]));
 }
 const todo=st.asOf?dates.filter(d=>d>st.asOf):RF?dates.filter(d=>d>=RF):[D];
 todo.forEach((X,i)=>{if(st.asOf)settle(X);else st.nav.push({date:X,nav:st.capital,taiex:ix.get(X)??null});plan(X);st.asOf=X});
