@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-26",
+  "checkedAt": "2026-12-27",
   "targets": {
     "2330.TW": [
       {
@@ -519,6 +519,21 @@
         "action": "下修",
         "previous": null,
         "headline": "【即時新聞】台燿(6274)逢產業逆風，美銀下修目標價至1400元與EPS預估！",
+        "auto": true
+      }
+    ],
+    "2317.TW": [
+      {
+        "institution": "高盛",
+        "price": 400,
+        "date": "2026-12-27",
+        "source": "https://news.google.com/rss/articles/CBMiXkFVX3lxTFA3aHk5cXRlQV91RlMzMzZZQlpQdktuU3pGS1N0bFZXU2hidGYydnZFdUNKTmJlSXcxM1NsWFVQRUxYLXpBOGtkQTNmc3dwNVVYY0Z0a1FOU2h4MkY3WXfSAWNBVV95cUxQZy1MNXJtem1qMm8tTWJlX2RDci0ySGYxSGctOTVhSW9YVWdrTXRrME45SU1GeGJEdmwxcGUtZWwyWnBiYU9pTEYzcTc3QnljakZyLWI4Tlc0dFZaMnR6RGdZMTA?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": null,
+        "headline": "鴻海2317目標價400元怎麼算？高盛看GPU與ASIC雙引擎，新手先拆本益比",
         "auto": true
       }
     ]
