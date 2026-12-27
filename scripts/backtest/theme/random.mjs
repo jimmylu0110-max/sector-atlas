@@ -1,0 +1,3 @@
+// 前段班隨機挑：看「一定要買最強的」到底重不重要
+import * as T from './core.mjs';const B={slots:3,hot:5,heatKey:'h60',needUp:true,liq:5e7,support:.85,ext:.1,rank:'r120',stop:.12,exit:'ma60',trail:.2,mkt:'a60'},E='2026-12-24',y=(Date.parse(E)-Date.parse('2020-01-01'))/864e5/365.25;
+for(const pool of ['half',5,10,null]){const a=[...Array(60)].map((_,i)=>{const r=T.run({...B,pool:pool||undefined,by:'rnd',seed:i+1},'2020-01-01',E);return [r.eq**(1/y)-1,r.mdd]});const s=a.map(x=>x[0]).sort((x,y)=>x-y),m=a.map(x=>x[1]).sort((x,y)=>x-y),p=x=>(x*100).toFixed(0)+'%';console.log('隨機挑',pool||'全部合格','年化 中位',p(s[30]),'10%~90%',p(s[6]),p(s[53]),'回落中位',p(m[30]),'贏現在',s.filter(x=>x>T.run(B,'2020-01-01',E).eq**(1/y)-1).length+'/60')}

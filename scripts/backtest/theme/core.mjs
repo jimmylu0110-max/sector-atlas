@@ -20,6 +20,11 @@ for(const [c,m] of Object.entries(raw)){if(!/^\d{4}$/.test(c))continue;const a=[
    const cov=120*sxy-sx*sy,vx=120*sxx-sx*sx,vy=120*syy-sy*sy,r2=vy>0?cov*cov/(vx*vy):0;a[i].r2=r2;a[i].clenow=(Math.exp(cov/vx*250)-1)*r2;a[i].sharpe=v1/Math.sqrt(Math.max(1e-9,v2-v1*v1/120))}
   let hi=0;for(let k=Math.max(0,i-59);k<=i;k++)hi=Math.max(hi,a[k].c);a[i].dd60=a[i].c/hi-1}
  S[c]={a,idx:new Map(a.map((b,i)=>[b.date,i]))}}
+// 動能排行的技術名次（RANKS=1 才載入）：各年回補＋網站歷史＋資料庫匯出
+export const TR=new Map();if(process.env.RANKS){const add=(c,h,a,b)=>{const m=TR.get(c)||TR.set(c,new Map()).get(c);h.d.forEach((d,i)=>{if(d>=a&&d<=b)m.set(d,h.tr[i])})};
+ for(const y of [2020,2021,2022,2023,2024,2025])for(const f of fs.readdirSync(`/tmp/sh${y}`))if(/^\d{4}\.json$/.test(f))add(f.slice(0,4),JSON.parse(fs.readFileSync(`/tmp/sh${y}/`+f)),y===2020?'2019-11-01':`${y}-01-01`,y===2025?'2025-12-05':`${y}-12-31`);
+ for(const f of fs.readdirSync(ROOT+'score-history'))if(/^\d{4}\.json$/.test(f))add(f.slice(0,4),JSON.parse(fs.readFileSync(ROOT+'score-history/'+f)),'2025-12-06','2026-09-30');
+ for(const r of JSON.parse(fs.readFileSync('/tmp/tiers26.json'))[0].results)for(const x of r.s.split(',')){const [c,t]=x.split(':');(TR.get(c)||TR.set(c,new Map()).get(c)).set(r.date,+t)}}
 export const IND=new Map(JSON.parse(fs.readFileSync('/home/claude/sector-atlas/dist/client/stock-directory.json')).rows.map(r=>[r.symbol,r.industry]));
 let G;
 if(process.env.GSRC==='official'){// 交易所官方產業別（不是事後挑的題材名單，用來檢查有沒有「後見之明」）
@@ -56,8 +61,14 @@ export function run(p,from,to){
    if(!(b.ab60>=p.support))continue;                                     // 近 60 天大多站在 60 日線上（有支撐）
    if(p.extLow!=null&&b.c/b.m20-1<-p.extLow)continue;                    // 跌離 20 日線太多＝可能轉弱
    if(b.c/b.m20-1>p.ext)continue;                                        // 不追離 20 日線太遠
-   cand.push({c,g:g.id,gname:g.name,score:['clenow','sharpe','r2'].includes(p.rank)?b[p.rank]:p.rank==='r120'?b.r120:p.rank==='r60'?b.r60:-b.dd60,i})}}
+   if(p.trMax&&!((TR.get(c)?.get(d)??9999)<=p.trMax))continue;if(p.r120Max!=null&&b.r120>p.r120Max)continue;
+   cand.push({b,c,g:g.id,gname:g.name,score:['clenow','sharpe','r2'].includes(p.rank)?b[p.rank]:p.rank==='r120'?b.r120:p.rank==='r60'?b.r60:-b.dd60,i})}}
   cand.sort((x,y)=>y.score-x.score);
+  if(p.pool||p.skip||p.by){// 前段班：先依漲幅排，取前面一群，再用別的標準挑
+   const u=[],sn=new Set();for(const x of cand)if(!sn.has(x.c)){sn.add(x.c);u.push(x)}
+   const n=p.pool==='half'?Math.ceil(u.length/2):p.pool||u.length;let q=u.slice(p.skip&&u.length>p.skip?p.skip:0,Math.max(n,1)+(p.skip||0));
+   const K={near:x=>-Math.abs(x.b.c/x.b.m20-1),turn:x=>x.b.t20,ab:x=>x.b.ab60,sharpe:x=>x.b.sharpe,tr:x=>-(TR.get(x.c)?.get(d)??9999),low:x=>-x.b.r120,rnd:x=>{let h=p.seed*7919;for(const ch of x.c+d)h=(h*31+ch.charCodeAt(0))>>>0;h^=h>>>13;h=Math.imul(h,0x5bd1e995)>>>0;return h}};
+   if(p.by)q.sort((x,y)=>K[p.by](y)-K[p.by](x));cand.length=0;cand.push(...q)}
   // 站回買回：跌破 60 日線賣出後 rebuy 個交易日內，收盤站回 60 日線 → 優先買回
   if(p.rebuy)for(const [c,w] of [...watch]){if(di-w.di>p.rebuy||held.has(c)){watch.delete(c);continue}const s=S[c],i=s.idx.get(d);if(i==null||di===w.di)continue;if(s.a[i].c>=s.a[i].m60){cand.unshift({c,g:w.g,gname:w.gname,score:9,i,re:1});watch.delete(c)}}
   const seen=new Set();
