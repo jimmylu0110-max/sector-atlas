@@ -168,6 +168,8 @@ const SCENARIOS={
   const want=[...B.holdings,...B.orders,...B.closed.slice(-10)].map(x=>x.symbol),miss=[...new Set(want)].filter(x=>!b.rows.includes(x));
   log(`B 的股票都有列出 ${b.rows.length} 檔，漏 ${miss.join()||'無'}`,miss.length===0&&b.rows.length>=3);
   const hold=b.why.filter(t=>t.includes('持有第'));log(`B 持有 ${hold.length} 檔：有題材、停損、60 日線，沒有移動停利`,hold.length===B.holdings.length&&hold.every(t=>t.includes('題材：')&&t.includes('停損')&&t.includes('60 日線')&&!t.includes('移動停利')));
+  const tot=await page.evaluate(()=>{const e=document.querySelector('.tp-total'),n=t=>Number((t||'').replace(/−/g,'-').replace(/[^\d.-]/g,''));if(!e)return null;const d=e.querySelector('.tp-total-d').textContent,m=d.match(/總資產 ([\d,]+) 元（起始 ([\d,]+)）/),i=[...e.querySelectorAll('.tp-total-d i')].map(x=>n(x.textContent));return {pct:n(e.querySelector('.tp-total-v').textContent),gain:n(e.querySelector('.tp-total-m').textContent),total:n(m?.[1]),cap:n(m?.[2]),open:i[0],done:i[1],size:parseFloat(getComputedStyle(e.querySelector('.tp-total-v')).fontSize)}});
+  log(`目前總報酬 ${tot?.pct}%（${tot?.gain} 元）：等於總資產減起始，也等於未賣出＋已賣出`,!!tot&&tot.size>=20&&Math.abs(tot.total-tot.cap-tot.gain)<=1&&Math.abs(tot.open+tot.done-tot.gain)<=2&&Math.abs(tot.gain/tot.cap*100-tot.pct)<0.06);
   log(`B 有列熱門題材`,b.text.includes('最熱題材'));
   const wide=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);log(`沒有撐寬頁面（${wide}px）`,wide<=1);
   await page.evaluate(()=>document.querySelector('.tp-acct')?.scrollIntoView({block:'start'}));await f.wait(400);await page.screenshot({path:'output/touch-lab/trial-b-'+page.viewportSize().width+'.png'});
@@ -179,6 +181,8 @@ const SCENARIOS={
   await page.reload({waitUntil:'domcontentloaded'});await f.wait(3000);await tapSel('[data-momentum-mode="trial"]');await tapSel('[data-tp-acct="B"]');const e=await info();
   await page.evaluate(()=>document.querySelector('.tp-acct')?.scrollIntoView({block:'start'}));await f.wait(400);await page.screenshot({path:'output/touch-lab/trial-b-real-'+page.viewportSize().width+'.png'});
   log(`實際的 B 帳戶顯示正常（${e.rows.length} 檔）`,e.on==='B'&&e.text.includes('規則 B')&&e.text.includes('0050'));
+  await page.unroute('**/data/trial/portfolio*.json*');const realA=fs.readFileSync(path.join(ROOT,'data/trial/portfolio.json'));await page.route('**/data/trial/portfolio*.json*',r=>r.fulfill({status:200,contentType:'application/json',body:r.request().url().includes('portfolio-b')?real:realA}));
+  await page.reload({waitUntil:'domcontentloaded'});await f.wait(3000);await tapSel('[data-momentum-mode="trial"]');await tapSel('[data-tp-acct="A"]');await page.evaluate(()=>document.querySelector('.tp-acct')?.scrollIntoView({block:'start'}));await f.wait(400);await page.screenshot({path:'output/touch-lab/trial-a-real-'+page.viewportSize().width+'.png'});
   await page.unroute('**/data/trial/portfolio*.json*');
  },
  async 'trial-tab'(page,f,log){
