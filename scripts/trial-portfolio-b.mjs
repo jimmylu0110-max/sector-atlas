@@ -28,7 +28,8 @@ for(const c of want){const map=new Map();
  const sym=suffix.get(c);if(sym)for(const d of days){const q=d.quotes[sym];if(q)map.set(d.date,{date:d.date,o:q[0],h:q[1],l:q[2],c:q[3],t:q[5]||q[3]*q[4],ref:q[6]})}
  const a=[...map.values()].filter(b=>b.c>0&&b.o>0).sort((x,y)=>x.date<y.date?-1:1);if(!a.length)continue;
  // adj[i]：第 i 天除權息的調整比例（參考價 ÷ 前一天收盤），沒有除權息＝1
- for(let i=1;i<a.length;i++){const r=a[i].ref>0?a[i].ref/a[i-1].c:1;a[i].adj=Math.abs(r-1)>0.0005&&r>0.2&&r<1.2?r:1}
+ for(let i=1;i<a.length;i++)if(!(a[i].ref>0)&&Date.parse(a[i].date)-Date.parse(a[i-1].date)>=7*864e5&&Math.abs(Math.log(a[i].o/a[i-1].c))>0.34)a[i].ref=a[i].o;   // 停牌換發後恢復交易但缺參考價（減資、分割）：用開盤價近似
+ for(let i=1;i<a.length;i++){const r=a[i].ref>0?a[i].ref/a[i-1].c:1;a[i].adj=Math.abs(r-1)>0.0005&&r>0.05&&r<10?r:1}
  S.set(c,{sym:sym||c+'.TW',a,idx:new Map(a.map((b,i)=>[b.date,i]))})}
 const M=S.get('0050');if(!M){console.log('沒有 0050 日線');process.exit(1)}
 const dates=M.a.map(b=>b.date).filter(d=>d<=RT);

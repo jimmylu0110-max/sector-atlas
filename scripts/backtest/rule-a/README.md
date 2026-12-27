@@ -6,3 +6,8 @@
 4. `cd scripts/backtest/rule-a && Y=<年> node run.mjs`
 
 已有分支：bt-data-2020 ~ 2025。大盤用 0050（以官方參考價還原），籌碼名次只有三大法人（無主力、大戶）。
+
+## 2026-12-27 修正
+- 規則改成和網站 focus-trial-rule.js 一致：前三級（前 50 名）、追高看「離前 20 日高點」、籌碼前 200 名或主力近 5 日買超。先前只收前 20 名、離 20 日線，數字作廢。
+- `Y=all` 連續 2020～今天；需要 /tmp/tiers26.json（tier_days 匯出）與 MF5=/tmp/mf5pos.json（main_force_history 近 5 日合計為正）。
+- 逐筆看圖資料：`S=A|B OUT=/tmp/viz node scripts/backtest/export-trades.mjs`
