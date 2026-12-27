@@ -41,8 +41,8 @@ export function run(p,from,to){
  for(let di=0;di<ds.length;di++){const d=ds[di];
   // 收盤出場檢查
   const hotNow=new Set(hotSet(d,p.hot*2).map(x=>x.g.id));
-  for(let k=open.length-1;k>=0;k--){const t=open[k],s=S[t.c],i=s.idx.get(d);if(i==null||i<=t.ei)continue;const b=s.a[i];t.peak=Math.max(t.peak,b.c);let why=null;
-   if(b.c<=t.entry*(1-p.stop))why='停損';else if(p.exit==='ma60'&&b.c<b.m60)why='跌破60日線';else if(p.exit==='ma20'&&b.c<b.m20)why='跌破20日線';else if(p.exit==='trail'&&b.c<=t.peak*(1-p.trail))why='高點回落';else if(p.exit==='ma60theme'&&(b.c<b.m60||(!hotNow.has(t.g)&&b.c<b.m20)))why='線型或題材轉弱';
+  for(let k=open.length-1;k>=0;k--){const t=open[k],s=S[t.c],i=s.idx.get(d);if(i==null||i<=t.ei)continue;const b=s.a[i];t.peak=Math.max(t.peak,b.c);if(b.c>=b.m60)t.under=0;let why=null;
+   if(b.c<=t.entry*(1-p.stop))why='停損';else if(p.exit==='ma60'&&b.c<b.m60&&(t.under=(t.under||0)+1)>=(p.maDays||1)&&b.c<b.m60*(1-(p.maBuf||0)))why='跌破60日線';else if(p.exit==='ma20'&&b.c<b.m20)why='跌破20日線';else if(p.exit==='trail'&&b.c<=t.peak*(1-p.trail))why='高點回落';else if(p.exit==='ma60theme'&&(b.c<b.m60||(!hotNow.has(t.g)&&b.c<b.m20)))why='線型或題材轉弱';
    if(why){cash+=t.sh*b.c*(1-0.001425-0.003);log.push({...t,out:d,px:b.c,ret:b.c/t.entry-1-COST,why,days:i-t.ei});open.splice(k,1)}}
   v=cash+open.reduce((s,t)=>s+t.sh*(px(t.c,d)??t.entry),0);peakV=Math.max(peakV,v);mdd=Math.min(mdd,v/peakV-1);curve.push([d,v]);
   // 收盤選股，隔天開盤買

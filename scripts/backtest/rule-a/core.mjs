@@ -40,9 +40,9 @@ for(const f of ALL?[...H.keys()].map(c=>c+'.json'):fs.readdirSync(SH)){if(!/^\d{
 const pass=(f,p)=>{const m=f.m||{};if(p.mkt==='20'&&!m.a20)return false;if(p.mkt==='60'&&!m.a60)return false;if(p.mkt==='both'&&!(m.a20&&m.a60))return false;return f.turn20>=p.liq&&!f.down&&f.days<=p.fresh&&!f.below60&&(f.cr<=200||f.mf===true)&&f.ext<=p.extMax};
 const cache=new Map();
 function tradeOf(f,p){const a=bars[f.c],i=f.i;if(i+1>=a.length)return null;const e=a[i+1];if(e.o/a[i].c-1>p.gap)return 'gap';
- const key=f.c+f.d+p.stop+p.lb+p.trig;if(cache.has(key))return cache.get(key);
- const entry=e.o;let peak=-1,j=a.length-1,why='持有中';const locked=k=>a[k].c<=a[k-1].c*0.905&&a[k].c<=a[k].l+1e-9;
- for(let k=i+1;k<a.length;k++){const b=a[k];let r=null;if(b.c<=entry*(1-p.stop))r='停損';else if(peak>=entry*(1+p.trig)&&k-p.lb>=0){let lo=Infinity;for(let q=k-p.lb;q<k;q++)lo=Math.min(lo,a[q].l);if(b.c<lo)r='移動停利'}if(!r){const m60=ma(a,k,60);if(m60!=null&&b.c<m60)r='跌破60日線'}peak=Math.max(peak,b.c);if(r){j=k;why=r;break}}
+ const key=f.c+f.d+p.stop+p.lb+p.trig+'/'+(p.maDays||1)+'/'+(p.maBuf||0);if(cache.has(key))return cache.get(key);
+ const entry=e.o;let under=0,peak=-1,j=a.length-1,why='持有中';const locked=k=>a[k].c<=a[k-1].c*0.905&&a[k].c<=a[k].l+1e-9;
+ for(let k=i+1;k<a.length;k++){const b=a[k];let r=null;if(b.c<=entry*(1-p.stop))r='停損';else if(peak>=entry*(1+p.trig)&&k-p.lb>=0){let lo=Infinity;for(let q=k-p.lb;q<k;q++)lo=Math.min(lo,a[q].l);if(b.c<lo)r='移動停利'}if(!r){const m60=ma(a,k,60);under=m60!=null&&b.c<m60?under+1:0;if(under>=(p.maDays||1)&&b.c<m60*(1-(p.maBuf||0)))r='跌破60日線'}peak=Math.max(peak,b.c);if(r){j=k;why=r;break}}
  let px=a[j].c,jj=j;if(why!=='持有中'&&locked(j)){let k=j+1;for(;k<a.length;k++){if(a[k].o>a[k-1].c*0.905+1e-9){px=a[k].o;break}if(!locked(k)){px=a[k].c;break}}if(k>=a.length){k=a.length-1;px=a[k].c}jj=k}
  const t={c:f.c,d:f.d,i,j:jj,px,out:a[jj].date,why};cache.set(key,t);return t}
 export function portfolio(p,from,to){const sig=F.filter(f=>f.d>=from&&f.d<=to&&pass(f,p)).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:x.rank-y.rank);const by=new Map();for(const f of sig)(by.get(f.d)||by.set(f.d,[]).get(f.d)).push(f);
