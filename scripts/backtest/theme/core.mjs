@@ -15,8 +15,12 @@ for(const [c,m] of Object.entries(raw)){if(!/^\d{4}$/.test(c))continue;const a=[
  const n=a.length,cs=new Float64Array(n+1),ts=new Float64Array(n+1);for(let i=0;i<n;i++){cs[i+1]=cs[i]+a[i].c;ts[i+1]=ts[i]+a[i].t}
  const ma=(i,k)=>i>=k-1?(cs[i+1]-cs[i+1-k])/k:null;const ab=new Int32Array(n+1);
  for(let i=0;i<n;i++){const m60=ma(i,60);a[i].m20=ma(i,20);a[i].m60=m60;a[i].m120=ma(i,120);a[i].t20=i>=19?(ts[i+1]-ts[i-19])/20:null;ab[i+1]=ab[i]+(m60!=null&&a[i].c>m60?1:0);a[i].ab60=i>=60?(ab[i+1]-ab[i-59])/60:null;
-  a[i].r20=i>=20?a[i].c/a[i-20].c-1:null;a[i].r60=i>=60?a[i].c/a[i-60].c-1:null;a[i].r120=i>=120?a[i].c/a[i-120].c-1:null;a[i].m120p=i>=20?a[i-20].m120:null;let hi=0;for(let k=Math.max(0,i-59);k<=i;k++)hi=Math.max(hi,a[k].c);a[i].dd60=a[i].c/hi-1}
+  a[i].r20=i>=20?a[i].c/a[i-20].c-1:null;a[i].r60=i>=60?a[i].c/a[i-60].c-1:null;a[i].r120=i>=120?a[i].c/a[i-120].c-1:null;a[i].m120p=i>=20?a[i-20].m120:null;if(i>=120){// 走勢穩定度：近 120 日 對數價格的線性迴歸（斜率年化 × R²）、報酬÷波動
+   let sx=0,sy=0,sxy=0,sxx=0,syy=0,v1=0,v2=0;for(let k=0;k<120;k++){const y=Math.log(a[i-119+k].c),r=Math.log(a[i-119+k].c/a[i-120+k].c);sx+=k;sy+=y;sxy+=k*y;sxx+=k*k;syy+=y*y;v1+=r;v2+=r*r}
+   const cov=120*sxy-sx*sy,vx=120*sxx-sx*sx,vy=120*syy-sy*sy,r2=vy>0?cov*cov/(vx*vy):0;a[i].r2=r2;a[i].clenow=(Math.exp(cov/vx*250)-1)*r2;a[i].sharpe=v1/Math.sqrt(Math.max(1e-9,v2-v1*v1/120))}
+  let hi=0;for(let k=Math.max(0,i-59);k<=i;k++)hi=Math.max(hi,a[k].c);a[i].dd60=a[i].c/hi-1}
  S[c]={a,idx:new Map(a.map((b,i)=>[b.date,i]))}}
+export const IND=new Map(JSON.parse(fs.readFileSync('/home/claude/sector-atlas/dist/client/stock-directory.json')).rows.map(r=>[r.symbol,r.industry]));
 let G;
 if(process.env.GSRC==='official'){// 交易所官方產業別（不是事後挑的題材名單，用來檢查有沒有「後見之明」）
  const dir=JSON.parse(fs.readFileSync('/home/claude/sector-atlas/dist/client/stock-directory.json')).rows;const m=new Map();for(const r of dir){if(!S[r.symbol]||!r.industry)continue;const k=r.exchange+'-'+r.industry;(m.get(k)||m.set(k,[]).get(k)).push(r.symbol)}
@@ -44,14 +48,15 @@ export function run(p,from,to){
   // 收盤選股，隔天開盤買
   if(open.length>=p.slots||di+1>=ds.length)continue;const m=mkt(d);if(p.mkt&&!(m&&m[p.mkt]))continue;
   const hot=hotSet(d,p.hot);const held=new Set(open.map(t=>t.c));const cand=[];
-  for(const {g,h20,h60} of hot){if((h20??0)<=0&&p.needUp)continue;for(const c of g.mem){if(held.has(c))continue;const s=S[c],i=s.idx.get(d);if(i==null)continue;const b=s.a[i];
+  for(const {g,h20,h60} of hot){if((h20??0)<=0&&p.needUp)continue;for(const c of g.mem){if(held.has(c)||p.ban?.includes(c))continue;const s=S[c],i=s.idx.get(d);if(i==null)continue;const b=s.a[i];
    if(!(b.t20>=p.liq&&b.m120!=null&&b.m120p!=null))continue;
    if(!(b.c>b.m60&&b.m60>b.m120&&b.m120>b.m120p))continue;              // 中長期多頭排列、120 日線向上
    if(!(b.ab60>=p.support))continue;                                     // 近 60 天大多站在 60 日線上（有支撐）
+   if(p.extLow!=null&&b.c/b.m20-1<-p.extLow)continue;                    // 跌離 20 日線太多＝可能轉弱
    if(b.c/b.m20-1>p.ext)continue;                                        // 不追離 20 日線太遠
-   cand.push({c,g:g.id,gname:g.name,score:p.rank==='r120'?b.r120:p.rank==='r60'?b.r60:-b.dd60,i})}}
+   cand.push({c,g:g.id,gname:g.name,score:['clenow','sharpe','r2'].includes(p.rank)?b[p.rank]:p.rank==='r120'?b.r120:p.rank==='r60'?b.r60:-b.dd60,i})}}
   cand.sort((x,y)=>y.score-x.score);const seen=new Set();
-  for(const x of cand){if(open.length>=p.slots)break;if(seen.has(x.c))continue;seen.add(x.c);const s=S[x.c],e=s.a[x.i+1];if(!e||e.date!==ds[di+1])continue;if(e.o/s.a[x.i].c-1>0.03)continue;
+  for(const x of cand){if(open.length>=p.slots)break;if(seen.has(x.c))continue;if(p.capInd&&open.filter(t=>IND.get(t.c)===IND.get(x.c)).length>=p.capInd)continue;if(p.capTheme&&open.some(t=>t.g===x.g))continue;seen.add(x.c);const s=S[x.c],e=s.a[x.i+1];if(!e||e.date!==ds[di+1])continue;if(e.o/s.a[x.i].c-1>0.03)continue;
    const amt=Math.min(v/p.slots,cash/(1+0.001425));if(amt<v/p.slots*0.5)break;cash-=amt*(1+0.001425);open.push({c:x.c,g:x.g,gname:x.gname,in:e.date,entry:e.o,ei:x.i+1,sh:amt/e.o,peak:e.o})}
  }
  return {eq:v,mdd,n:log.length+open.length,win:log.length?log.filter(t=>t.ret>0).length/log.length:0,avgDays:log.length?log.reduce((s,t)=>s+t.days,0)/log.length:0,log,open}}
