@@ -35,7 +35,7 @@ const M=S['0050'];export const mkt=d=>{const i=M.idx.get(d);if(i==null)return nu
 export function bench(from,to){const a=M.a.filter(b=>b.date>=from&&b.date<=to);const p0=M.a.filter(b=>b.date<from).at(-1)?.c??a[0].o;return a.at(-1).c/p0-1}
 // 3) 回測
 export function run(p,from,to){
- const ds=dates.filter(d=>d>=from&&d<=to);let cash=1,v=1,peakV=1,mdd=0;const open=[],log=[],curve=[];
+ const ds=dates.filter(d=>d>=from&&d<=to);let cash=1,v=1,peakV=1,mdd=0;const open=[],log=[],curve=[],watch=new Map();
  const px=(c,d)=>{const s=S[c],i=s.idx.get(d);if(i!=null)return s.a[i].c;let r=null;for(const b of s.a){if(b.date>d)break;r=b.c}return r};
  const hotSet=(d,k)=>{const r=(heat.get(d)||[]).slice().sort((x,y)=>(y[p.heatKey]??-9)-(x[p.heatKey]??-9));return r.slice(0,k)};
  for(let di=0;di<ds.length;di++){const d=ds[di];
@@ -43,11 +43,11 @@ export function run(p,from,to){
   const hotNow=new Set(hotSet(d,p.hot*2).map(x=>x.g.id));
   for(let k=open.length-1;k>=0;k--){const t=open[k],s=S[t.c],i=s.idx.get(d);if(i==null||i<=t.ei)continue;const b=s.a[i];t.peak=Math.max(t.peak,b.c);if(b.c>=b.m60)t.under=0;let why=null;
    if(b.c<=t.entry*(1-p.stop))why='停損';else if(p.exit==='ma60'&&b.c<b.m60&&(t.under=(t.under||0)+1)>=(p.maDays||1)&&b.c<b.m60*(1-(p.maBuf||0)))why='跌破60日線';else if(p.exit==='ma20'&&b.c<b.m20)why='跌破20日線';else if(p.exit==='trail'&&b.c<=t.peak*(1-p.trail))why='高點回落';else if(p.exit==='ma60theme'&&(b.c<b.m60||(!hotNow.has(t.g)&&b.c<b.m20)))why='線型或題材轉弱';
-   if(why){cash+=t.sh*b.c*(1-0.001425-0.003);log.push({...t,out:d,px:b.c,ret:b.c/t.entry-1-COST,why,days:i-t.ei});open.splice(k,1)}}
+   if(why){cash+=t.sh*b.c*(1-0.001425-0.003);log.push({...t,out:d,px:b.c,ret:b.c/t.entry-1-COST,why,days:i-t.ei});if(p.rebuy&&why==='跌破60日線')watch.set(t.c,{di,g:t.g,gname:t.gname});open.splice(k,1)}}
   v=cash+open.reduce((s,t)=>s+t.sh*(px(t.c,d)??t.entry),0);peakV=Math.max(peakV,v);mdd=Math.min(mdd,v/peakV-1);curve.push([d,v]);
   // 收盤選股，隔天開盤買
-  if(open.length>=p.slots||di+1>=ds.length)continue;const m=mkt(d);if(p.mkt&&!(m&&m[p.mkt]))continue;
-  const hot=hotSet(d,p.hot);const held=new Set(open.map(t=>t.c));const cand=[];
+  if(open.length>=p.slots||di+1>=ds.length)continue;const m=mkt(d);const mOk=!p.mkt||(m&&m[p.mkt]);if(!mOk&&!(p.rebuy&&p.rebuyAnyMkt))continue;
+  const hot=mOk?hotSet(d,p.hot):[];const held=new Set(open.map(t=>t.c));const cand=[];
   for(const {g,h20,h60} of hot){if((h20??0)<=0&&p.needUp)continue;for(const c of g.mem){if(held.has(c)||p.ban?.includes(c))continue;const s=S[c],i=s.idx.get(d);if(i==null)continue;const b=s.a[i];
    if(!(b.t20>=p.liq&&b.m120!=null&&b.m120p!=null))continue;
    if(!(b.c>b.m60&&b.m60>b.m120&&b.m120>b.m120p))continue;              // 中長期多頭排列、120 日線向上
@@ -55,8 +55,11 @@ export function run(p,from,to){
    if(p.extLow!=null&&b.c/b.m20-1<-p.extLow)continue;                    // 跌離 20 日線太多＝可能轉弱
    if(b.c/b.m20-1>p.ext)continue;                                        // 不追離 20 日線太遠
    cand.push({c,g:g.id,gname:g.name,score:['clenow','sharpe','r2'].includes(p.rank)?b[p.rank]:p.rank==='r120'?b.r120:p.rank==='r60'?b.r60:-b.dd60,i})}}
-  cand.sort((x,y)=>y.score-x.score);const seen=new Set();
+  cand.sort((x,y)=>y.score-x.score);
+  // 站回買回：跌破 60 日線賣出後 rebuy 個交易日內，收盤站回 60 日線 → 優先買回
+  if(p.rebuy)for(const [c,w] of [...watch]){if(di-w.di>p.rebuy||held.has(c)){watch.delete(c);continue}const s=S[c],i=s.idx.get(d);if(i==null||di===w.di)continue;if(s.a[i].c>=s.a[i].m60){cand.unshift({c,g:w.g,gname:w.gname,score:9,i,re:1});watch.delete(c)}}
+  const seen=new Set();
   for(const x of cand){if(open.length>=p.slots)break;if(seen.has(x.c))continue;if(p.capInd&&open.filter(t=>IND.get(t.c)===IND.get(x.c)).length>=p.capInd)continue;if(p.capTheme&&open.some(t=>t.g===x.g))continue;seen.add(x.c);const s=S[x.c],e=s.a[x.i+1];if(!e||e.date!==ds[di+1])continue;if(e.o/s.a[x.i].c-1>0.03)continue;
-   const amt=Math.min(v/p.slots,cash/(1+0.001425));if(amt<v/p.slots*0.5)break;cash-=amt*(1+0.001425);open.push({c:x.c,g:x.g,gname:x.gname,in:e.date,entry:e.o,ei:x.i+1,sh:amt/e.o,peak:e.o,rk:cand.indexOf(x)+1,nc:cand.length,sig:d})}
+   const amt=Math.min(v/p.slots,cash/(1+0.001425));if(amt<v/p.slots*0.5)break;cash-=amt*(1+0.001425);open.push({c:x.c,g:x.g,gname:x.gname,in:e.date,entry:e.o,ei:x.i+1,sh:amt/e.o,peak:e.o,re:x.re,rk:cand.indexOf(x)+1,nc:cand.length,sig:d})}
  }
  return {eq:v,mdd,n:log.length+open.length,win:log.length?log.filter(t=>t.ret>0).length/log.length:0,avgDays:log.length?log.reduce((s,t)=>s+t.days,0)/log.length:0,log,open,curve}}

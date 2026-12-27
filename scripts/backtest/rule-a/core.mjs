@@ -46,11 +46,12 @@ function tradeOf(f,p){const a=bars[f.c],i=f.i;if(i+1>=a.length)return null;const
  let px=a[j].c,jj=j;if(why!=='持有中'&&locked(j)){let k=j+1;for(;k<a.length;k++){if(a[k].o>a[k-1].c*0.905+1e-9){px=a[k].o;break}if(!locked(k)){px=a[k].c;break}}if(k>=a.length){k=a.length-1;px=a[k].c}jj=k}
  const t={c:f.c,d:f.d,i,j:jj,px,out:a[jj].date,why};cache.set(key,t);return t}
 export function portfolio(p,from,to){const sig=F.filter(f=>f.d>=from&&f.d<=to&&pass(f,p)).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:x.rank-y.rank);const by=new Map();for(const f of sig)(by.get(f.d)||by.set(f.d,[]).get(f.d)).push(f);
- const ds=dates.filter(d=>d>=from&&d<=to);let cash=1,peak=1,mdd=0,n=0,w=0,v=1;const open=[],held=new Set(),log=[],curve=[];
+ const ds=dates.filter(d=>d>=from&&d<=to);let cash=1,peak=1,mdd=0,n=0,w=0,v=1;const watch=new Map(),open=[],held=new Set(),log=[],curve=[];
  const px=(c,d)=>{const i=idx[c].get(d);if(i!=null)return bars[c][i].c;const a=bars[c];for(let k=a.length-1;k>=0;k--)if(a[k].date<=d)return a[k].c;return null};
- for(const d of ds){for(let k=open.length-1;k>=0;k--){const t=open[k];if(t.out<=d){cash+=t.sh*t.px*(1-0.001425-0.003);if(t.px/t.entry-1-COST>0)w++;log.push({...t,ret:t.px/t.entry-1-COST});held.delete(t.c);open.splice(k,1)}}
+ for(const d of ds){for(let k=open.length-1;k>=0;k--){const t=open[k];if(t.out<=d){cash+=t.sh*t.px*(1-0.001425-0.003);if(t.px/t.entry-1-COST>0)w++;log.push({...t,ret:t.px/t.entry-1-COST});held.delete(t.c);open.splice(k,1);if(p.rebuy&&t.why==='跌破60日線')watch.set(t.c,ds.indexOf(d))}}
   v=cash+open.reduce((s,t)=>s+t.sh*(px(t.c,d)??t.entry),0);peak=Math.max(peak,v);mdd=Math.min(mdd,v/peak-1);curve.push([d,v]);
   const r=p.regime?regOf(d):null,rp=r?{...p,...p.regime[r]}:p,cap=r?p.regime[r].slots:p.slots;
-  for(const f of by.get(d)||[]){if(open.length>=cap||held.has(f.c))continue;const t=tradeOf(f,rp);if(!t||t==='gap')continue;const entry=bars[f.c][t.i+1].o;const amt=Math.min(v/p.slots,cash/(1+0.001425));if(amt<=0)break;cash-=amt*(1+0.001425);open.push({...t,sh:amt/entry,entry,sig:f});held.add(f.c);n++}}
+  let td=by.get(d)||[];if(p.rebuy&&watch.size){const n0=ds.indexOf(d),re=[];for(const [c,x] of [...watch]){if(n0-x>p.rebuy||held.has(c)){watch.delete(c);continue}const i=idx[c].get(d);if(i==null||n0===x)continue;const m6=ma(bars[c],i,60);if(m6!=null&&bars[c][i].c>=m6&&(p.rebuyAnyMkt||mk[d]?.a20)){re.push({c,d,i,re:1});watch.delete(c)}}td=[...re,...td]}
+  for(const f of td){if(open.length>=cap||held.has(f.c))continue;const t=tradeOf(f,rp);if(!t||t==='gap')continue;const entry=bars[f.c][t.i+1].o;const amt=Math.min(v/p.slots,cash/(1+0.001425));if(amt<=0)break;cash-=amt*(1+0.001425);open.push({...t,sh:amt/entry,entry,sig:f});held.add(f.c);n++}}
  return {eq:v,mdd,n,win:log.length?w/log.length:0,log,open,curve}}
 export function bench(from,to){const a=M.filter(b=>b.date>=from&&b.date<=to);const p0=M.filter(b=>b.date<from).at(-1)?.c??a[0].o;let pk=p0,m=0;for(const b of a){pk=Math.max(pk,b.c);m=Math.min(m,b.c/pk-1)}return {ret:a.at(-1).c/p0-1,mdd:m}}
