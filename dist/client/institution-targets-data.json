@@ -1,7 +1,20 @@
 {
-  "checkedAt": "2026-12-27",
+  "checkedAt": "2026-12-28",
   "targets": {
     "2330.TW": [
+      {
+        "institution": "高盛",
+        "price": 3500,
+        "date": "2026-12-28",
+        "source": "https://news.google.com/rss/articles/CBMiUkFVX3lxTE5GLVlxVkpoLWEwUWhZc0c5UlRlMWlCaE8zamUyc3pfLXdOODNqWHRQalpxRTZ5ZXBLV2pub3Y1Q2JTTDJ2b2VNLVRuZXpNNUh3M2c?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "上修",
+        "previous": 5000,
+        "headline": "台積電獲女股神砸2千萬美元加碼！高盛目標價上修3500元 最高喊4410元",
+        "auto": true
+      },
       {
         "institution": "高盛",
         "price": 5000,
