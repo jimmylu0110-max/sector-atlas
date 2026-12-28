@@ -494,6 +494,19 @@
     ],
     "5274.TWO": [
       {
+        "institution": "摩根士丹利",
+        "price": 14417,
+        "date": "2026-12-28",
+        "source": "https://news.google.com/rss/articles/CBMiXkFVX3lxTE9kRTd5UkhkWWZFWjdJYlU5Y1d3bVBBRGdLNTJ5YXJkejJxZE1Bb1BxUTh3Z0NENlpuX3d0SkxZTTQ3aXBFYnJjSnd2NzZHajZ3aEdSUVpGWmVLYmt0X3fSAWNBVV95cUxQSzlHQWh0MVJid1habmdPekFfM3VDdXFZNHBiNUFVTlRFZ2dUN2d5YkxKQ2JfOS1pRVVJZlhwRnAtd2wyNUN1c1NFZWRydkxzUndwa1dWbVlDN2RHV1l4MjJwWjg?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "維持",
+        "previous": null,
+        "headline": "2026.12.25 信驊（5274）｜外資摩根士丹利｜2027年營收估增72%，目標價14,417元為何仍維持中立？",
+        "auto": true
+      },
+      {
         "institution": "高盛",
         "price": 18900,
         "date": "2026-12-24",
@@ -547,6 +560,21 @@
         "action": "首次／未標示",
         "previous": null,
         "headline": "鴻海2317目標價400元怎麼算？高盛看GPU與ASIC雙引擎，新手先拆本益比",
+        "auto": true
+      }
+    ],
+    "6488.TWO": [
+      {
+        "institution": "高盛",
+        "price": 637,
+        "date": "2026-12-28",
+        "source": "https://news.google.com/rss/articles/CBMiYEFVX3lxTFBYM3hQeEZJYkZxS2M5QkhOaDEtNktyeXBFYXZtc1NLZkVNVGp3T3A4UHpHdC1uWGpib2hkU0dOTEZlNGlKQzk4eG1fM0FOcExKMjQ5MllWWU5TUjNtUnhiaQ?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": null,
+        "headline": "熱門股／高盛看好明年營收增3成、目標價637元 環球晶一度強彈逾7%",
         "auto": true
       }
     ]
