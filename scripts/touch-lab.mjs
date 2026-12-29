@@ -291,7 +291,7 @@ const SCENARIOS={
   await page.waitForFunction(()=>document.querySelector('.stock-news-panel .nq-clar'),null,{timeout:20000});await f.wait(600);
   const r=await page.evaluate(()=>{const p=document.querySelector('.stock-news-panel');return {items:[...p.querySelectorAll('.news-cols>div:last-child li')].map(x=>x.innerText.replace(/\s+/g,' ')),pts:[...p.querySelectorAll('.nq-points')].map(x=>x.innerText.replace(/\s+/g,' ')).join('｜'),over:p.scrollWidth-p.clientWidth}});
   log(`整理後剩 ${r.items.length} 則：${r.items.join('／')}`,r.items.length===3&&r.items.some(x=>/添柴火.*公司已澄清/.test(x))&&r.items.some(x=>/預測/.test(x)&&/目標價/.test(x))&&r.items.some(x=>/事實/.test(x)&&/另有 1 則/.test(x)));
-  log(`公告重點：${r.pts}`,/轉讓股份予員工/.test(r.pts)&&/10\.8 億元/.test(r.pts)&&/3,000 張/.test(r.pts));
+  log(`公告重點：${r.pts}`,/轉讓股份予員工/.test(r.pts)&&/最多約 9 億元/.test(r.pts)&&/3,000 張/.test(r.pts));
   log(`面板沒有左右溢出（${r.over}px）`,r.over<=1);
   const pre=await page.evaluate(()=>[...document.querySelectorAll('.stock-news-panel .news-list details')].map(d=>d.open));log(`公告一開始都是收起的 ${pre}`,pre.length===2&&!pre.some(Boolean));
   await f.tap(await center(page,'.stock-news-panel .news-list details summary',1));await f.wait(500);
