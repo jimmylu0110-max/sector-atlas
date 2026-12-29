@@ -590,6 +590,21 @@
         "headline": "熱門股／高盛看好明年營收增3成、目標價637元 環球晶一度強彈逾7%",
         "auto": true
       }
+    ],
+    "2059.TW": [
+      {
+        "institution": "高盛",
+        "price": 10730,
+        "date": "2026-12-29",
+        "source": "https://news.google.com/rss/articles/CBMiXkFVX3lxTFA4ZDFwV3NONGlpV0poRUdnV054V1FIZTd5M2hfM09CRmg1VEx6VFVVQlF3Zmo1MlRjUGJiYVUwX2RhbTNaUFhNR0IwTnByMjBRU0gxZTd6LXVZeV85d2fSAWNBVV95cUxPaUU0Q0RoRGQ5YzJaRzVBYXpmNlV4WHRYc25LNllWWDQ4UFpvanU1OThvVzRvUnNYLTJUZTlkNmZhc2hQMERnVFFFcWNWVkJYdU5oR0ZTeVVybl9SQ21nemlDcGM?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "上修",
+        "previous": null,
+        "headline": "2026.12.29 川湖（2059）｜外資高盛｜獲利上修36%，為何目標價反降至10,730元？",
+        "auto": true
+      }
     ]
   }
 }
