@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-28",
+  "checkedAt": "2026-12-29",
   "targets": {
     "2330.TW": [
       {
@@ -564,6 +564,19 @@
       }
     ],
     "6488.TWO": [
+      {
+        "institution": "高盛",
+        "price": 637,
+        "date": "2026-12-29",
+        "source": "https://news.google.com/rss/articles/CBMikAFBVV95cUxNQndVZlJIZEdZQ01teFZxYms1dDJ1RVZQSkFFWlZ4M3duYU45YW1LYkdDbG5Ka2tDbV82dk5VaElwRFo5WnNBQXpvU3RTck4tejVSckYySTBENVhqeTVDZHVpNFViZV80a25wdDN2UTdnN2p1S0YtbV9ad2hvcWljaUFsV2xaSGNYMGNXU3BaUUw?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "維持",
+        "previous": 637,
+        "headline": "【即時新聞】環球晶受惠AI商機與矽晶圓漲價預期，高盛維持目標價637元",
+        "auto": true
+      },
       {
         "institution": "高盛",
         "price": 637,
