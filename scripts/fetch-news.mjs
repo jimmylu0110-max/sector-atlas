@@ -2,7 +2,8 @@
 // 1) Official material announcements (重大訊息) for all listed/OTC companies.
 // 2) Google News headlines for the stocks people are most likely to open (top of the daily tiers).
 // Usage: node scripts/fetch-news.mjs [maxStocks=300]
-import fs from 'node:fs';import path from 'node:path';
+import fs from 'node:fs';import path from 'node:path';import '../dist/client/news-quality.js';
+const NQ=globalThis.newsQuality;
 const dir='dist/client/data/news',maxStocks=Number(process.argv[2])||300;fs.mkdirSync(dir,{recursive:true});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ua={'user-agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36','accept-language':'zh-TW,zh;q=0.9'};
@@ -11,15 +12,19 @@ const now=Date.now(),toIso=v=>{const t=String(v||'').replace(/\D/g,'');if(t.leng
 // ---- 1) announcements ----
 const annFile=path.join(dir,'announcements.json');let ann={};try{ann=JSON.parse(fs.readFileSync(annFile,'utf8')).rows||{}}catch{}
 let added=0;
+// 說明超過 400 字的公告：完整說明另存 data/news/full/<代號後兩碼>.json，打開個股時才下載。
+const fullDir=path.join(dir,'full'),fulls={};fs.mkdirSync(fullDir,{recursive:true});for(const f of fs.readdirSync(fullDir))if(/^\d\d\.json$/.test(f)){try{Object.assign(fulls,JSON.parse(fs.readFileSync(path.join(fullDir,f),'utf8')))}catch{}}
 for(const [url,ex] of [['https://openapi.twse.com.tw/v1/opendata/t187ap04_L','TWSE'],['https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap04_O','TPEx']]){
  const list=await get(url);if(!Array.isArray(list)){console.log('announcements unavailable',ex);continue}
  for(const r of list){const code=String(r['公司代號']??r.SecuritiesCompanyCode??'').trim();if(!/^\d{4}$/.test(code))continue;
   const date=toIso(r['發言日期']??r.Date??r['出表日期']),time=String(r['發言時間']??r.Time??'').replace(/\D/g,'').padStart(6,'0'),title=String(r['主旨']??r['主旨 ']??r.Subject??'').trim();if(!date||!title)continue;
-  const detail=String(r['說明']??r.Description??'').replace(/\s+/g,' ').trim().slice(0,400),id=date+time+title.slice(0,40),listA=ann[code]??=[];
-  if(!listA.some(x=>x.id===id)){listA.push({id,date,time:time.slice(0,2)+':'+time.slice(2,4),title,detail,exchange:ex});added++}}
+  const detail=String(r['說明']??r.Description??'').replace(/\s+/g,' ').trim(),id=date+time+title.slice(0,40),listA=ann[code]??=[];if(detail.length>400)fulls[code+':'+id]=detail.slice(0,4000);
+  if(!listA.some(x=>x.id===id)){listA.push({id,date,time:time.slice(0,2)+':'+time.slice(2,4),title,detail:detail.slice(0,400),exchange:ex});added++}}
  await sleep(1500);
 }
 const cutoff=new Date(now-21*864e5).toISOString().slice(0,10);for(const [code,list] of Object.entries(ann)){ann[code]=list.filter(x=>x.date>=cutoff).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)).slice(0,30);if(!ann[code].length)delete ann[code]}
+{const shards={};for(const [code,list] of Object.entries(ann))for(const x of list){const k=code+':'+x.id;if(fulls[k]){x.more=1;(shards[code.slice(-2)]??={})[k]=fulls[k]}else delete x.more}
+ for(let i=0;i<100;i++){const n=String(i).padStart(2,'0'),f=path.join(fullDir,n+'.json');if(shards[n])fs.writeFileSync(f,JSON.stringify(shards[n]));else if(fs.existsSync(f))fs.rmSync(f)}}
 fs.writeFileSync(annFile,JSON.stringify({updatedAt:new Date().toISOString(),source:'公開資訊觀測站 重大訊息（TWSE／TPEx OpenAPI）',rows:ann}));console.log('announcements added',added,'companies',Object.keys(ann).length);
 // ---- 2) headlines ----
 const directory=JSON.parse(fs.readFileSync('dist/client/stock-directory.json','utf8')).rows||[],byYahoo=new Map(directory.map(r=>[r.yahoo,r]));
@@ -36,7 +41,10 @@ for(const sym of wanted){const co=byYahoo.get(sym),q=encodeURIComponent(co.name+
  if(!xml||!xml.includes('<rss')){fail++;continue}ok++;
  const items=[];for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){const it=m[1],f=k=>text(it.match(new RegExp('<'+k+'(?:\\s[^>]*)?>([\\s\\S]*?)<\\/'+k+'>'))?.[1]),title=f('title'),link=f('link'),time=Date.parse(f('pubDate'));
   if(!title.includes(co.name)||!Number.isFinite(time)||now-time>30*864e5||!/^https:\/\//.test(link)||items.some(x=>x.title===title))continue;items.push({title,source:link,publisher:f('source'),date:new Date(time+8*3600e3).toISOString().slice(0,10),time})}
- heads[co.symbol]={fetchedAt:new Date().toISOString(),rows:items.sort((a,b)=>b.time-a.time).slice(0,12)}}
+ // 有內容的最多留 12 則；低價值的另留 5 則並標記 lo（題材判斷仍會看，網頁與通知不顯示）；du＝和更早一則是同一件事
+ items.sort((a,b)=>a.time-b.time);const first=[];for(const it of items){if(NQ.isLow(it.title,it.publisher)){it.lo=1;continue}const g=NQ.grams(NQ.core(it.title,co.name));if(first.some(x=>it.time-x.time<4*864e5&&NQ.same(x.g,g)))it.du=1;else first.push({time:it.time,g})}
+ const newest=items.reverse(),good=newest.filter(x=>!x.lo),uniq=good.filter(x=>!x.du).slice(0,12),dup=good.filter(x=>x.du).slice(0,4),low=newest.filter(x=>x.lo).slice(0,5);
+ heads[co.symbol]={fetchedAt:new Date().toISOString(),rows:[...uniq,...dup,...low].sort((a,b)=>b.time-a.time)}}
 for(const [code,v] of Object.entries(heads))if(now-Date.parse(v.fetchedAt)>7*864e5)delete heads[code];
 fs.writeFileSync(headFile,JSON.stringify({updatedAt:new Date().toISOString(),source:'Google News RSS（GitHub 定時抓取）',rows:heads}));console.log('headlines ok',ok,'failed',fail,'stocks kept',Object.keys(heads).length);
 // ---- 3) broker target prices from today's news headlines ----
@@ -80,8 +88,10 @@ try{
  const seen=new Set(),out=[];
  for(const [tag,q] of MACRO){const xml=await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q+' when:2d')}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant`,'xml');await sleep(700);if(!xml||!xml.includes('<rss'))continue;
   for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){const it=m[1],f=k=>text(it.match(new RegExp('<'+k+'(?:\\s[^>]*)?>([\\s\\S]*?)<\\/'+k+'>'))?.[1]),title=f('title'),link=f('link'),time=Date.parse(f('pubDate'));
-   if(!title||!Number.isFinite(time)||now-time>3*864e5||!/^https:\/\//.test(link)||noise.test(title))continue;const key=title.replace(/\s-\s[^-]+$/,'').replace(/\s+/g,'').slice(0,28);if(seen.has(key))continue;seen.add(key);
+   if(!title||!Number.isFinite(time)||now-time>3*864e5||!/^https:\/\//.test(link)||noise.test(title)||NQ.isMacroLow(title,f('source')))continue;const key=title.replace(/\s-\s[^-]+$/,'').replace(/\s+/g,'').slice(0,28);if(seen.has(key))continue;seen.add(key);
    out.push({tag,title,url:link,publisher:f('source'),time,date:new Date(time+8*3600e3).toISOString().slice(0,16).replace('T',' ')})}}
+ // 同一件事只留一則（優先留主要財經媒體），並標上「事實／預測」
+ {const picked=[];for(const x of out.sort((a,b)=>NQ.TRUST.test(b.publisher)-NQ.TRUST.test(a.publisher)||b.time-a.time)){const g=NQ.grams(NQ.core(x.title)),hit=picked.find(p=>NQ.same(p.g,g));if(hit){hit.x.also=(hit.x.also||0)+1;continue}x.kind=NQ.kindOf(x.title);picked.push({x,g})}out.length=0;out.push(...picked.map(p=>p.x))}
  out.sort((a,b)=>b.time-a.time);
  // 每個類別至少留 3 則，總共最多 40 則
  const keep=[],byTag=new Map();for(const x of out){const n=byTag.get(x.tag)||0;if(n<3){keep.push(x);byTag.set(x.tag,n+1)}}for(const x of out)if(keep.length<40&&!keep.includes(x))keep.push(x);keep.sort((a,b)=>b.time-a.time);

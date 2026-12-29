@@ -57,7 +57,7 @@
  const TAGS=[['營收財報',/營收|EPS|獲利|財報|毛利|月增|年增|季增/],['法說展望',/法說|展望|指引|目標|看好|樂觀|保守/],['訂單接單',/訂單|接單|拿下|打入|供應鏈|客戶/],['擴產投資',/擴產|擴廠|新廠|投資|資本支出|產能/],['新產品技術',/新品|推出|量產|認證|技術|導入|發表/],['法人評等',/目標價|評等|調升|調降|外資報告|買進|中立/],['股價籌碼',/漲停|跌停|外資|投信|權證|大漲|重挫|股價|籌碼|強攻|挑/]];
  const FORUM=/爆料同學會|討論牆|股市爆料|PTT|Dcard|社團/;
  function companyHeadlines(co){
-  const rows=(headRows(co)||[]).filter(r=>r.title);
+  const rows=(headRows(co)||[]).filter(r=>r.title&&!globalThis.newsQuality?.isLow(r.title,r.publisher));
   const cut=Date.now()-30*864e5;const recent=rows.filter(r=>!r.time||r.time>=cut);
   const tags=new Map();for(const r of recent){if(FORUM.test(r.title))continue;for(const [t,re] of TAGS)if(re.test(r.title))tags.set(t,(tags.get(t)||0)+1)}
   /* 只重述數字（營收速報、自結 EPS）或只講股價的標題沒有結論，不列出 */

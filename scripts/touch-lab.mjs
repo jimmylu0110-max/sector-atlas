@@ -278,6 +278,33 @@ const SCENARIOS={
   const back=await page.evaluate(()=>{const rows=[...document.querySelectorAll('#momentumBoard tr[data-momentum-stock]')];return {mode:momentumMode,rows:rows.length,heads:document.querySelectorAll('#momentumBoard tr.trial-group').length,firstIsHead:document.querySelector('#momentumBoard tbody tr')?.classList.contains('trial-group')}});
   log(`切回焦點：${back.rows} 檔、分組 ${back.heads} 組、第一列是分組標題 ${back.firstIsHead}`,back.mode==='focus'&&back.heads>0&&back.firstIsHead);
  },
+ // 個股新聞與公告：標籤、公司已澄清、公告重點；手指點公告展開完整說明、點「全部顯示」切換、按在新聞上滑得動、不左右溢出；上方「新聞」視窗打得開
+ async 'news-panel'(page,f,log){
+  const day=n=>new Date(Date.now()+8*3600e3-n*864e5).toISOString().slice(0,10),D=day(1),long='說明內容'.repeat(130),id=D+'171500公告本公司董事會決議買回庫藏股';
+  const ann=[{id:D+'102100澄清媒體報導',date:D,time:'10:21',title:'澄清媒體報導',detail:'1.事實發生日:115/12/28 2.公司名稱:智易科技股份有限公司 5.傳播媒體名稱:經濟日報B1版 6.報導內容:法人預估2027年營收成長幅度可望遠高於近年的個位數成長。 7.發生緣由:該項報導係媒體、法人之臆測推估，本公司並未提供財務性預測，特此澄清。 8.因應措施:無 9.其他應敘明事項:無'},
+   {id,date:D,time:'17:15',title:'公告本公司董事會決議買回庫藏股',more:1,detail:'x'.repeat(400)}];
+  const full={['3596:'+id]:'1.董事會決議日期:115/12/28 2.買回股份目的:轉讓股份予員工 3.買回股份種類:普通股 4.買回股份總金額上限(元):1,083,471,000 5.預定買回之期間:115/12/29~116/02/26 6.預定買回之數量(股):3,000,000 7.買回區間價格(元):150.00~300.00，公司股價低於區間價格下限，將繼續買回 8.買回方式:自集中交易市場買回 13.說明:'+long+'結尾記號'};
+  const n=(title,publisher,d)=>({title,publisher,source:'https://news.example/'+encodeURIComponent(title).slice(0,40),date:day(d),time:Date.now()-d*864e5});
+  const news=[n('智易強攻企業級網通 2027營運添柴火 - 經濟日報','經濟日報',1),n('智易11月營收47.12億元年增8.66% - 鉅亨網','鉅亨網',6),n('智易11月營收47.12億元 年增8.66%｜新聞快訊 - 永豐金證券','永豐金證券',6),n('智易(3596) 個股概覽 | 個股 - 股市 - CMoney','CMoney',2),n('智易明年EPS預估15元 法人目標價上看250元 - 工商時報','工商時報',3)];
+  await page.route('**/api/announcements?*',r=>r.fulfill({json:{status:'ok',rows:ann}}));await page.route('**/api/company-news?*',r=>r.fulfill({json:{status:'ok',rows:news,searchVersion:3,fetchedAt:new Date().toISOString()}}));await page.route('**/data/news/full/96.json',r=>r.fulfill({json:full}));
+  await page.evaluate(()=>{newsPanelCache.clear();selectedCompany='3596.TW';active=(chain.find(c=>c.id==='network')||{}).id;renderPanel({userAction:true})});
+  await page.waitForFunction(()=>document.querySelector('.stock-news-panel .nq-clar'),null,{timeout:20000});await f.wait(600);
+  const r=await page.evaluate(()=>{const p=document.querySelector('.stock-news-panel');return {items:[...p.querySelectorAll('.news-cols>div:last-child li')].map(x=>x.innerText.replace(/\s+/g,' ')),pts:[...p.querySelectorAll('.nq-points')].map(x=>x.innerText.replace(/\s+/g,' ')).join('｜'),over:p.scrollWidth-p.clientWidth}});
+  log(`整理後剩 ${r.items.length} 則：${r.items.join('／')}`,r.items.length===3&&r.items.some(x=>/添柴火.*公司已澄清/.test(x))&&r.items.some(x=>/預測/.test(x)&&/目標價/.test(x))&&r.items.some(x=>/事實/.test(x)&&/另有 1 則/.test(x)));
+  log(`公告重點：${r.pts}`,/轉讓股份予員工/.test(r.pts)&&/10\.8 億元/.test(r.pts)&&/3,000 張/.test(r.pts));
+  log(`面板沒有左右溢出（${r.over}px）`,r.over<=1);
+  const pre=await page.evaluate(()=>[...document.querySelectorAll('.stock-news-panel .news-list details')].map(d=>d.open));log(`公告一開始都是收起的 ${pre}`,pre.length===2&&!pre.some(Boolean));
+  await f.tap(await center(page,'.stock-news-panel .news-list details summary',1));await f.wait(500);
+  const open=await page.evaluate(()=>{const d=document.querySelectorAll('.stock-news-panel .news-list details')[1];return d.open&&d.innerText.includes('結尾記號')});log(`點公告標題：展開完整說明（超過 400 字的也有） ${open}`,open);
+  await f.wait(2000);const still=await page.evaluate(()=>document.querySelectorAll('.stock-news-panel .news-list details')[1]?.open);log(`2 秒後仍保持展開 ${still}`,!!still);
+  await f.tap(await center(page,'[data-news-all]'));await f.wait(700);const c1=await page.evaluate(()=>document.querySelectorAll('.stock-news-panel .news-cols>div:last-child li').length);
+  await f.tap(await center(page,'[data-news-all]'));await f.wait(700);const c2=await page.evaluate(()=>document.querySelectorAll('.stock-news-panel .news-cols>div:last-child li').length);log(`點「全部顯示」${c1} 則、再點回到 ${c2} 則`,c1===5&&c2===3);
+  const p=await center(page,'.stock-news-panel .news-cols>div:last-child li a'),pos=()=>page.evaluate(()=>document.querySelector('.stock-news-panel').getBoundingClientRect().top);const y0=await pos();await f.swipe(p,[p[0],p[1]-200],250);await f.wait(700);const y1=await pos();log(`按在新聞上往上滑：畫面移動 ${Math.round(y0-y1)}px`,y0-y1>50);
+  await page.evaluate(()=>scrollTo(0,0));await f.wait(400);await f.tap(await center(page,'[data-macro-news]'));await f.wait(1200);const m=await page.evaluate(()=>({open:!!document.querySelector('.macro-news-dialog[open]'),n:document.querySelectorAll('.mn-list li').length,k:document.querySelectorAll('.mn-list .nq-tag').length}));log(`上方「新聞」：${m.n} 則、有標籤 ${m.k} 則`,m.open&&m.n>5&&m.k>0);
+  await page.evaluate(()=>document.querySelector('.macro-news-dialog').close());await page.evaluate(()=>document.querySelector('.stock-news-panel').scrollIntoView({block:'start'}));await f.wait(400);
+  const one=await page.evaluate(()=>[...document.querySelectorAll('.stock-news-panel .news-list details')].map(d=>d.open));log(`只有點過的那則展開 ${one}`,!one[0]&&one[1]);
+  await page.evaluate(()=>{for(const d of document.querySelectorAll('.stock-news-panel .news-list details'))d.open=false});await f.wait(200);
+ },
  // 排行榜上下滑動：不跳動、不卡住
  async 'ranking-scroll'(page,f,log){
   const box=await page.evaluate(()=>{const w=document.querySelector('.momentum-table-wrap')||document.scrollingElement;const r=(w.getBoundingClientRect?w.getBoundingClientRect():{left:0,top:0,width:innerWidth,height:innerHeight});return [r.left+Math.min(r.width,innerWidth)/2,Math.min(innerHeight-80,r.top+r.height/2)]});

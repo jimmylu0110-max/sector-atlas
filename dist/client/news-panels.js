@@ -9,8 +9,8 @@
  function paintMacro(){const rows=macro?.rows||[],tags=['全部',...new Set(rows.map(r=>r.tag))],list=rows.filter(r=>macroTag==='全部'||r.tag===macroTag);
   dlg.innerHTML=`<div class="workbench-heading"><b>大盤與總體重大新聞</b><button type="button" data-macro-close>收合</button></div>
   <div class="mn-tags">${tags.map(t=>`<button type="button" data-macro-tag="${esc(t)}" class="${t===macroTag?'on':''}">${esc(t)}</button>`).join('')}</div>
-  <ol class="mn-list">${list.length?list.map(r=>`<li><span class="mn-meta">${esc(r.date.slice(5))} · ${esc(r.tag)}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title.replace(/\s-\s[^-]+$/,''))}</a><small>${esc(r.publisher||'')}</small></li>`).join(''):'<li class="mn-empty">新聞資料準備中（每天 08:20、14:20、20:20 更新）</li>'}</ol>
-  <p class="mn-note">標題與連結來自 Google 新聞，點開到原媒體閱讀全文。${macro?.updatedAt?`更新：${new Date(macro.updatedAt).toLocaleString('zh-TW',{hour12:false}).slice(0,-3)}`:''}</p>`}
+  <ol class="mn-list">${list.length?list.map(r=>`<li><span class="mn-meta">${esc(r.date.slice(5))} · ${esc(r.tag)}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title.replace(/\s-\s[^-]+$/,''))}</a><small>${typeof newsKindTag==='function'?newsKindTag(r.kind):''} ${esc(r.publisher||'')}${r.also?`・另有 ${r.also} 則相同報導`:''}</small></li>`).join(''):'<li class="mn-empty">新聞資料準備中（每天 08:20、14:20、20:20 更新）</li>'}</ol>
+  <p class="mn-note">標題與連結來自 Google 新聞，點開到原媒體閱讀全文。「事實／預測」依標題用詞自動判斷。${macro?.updatedAt?`更新：${new Date(macro.updatedAt).toLocaleString('zh-TW',{hour12:false}).slice(0,-3)}`:''}</p>`}
  async function openMacro(){paintMacro();dlg.showModal();await loadMacro();paintMacro()}
  dlg.addEventListener('click',e=>{if(e.target===dlg||e.target.closest('[data-macro-close]')){dlg.close();return}const t=e.target.closest('[data-macro-tag]');if(t){macroTag=t.dataset.macroTag;paintMacro()}});
  function mountButton(){const bar=document.querySelector('.topbar');if(!bar||bar.querySelector('[data-macro-news]'))return;const alert=bar.querySelector('[data-price-alert-manager]');const b=document.createElement('button');b.type='button';b.className='macro-news-entry';b.dataset.macroNews='';b.textContent='新聞';b.setAttribute('aria-label','大盤與總體重大新聞');
@@ -25,9 +25,9 @@
   if(!group)return '';if(!digest){loadDigest();return `<section class="ik-news" data-ik-news="${esc(group.id)}"><h4>板塊重要新聞</h4><p class="ik-news-empty">載入中…</p></section>`}
   const members=(typeof visibleCompanies==='function'?visibleCompanies(group):parseCompanies(group)).filter(c=>c.market==='TW'),seen=new Set(),items=[];
   for(const co of members)for(const x of digest.rows?.[co.symbol]||[]){const k=x.t.replace(/\s+/g,'').slice(0,22);if(seen.has(k))continue;seen.add(k);items.push({...x,co})}
-  items.sort((a,b)=>b.d.localeCompare(a.d));
+  items.sort((a,b)=>(b.w??0)-(a.w??0)||b.d.localeCompare(a.d));
   const top=items.slice(0,10);
-  return `<section class="ik-news" data-ik-news="${esc(group.id)}"><h4>板塊重要新聞<small>${members.length} 檔成員 · 近 3 週</small></h4>${top.length?`<ul>${top.map(x=>`<li><span class="ik-news-meta">${esc(x.d.slice(5))}</span><button type="button" class="ik-news-co" data-news-stock="${esc(x.co.yahoo)}">${esc(x.co.name)}</button>${x.u?`<a href="${esc(fmtUrl(x.u))}" target="_blank" rel="noopener">${esc(x.t)}</a>`:`<span>${esc(x.t)}</span>`}<small>${esc(x.p)}</small></li>`).join('')}</ul>`:'<p class="ik-news-empty">近 3 週沒有成員的重要新聞。</p>'}</section>`;
+  return `<section class="ik-news" data-ik-news="${esc(group.id)}"><h4>板塊重要新聞<small>${members.length} 檔成員 · 近 3 週・重要的在前</small></h4>${top.length?`<ul>${top.map(x=>`<li><span class="ik-news-meta">${esc(x.d.slice(5))}</span><button type="button" class="ik-news-co" data-news-stock="${esc(x.co.yahoo)}">${esc(x.co.name)}</button>${x.u?`<a href="${esc(fmtUrl(x.u))}" target="_blank" rel="noopener">${esc(x.t)}</a>`:`<span>${esc(x.t)}${x.g?`<em>${esc(x.g)}</em>`:''}</span>`}<small>${typeof newsKindTag==='function'?newsKindTag(x.k):''}${x.c?'<i class="nq-tag clar">公司已澄清</i>':''} ${esc(x.p)}</small></li>`).join('')}</ul>`:'<p class="ik-news-empty">近 3 週沒有成員的重要新聞。</p>'}</section>`;
  };
  document.addEventListener('click',e=>{const b=e.target.closest('[data-news-stock]');if(!b)return;try{selectedCompany=b.dataset.newsStock;renderPanel({userAction:true})}catch{}});
  const st=document.createElement('style');st.textContent=`
@@ -49,5 +49,6 @@
 .ik-news .ik-news-meta{font-size:11px;color:var(--muted,#6b7a85);font-variant-numeric:tabular-nums}
 .ik-news .ik-news-co{font:inherit;font-size:11px;font-weight:700;padding:0 5px;border-radius:4px;border:0;background:rgba(22,107,105,.12);color:var(--accent,#166b69);cursor:pointer}
 .ik-news a{color:var(--text,inherit);text-decoration:none;flex:1 1 60%;min-width:0}.ik-news a:hover{text-decoration:underline}
+.ik-news li em{display:block;font-style:normal;font-size:11.5px;opacity:.75}
 .ik-news li small{font-size:10.5px;color:var(--muted,#6b7a85)}.ik-news-empty{font-size:12px;color:var(--muted,#6b7a85);margin:0}`;document.head.append(st);
 })();
