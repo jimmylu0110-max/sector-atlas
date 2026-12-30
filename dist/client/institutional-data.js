@@ -7,7 +7,9 @@ const institutionalSeedReady=(window.atlasOpening||Promise.resolve()).then(()=>b
 let institutionalHistoryBusy=false;
 // 當天的三大法人要下午 3 點以後才公布，之前不查（查了只會等到逾時）。
 function latestInstitutionalDays(){const recent=[];for(let i=0;i<8;i++){const d=new Date(Date.now()+8*3600000-i*86400000);if(i===0&&d.getUTCHours()<15)continue;if(d.getUTCDay()!==0&&d.getUTCDay()!==6)recent.push(d.toISOString().slice(0,10).replaceAll('-',''))}return recent;}
+function institutionalTooEarly(date){const now=new Date(Date.now()+8*3600000);return date===now.toISOString().slice(0,10).replaceAll('-','')&&now.getUTCHours()<15}
 async function refreshInstitutionalDay(date,wait){
+ if(institutionalTooEarly(date))return false;
  if(Date.now()-(institutionalCheckedAt.get(date)||0)<wait)return false;
  institutionalCheckedAt.set(date,Date.now());
  try{const r=await fetch('/api/flows?date='+date,{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!r.ok)return false;const d=await r.json();if(d.date!==date||!d.markets)return false;const previous=flowDays[date];flowDays[date]=mergeInstitutionalDay(previous,d);flowDaysChanged();return !previous||JSON.stringify(previous.details)!==JSON.stringify(flowDays[date].details)||JSON.stringify(previous.markets)!==JSON.stringify(flowDays[date].markets)}catch{return false}
