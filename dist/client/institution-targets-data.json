@@ -1,7 +1,20 @@
 {
-  "checkedAt": "2026-12-29",
+  "checkedAt": "2026-12-30",
   "targets": {
     "2330.TW": [
+      {
+        "institution": "摩根士丹利",
+        "price": 3088,
+        "date": "2026-12-30",
+        "source": "https://news.google.com/rss/articles/CBMib0FVX3lxTE1hVDV3bXE4bkdEV2RzR3lBcnJmb24tQlJRbGE1UzVhWG5zenIxUnpidEN1akM3U3pPaWdldnB0U2VBQVl1bDk0SGpMVnJJMWRwQTVnbjhuRWJHWVdacXRNYXRycDRjTWVfbjRCemhHVQ?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": 3088,
+        "headline": "大摩評台積電：2 奈米產能 CAGR 上看 70%、目標價喊 3,088 元",
+        "auto": true
+      },
       {
         "institution": "高盛",
         "price": 3500,
