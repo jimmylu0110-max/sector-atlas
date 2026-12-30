@@ -19,6 +19,10 @@ for m in ['TWSE','TPEX']:
  d=fetch(f'https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id={sid}&start_date={cutoff}')
  fresh=[{'date':r['date'],'o':r['open'],'h':r['max'],'l':r['min'],'c':r['close'],'v':(r['Trading_Volume'] or None)} for r in d.get('data',[]) if r.get('stock_id')==sid]
  out[m]['bars']=sorted({r['date']:r for r in out[m]['bars']+fresh if r['date']>=cutoff}.values(),key=lambda r:r['date'])
+ # 成交金額（元）取自 index-days.json（交易所官方）
+ amt={r['date']:r.get('a') for r in json.loads(Path('dist/client/data/index-days.json').read_text()).get(m,[])}
+ for b in out[m]['bars']:
+  if amt.get(b['date']): b['a']=amt[b['date']]
  print(m,'bars',len(out[m]['bars']),flush=True)
 def day(task):
  m,date=task;c=date.replace('-','');slash=date.replace('-','/');row={'date':date}
