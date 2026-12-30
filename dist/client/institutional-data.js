@@ -17,7 +17,9 @@ async function refreshInstitutionalDay(date,wait){
 function paintLatestInstitutional(){saveRecentFlows();drawMap();renderRanks();renderMomentumBoard();refreshAnalysisWorkspace();if(selectedCompany&&typeof refreshCompanyReport==='function'){const co=uniqCompanies().find(c=>c.yahoo===selectedCompany);if(co)refreshCompanyReport(co)}if(!screenerDrawer.hidden)renderScreener();}
 async function fillInstitutionalHistory(recent){
  if(institutionalHistoryBusy)return;institutionalHistoryBusy=true;
- try{await institutionalSeedReady;const dates=[...new Set([...recent.slice(2),...Object.entries(quotes).filter(([s])=>/\.(TW|TWO)$/.test(s)).flatMap(([,q])=>(q.bars||[]).map(b=>b.date.replaceAll('-','')))])].sort().slice(-65).reverse();
+ try{await institutionalSeedReady;const newest=Object.keys(flowDays).filter(d=>flowDays[d]?.markets?.TWSE==='ok').sort().at(-1)||'';
+ // 已有更新的法人資料、但那天不在日 K 裡＝休市日，不用查
+ const dates=[...new Set([...recent.slice(2).filter(d=>d>newest),...Object.entries(quotes).filter(([s])=>/\.(TW|TWO)$/.test(s)).flatMap(([,q])=>(q.bars||[]).map(b=>b.date.replaceAll('-','')))])].sort().slice(-65).reverse();
  const missing=dates.filter(date=>!recent.slice(0,2).includes(date)&&['TWSE','TPEX'].some(m=>!['ok','no_data'].includes(flowDays[date]?.markets?.[m]))&&Date.now()-(institutionalCheckedAt.get(date)||0)>=300000).slice(0,4);
  let changed=false;for(const date of missing)if(await refreshInstitutionalDay(date,300000))changed=true;if(changed)paintLatestInstitutional();
  }finally{institutionalHistoryBusy=false}
