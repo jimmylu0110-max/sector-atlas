@@ -40,7 +40,7 @@ function updateInspection(g){
  const prev=s.all[s.start+i-1]?.c,change=finite(prev)?bar.c-prev:null;
  const summary=el.querySelector('.chart-summary');summary.innerHTML=`<b>${esc(s.label)}</b><span>${bar.date}</span><span class="${change>=0?'positive':'negative'}">${finite(prev)&&prev?decimal(change/prev*100,2):'—'}% (${decimal(change,2)})</span><span>開 ${decimal(bar.o,2)} 高 ${decimal(bar.h,2)} 低 ${decimal(bar.l,2)} 收 ${decimal(bar.c,2)}</span>`;
  const volume=el.querySelector('.volume-chart'),vy=78-bar.v/geo.maxVolume*66,activity=chartVolumeActivity(s,s.start+i),head=el.querySelector('.volume-head');
- if(head)head.innerHTML=`<b>成交量 ${decimal(bar.v,0)} 股</b><span class="volume-activity">${bar.date} · 量比 ${activity.ratio==null?'—':decimal(activity.ratio,2)+'×'} · ${activity.label}</span>`;
+ if(head)head.innerHTML=`<b>${chartVolumeTitle(s,bar.v)}</b><span class="volume-activity">${bar.date} · 量比 ${activity.ratio==null?'—':decimal(activity.ratio,2)+'×'} · ${activity.label}</span>`;
  const vl=volume?.querySelector('.sync-crosshair');if(vl){vl.setAttribute('x1',x);vl.setAttribute('x2',x)}
  const vc=volume?.querySelector('.volume-cursor');if(vc&&finite(bar.v)){const l=vc.querySelector('line');l.setAttribute('y1',vy);l.setAttribute('y2',vy);vc.querySelector('rect').setAttribute('y',vy-8);const t=vc.querySelector('text');t.setAttribute('y',vy+3);t.textContent=compactVolumeCursor(bar.v)}
  const ikco=el.closest('.industry-kline')?window.__ikSynthFor?.(el):null,co=market?null:(ikco||analysisCompany()),bars=s.all.slice(s.start,s.start+s.count);

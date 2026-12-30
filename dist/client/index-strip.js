@@ -56,7 +56,7 @@
  async function tick(){
   if(document.hidden)return;const now=Date.now(),open=inSession();
   if(now-lastLive>=(open?5000:300000)){lastLive=now;try{const d=await fetch('/api/market-live',{cache:'no-store'}).then(r=>r.json());if(d?.rows&&Object.keys(d.rows).length){live=d.rows}}catch{}}
-  if(now-lastDay>=(open?20000:600000)){lastDay=now;try{const d=await fetch('/api/index-intraday',{cache:'no-store'}).then(r=>r.json());if(d?.status==='ok')day=d}catch{}}
+  if(now-lastDay>=(open?20000:600000)){lastDay=now;try{const d=await fetch('/api/index-intraday',{cache:'no-store'}).then(r=>r.json());if(d?.status==='ok'){day=d;if(typeof marketSetTurnover==='function')marketSetTurnover(d)}}catch{}}
   draw();
  }
  strip.addEventListener('click',e=>{const c=e.target.closest('[data-index-card]');if(!c)return;document.querySelector('[data-market-open]')?.click();setTimeout(()=>document.querySelector(`[data-overview-market="${c.dataset.indexCard}"]`)?.click(),60)});

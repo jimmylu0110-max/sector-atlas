@@ -95,6 +95,7 @@ const SCENARIOS={
   await setup();await f.swipe([r[0]-100,r[1]],[r[0]+120,r[1]],500,20);await f.wait(400);const c2=await cnt();const m2=await st();
   log(`大盤左右拖動：結尾 ${c1.end}→${c2.end}，重畫 ${m2.n} 次，中位 ${m2.med.toFixed(1)}ms、最慢 ${m2.max.toFixed(1)}ms`,c2.end!==c1.end&&m2.med<12);
   if(prof){const {profile}=await prof.send('Profiler.stop');const self=new Map(),byId=new Map(profile.nodes.map(n=>[n.id,n]));const dt=profile.timeDeltas;profile.samples.forEach((id,i)=>{const n=byId.get(id);const k=n.callFrame.functionName+' '+n.callFrame.url.split('/').pop().split('?')[0]+':'+n.callFrame.lineNumber;self.set(k,(self.get(k)||0)+(dt[i]||0))});console.log([...self].sort((a,b)=>b[1]-a[1]).slice(0,18).map(([k,v])=>(v/1000).toFixed(0)+'ms '+k).join('\n'))}
+  const vol=await page.evaluate(()=>document.querySelector('.market-dialog .volume-head b')?.textContent||'');log(`大盤的量是成交金額（億），不是股數：${vol}`,/^成交金額 [\d,]{3,7} 億$/.test(vol));
   const chips=await page.evaluate(()=>!!document.querySelector('.market-dialog [data-market-chip="flows"]'));
   log(`停手後籌碼圖仍在：${chips}`,chips);
  },

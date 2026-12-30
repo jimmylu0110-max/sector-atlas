@@ -1602,10 +1602,10 @@ async function fillTwseIndexFromOfficial(bars,origin){const now=new Date(Date.no
  return{bars:[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date)),pending:months.length>4||got.some(g=>!g.value)}}
 async function marketIndexResponse(request,env){
  const u=new URL(request.url),market=u.searchParams.get('market');if(!['TWSE','TPEX'].includes(market))return json({error:'invalid market'},400);
- const cache=caches.default,key=new Request(u.origin+'/api/market-index-v5?market='+market),saved=await cacheRead(cache,key);if(saved)return saved;
+ const cache=caches.default,key=new Request(u.origin+'/api/market-index-v6?market='+market),saved=await cacheRead(cache,key);if(saved)return saved;
  const cutoff=new Date();cutoff.setUTCFullYear(cutoff.getUTCFullYear()-3);const start=cutoff.toISOString().slice(0,10);let bars=[];try{const d=await external('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id='+(market==='TWSE'?'TAIEX':'TPEx')+'&start_date='+start,20000);bars=normalizeMarketIndex(d.data,market)}catch{}
  // FinMind 停更或缺日時，用交易所官方月查詢的每日開高低收補齊（scripts/fetch-index-days.mjs，每天收盤後更新）。
- try{const a=await env.ASSETS.fetch(new Request(u.origin+'/data/index-days.json'));if(a.ok){const extra=(await a.json())[market]||[],m=new Map(bars.map(b=>[b.date,b]));for(const r of extra){const b=m.get(r.date);if(!b)m.set(r.date,{date:r.date,o:r.o,h:r.h,l:r.l,c:r.c,v:Number.isFinite(r.v)?r.v:null});else if(!Number.isFinite(b.v)&&Number.isFinite(r.v))b.v=r.v}bars=[...m.values()].sort((a,b)=>a.date.localeCompare(b.date))}}catch{}
+ try{const a=await env.ASSETS.fetch(new Request(u.origin+'/data/index-days.json'));if(a.ok){const extra=(await a.json())[market]||[],m=new Map(bars.map(b=>[b.date,b]));for(const r of extra){const b=m.get(r.date);if(!b)m.set(r.date,{date:r.date,o:r.o,h:r.h,l:r.l,c:r.c,v:Number.isFinite(r.v)?r.v:null});else if(!Number.isFinite(b.v)&&Number.isFinite(r.v))b.v=r.v;if(Number.isFinite(r.a))m.get(r.date).a=r.a}bars=[...m.values()].sort((a,b)=>a.date.localeCompare(b.date))}}catch{}
  let pending=false;if(market==='TWSE')try{const filled=await fillTwseIndexFromOfficial(bars,u.origin);bars=filled.bars;pending=filled.pending}catch{}
  const response=json({market,bars,status:bars.length?'ok':'unavailable',source:'FinMind · 交易所指數歷史（缺日以證交所／櫃買中心月查詢補齊）',fetchedAt:new Date().toISOString()});response.headers.set('cache-control',bars.length?'public,max-age='+(pending?300:1800):'public,max-age=60');return cacheWrite(cache,key,response);
 }
