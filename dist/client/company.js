@@ -35,12 +35,19 @@ var primaryIndustryForSymbol=new Map();
 // Keep one stable home sector; a sector-local click retains its explicit context.
 let companyDirectoryCache=null;
 const uniqCompanies=()=>{
- const signature=JSON.stringify([chain.map(g=>[g.id,g.name,g.external,g.companies]),importedStocks.size,[...primaryIndustryForSymbol]]);
- if(companyDirectoryCache?.signature===signature)return companyDirectoryCache.rows;
+ if(companyDirectoryFresh())return companyDirectoryCache.rows;
  const rows=new Map();for(const co of companies()){const old=rows.get(co.yahoo),preferred=primaryIndustryForSymbol.get(co.symbol);if(!old||co.groupId===preferred||(old.groupId!==preferred&&old.groupId.startsWith('official-')&&!co.groupId.startsWith('official-')))rows.set(co.yahoo,co)}
- const result=[...rows.values()];companyDirectoryCache={signature,rows:result};return result;
+ const result=[...rows.values()];companyDirectoryCache={groups:chain.flatMap(g=>[g.id,g.name,g.external,g.companies]),imported:importedStocks.size,homes:[...primaryIndustryForSymbol].flat(),rows:result,by:new Map(result.map(c=>[c.yahoo,c]))};return result;
 };
-function companyForSymbol(symbol,groupId=null){const group=groupId&&chain.find(c=>c.id===groupId),local=group&&parseCompanies(group).find(c=>c.yahoo===symbol);return local||uniqCompanies().find(c=>c.yahoo===symbol)||null}
+// 分類有沒有變：逐項比對，不建立新字串（這個檢查一次開站會跑上萬次）。
+function companyDirectoryFresh(){
+ const c=companyDirectoryCache;if(!c||c.imported!==importedStocks.size||c.groups.length!==chain.length*4||c.homes.length!==primaryIndustryForSymbol.size*2)return false;
+ let i=0;for(const g of chain)if(c.groups[i++]!==g.id||c.groups[i++]!==g.name||c.groups[i++]!==g.external||c.groups[i++]!==g.companies)return false;
+ i=0;for(const [k,v] of primaryIndustryForSymbol)if(c.homes[i++]!==k||c.homes[i++]!==v)return false;
+ return true;
+}
+function uniqCompanyBySymbol(yahoo){if(!yahoo)return undefined;uniqCompanies();return companyDirectoryCache.by.get(yahoo)}
+function companyForSymbol(symbol,groupId=null){const group=groupId&&chain.find(c=>c.id===groupId),local=group&&parseCompanies(group).find(c=>c.yahoo===symbol);return local||uniqCompanyBySymbol(symbol)||null}
 
 const num=v=>Number.isFinite(+v)?+v:null;
 const signed=(v,d=1)=>v==null?'—':`${v>=0?'+':''}${v.toFixed(d)}%`;

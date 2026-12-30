@@ -32,7 +32,11 @@ document.addEventListener('keydown',e=>{if(!e.target.matches('.terminal-splitter
 /* A failed history attempt is retryable; it never erases valid existing observations. */
 loadOwnershipSeries=async function(symbol){
  if(!symbol||holderPending.has(symbol)||Date.now()-(holderAttempts.get(symbol)||0)<300000)return;holderAttempts.set(symbol,Date.now());holderPending.add(symbol);
- try{const r=await fetch('/api/ownership-series?symbol='+encodeURIComponent(symbol),{cache:'no-store',signal:AbortSignal.timeout(35000)});if(!r.ok)return;const d=await r.json();if(d.status==='ok'&&Array.isArray(d.series)){ownership.series??={};const merged=new Map((ownership.series[symbol]||[]).map(r=>[r.date,r]));for(const row of d.series)if(finite(row.over400)&&finite(row.over1000)&&row.over400>=row.over1000&&row.over400<=100.02)merged.set(row.date,row);ownership.series[symbol]=[...merged.values()].sort((a,b)=>a.date.localeCompare(b.date));const last=ownership.series[symbol].at(-1);if(last&&(!ownership.rows?.[symbol]||ownership.rows[symbol].date<=last.date)){ownership.rows??={};ownership.rows[symbol]=last}if(analysisCompany()?.symbol===symbol)refreshAnalysisWorkspace();renderMomentumBoard()}}
+ try{// 先讀站上每週整理好的小檔；缺檔或超過 10 天沒更新，才請伺服器查
+ let d=await fetch('/data/ownership-series/'+encodeURIComponent(symbol)+'.json').then(r=>r.ok?r.json():null).catch(()=>null);
+ if(d?.series?.length&&Date.now()-Date.parse(d.series.at(-1).date)<10*864e5)d.status='ok';
+ else{const r=await fetch('/api/ownership-series?symbol='+encodeURIComponent(symbol),{cache:'no-store',signal:AbortSignal.timeout(35000)});if(!r.ok)return;d=await r.json()}
+ if(d.status==='ok'&&Array.isArray(d.series)){ownership.series??={};const merged=new Map((ownership.series[symbol]||[]).map(r=>[r.date,r]));for(const row of d.series)if(finite(row.over400)&&finite(row.over1000)&&row.over400>=row.over1000&&row.over400<=100.02)merged.set(row.date,row);ownership.series[symbol]=[...merged.values()].sort((a,b)=>a.date.localeCompare(b.date));const last=ownership.series[symbol].at(-1);if(last&&(!ownership.rows?.[symbol]||ownership.rows[symbol].date<=last.date)){ownership.rows??={};ownership.rows[symbol]=last}if(analysisCompany()?.symbol===symbol)refreshAnalysisWorkspace();renderMomentumBoard()}}
  catch{}finally{holderPending.delete(symbol)}
 };
 const monthlyRevenueErrors=new Set();
@@ -50,7 +54,7 @@ setInterval(refreshVisibleMonthlyRevenue,300000);
 document.addEventListener('visibilitychange',refreshVisibleMonthlyRevenue);
 const preferenceCompanyRender=renderCompany;
 async function loadWarmPriceHistory(co){if(priceHistoryPending.has(co.yahoo)||Date.now()-(priceHistoryAttempts.get(co.yahoo)||0)<300000)return;priceHistoryAttempts.set(co.yahoo,Date.now());priceHistoryPending.add(co.yahoo);try{const r=await fetch('/api/quotes?symbols='+encodeURIComponent(co.yahoo));if(!r.ok)return;const d=await r.json(),q=d.quotes?.[co.yahoo];if(q?.bars?.length){mergeQuoteObservation(co.yahoo,q);if(selectedCompany===co.yahoo)renderPanel();if(analysisCompany()?.yahoo===co.yahoo){const host=$('.terminal-library-host');if(host)delete host.dataset.symbol;refreshAnalysisWorkspace();if(typeof placeTerminalFinancialCards==='function')placeTerminalFinancialCards()}}}catch{}finally{priceHistoryPending.delete(co.yahoo)}}
-renderCompany=function(co){preferenceCompanyRender(co);renderChartPreferences();loadMonthlyRevenue(co);loadWarmPriceHistory(co)};
+renderCompany=function(co){preferenceCompanyRender(co);renderChartPreferences();loadMonthlyRevenue(co);loadStockHistory(co);loadWarmPriceHistory(co)};
 /* Give values their own shared-x strip below candles, so annotations never hide a K bar. */
 const preferenceOverlay=applyFinancialOverlay;
 function overlayInlineLabels(svg,state,points,def,target=svg.querySelector('.finance-price-overlay'),taken=[]){
@@ -67,8 +71,19 @@ applyFinancialOverlay=function(co){
  if(svg)overlayInlineLabels(svg,state,points,def);
  stage.insertAdjacentHTML('beforeend',`<div class="overlay-value-strip"><b style="color:${def.color}">${def.label} ${cursor?decimal(cursor.value,2)+def.unit:'—'} <small>${cursor?.sourceDate||''}</small></b><svg viewBox="0 0 900 ${60*900/width}" role="img" aria-label="疊加指標每期數值，與K線日期對齊">${labels.map(p=>{const x=16+(p.index+.5)*808/bars.length,anchor=x<font*3?'start':x>808-font*3?'end':'middle';return `<line x1="${x}" x2="${x}" y1="0" y2="${font*.5}" stroke="${def.color}"/><text style="font-size:${font}px" x="${x}" y="${font*1.8}" text-anchor="${anchor}" fill="${def.color}">${decimal(p.value,2)}${def.unit}</text><text style="font-size:${font*.85}px" x="${x}" y="${font*3.2}" text-anchor="${anchor}" fill="var(--sub)">${p.sourceDate.slice(0,7)}</text>`}).join('')}</svg><small>財務依期末定位，月營收依所屬月份；不代表當時已公布，不適用回測。</small></div>`);
 };
-fetch('/ownership-history.json').then(r=>r.ok?r.json():null).then(d=>{if(!d)return;ownership.sources={...(ownership.sources||{}),...(d.sources||{})};ownership.coverage={...(ownership.coverage||{}),...(d.coverage||{})};ownership.series??={};for(const [symbol,rows]of Object.entries(d.series||{})){const m=new Map((ownership.series[symbol]||[]).map(r=>[r.date,r]));for(const row of rows)m.set(row.date,row);const latest=ownership.rows?.[symbol];if(latest?.date)m.set(latest.date,latest);ownership.series[symbol]=[...m.values()].sort((a,b)=>a.date.localeCompare(b.date))}refreshAnalysisWorkspace();renderMomentumBoard();if(active&&!selectedCompany)renderPanel()}).catch(()=>{});
-fetch('/monthly-revenue.json').then(r=>r.ok?r.json():null).then(d=>{if(!d)return;for(const [symbol,rows]of Object.entries(d.rows||{}))monthlyRevenueCache[symbol]=mergeMonthlyRows(rows,monthlyRevenueCache[symbol]);const host=$('.terminal-library-host');if(host)delete host.dataset.symbol;refreshAnalysisWorkspace();const co=analysisCompany();if(co){if(typeof placeTerminalFinancialCards==='function')placeTerminalFinancialCards();applyFinancialOverlay(co)}}).catch(()=>{});
+// 首頁只載近 58 週大戶持股與每家最新一個月營收；完整歷史打開個股時才讀（loadStockHistory）。
+bootJson('holders').then(d=>{ownership.series??={};for(const [symbol,[a,b]]of Object.entries(d.rows||{})){const m=new Map((ownership.series[symbol]||[]).map(r=>[r.date,r]));d.weeks.forEach((date,i)=>{if(finite(a[i])&&finite(b[i])&&!m.has(date))m.set(date,{date,over400:a[i],over1000:b[i]})});const latest=ownership.rows?.[symbol];if(latest?.date)m.set(latest.date,latest);ownership.series[symbol]=[...m.values()].sort((x,y)=>x.date.localeCompare(y.date))}bootPaint()}).catch(()=>{});
+bootJson('monthly').then(d=>{for(const [symbol,rows]of Object.entries(d.rows||{}))monthlyRevenueCache[symbol]=mergeMonthlyRows(rows,monthlyRevenueCache[symbol]);bootPaint()}).catch(()=>{});
+const stockHistoryDone=new Set();
+async function loadStockHistory(co){
+ if(co?.market!=='TW'||stockHistoryDone.has(co.symbol))return;stockHistoryDone.add(co.symbol);
+ const h=await loadStockHist(co.symbol);if(!h){stockHistoryDone.delete(co.symbol);return}
+ monthlyRevenueCache[co.symbol]=mergeMonthlyRows(h.monthly,monthlyRevenueCache[co.symbol]);
+ if(typeof financeWindows!=='undefined'){financeWindows.delete(co.yahoo+'|monthlyRevenue');financeWindows.delete(co.yahoo+'|revenue')}
+ if(h.ownSource)(ownership.sources??={})[co.symbol]=h.ownSource;if(h.ownStatus)(ownership.coverage??={})[co.symbol]={status:h.ownStatus};
+ if(typeof marginHistory!=='undefined'&&h.margin.length){const old=marginHistory.get(co.symbol);marginHistory.set(co.symbol,{...old,rows:mergeMarginRows(h.margin,old?.rows),status:'ok',source:old?.source||h.marginSource})}
+ if(analysisCompany()?.yahoo===co.yahoo){const host=$('.terminal-library-host');if(host)delete host.dataset.symbol;refreshAnalysisWorkspace();if(typeof placeTerminalFinancialCards==='function')placeTerminalFinancialCards();applyFinancialOverlay(co)}
+}
 if(selectedCompany)renderPanel();
 
 // Refresh all reported companies together, preserving historical monthly rows.

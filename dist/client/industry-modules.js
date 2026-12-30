@@ -11,7 +11,7 @@
  // ── 讓既有程式把虛擬公司當成一般公司 ──
  const wrap=(name,fn)=>{const base=window[name];if(typeof base!=='function')return;window[name]=fn(base)};
  wrap('quoteFor',base=>function(co,...r){if(co?.synthetic){const d=data.get(co.yahoo),b=d?.bars||[],last=b.at(-1);return {symbol:co.yahoo,bars:b,price:last?.c,previousClose:b.at(-2)?.c,currency:'TWD',date:last?.date}}return base.call(this,co,...r)});
- wrap('companyFlow',base=>function(co,key){if(co?.synthetic){const m=data.get(co.yahoo)?.flows?.[key];return m?[...m].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,value])=>({date,value})):[]}return base(co,key)});
+ wrap('companyFlow',base=>function(co,key,...rest){if(co?.synthetic){const m=data.get(co.yahoo)?.flows?.[key];return m?[...m].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,value])=>({date,value})):[]}return base(co,key,...rest)});
  wrap('dailyPeSamples',base=>function(co){if(co?.synthetic)return data.get(co.yahoo)?.pe||[];return base(co)});
  for(const n of ['loadFundamentals','loadMonthlyRevenue','loadDailyPeHistory','loadExtendedCompanyFlows','loadMarginHistory','loadScoreHistory','loadForecastValuation','loadWarmPriceHistory','loadCompanyNews','loadNewsPanelData','loadFinancialSeed'])wrap(n,base=>function(c,...r){if(c?.synthetic)return Promise.resolve();return base.call(this,c,...r)});
  wrap('terminalModuleSupported',base=>function(co,id){if(co?.synthetic){if(!SUPPORTED.test(id))return false;if(id==='chips:periver')return (data.get(co.yahoo)?.pe||[]).length>=60;return true}return base(co,id)});

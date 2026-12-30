@@ -8,10 +8,21 @@ function mainForceCell(co){if(co.market!=='TW')return '<td>—<small>不適用</
 function updateMainForceCells(co){const run=()=>{for(const cell of document.querySelectorAll('[data-main-force]'))if(cell.dataset.mainForce===co.yahoo){const label=cell.querySelector('.rank-metric-label');cell.innerHTML=mainForceMarkup(co);if(label)cell.prepend(label)}};if(typeof mobileInteractionBusy==='function'&&mobileInteractionBusy())queueMobileView('main-force-'+co.yahoo,run);else run()}
 function loadMainForceQueue(){while(mainForceActive<4&&mainForceQueue.length){const co=mainForceQueue.shift();mainForceActive++;fetch('/api/main-force?symbol='+encodeURIComponent(co.yahoo),{cache:'no-store',signal:AbortSignal.timeout(15000)}).then(r=>{if(!r.ok)throw Error('unavailable');return r.json()}).then(row=>{if(row.symbol!==co.yahoo)throw Error('symbol mismatch');const previous=mainForceRows.get(co.yahoo);if(finite(row.value)&&(!previous?.date||row.date>=previous.date))mainForceRows.set(co.yahoo,row);else if(!finite(previous?.value))mainForceRows.set(co.yahoo,row);if(!finite(row.value)||row.refreshStatus==='upstream_unavailable')mainForceRequested.set(co.yahoo,Date.now()-240000);saveMainForceRows();updateMainForceCells(co)}).catch(()=>{const previous=mainForceRows.get(co.yahoo);mainForceRows.set(co.yahoo,previous?{...previous,refreshStatus:'upstream_unavailable'}:{status:'unavailable'});mainForceRequested.set(co.yahoo,Date.now()-240000);updateMainForceCells(co)}).finally(()=>{mainForceActive--;loadMainForceQueue()})}}
 setInterval(()=>{if(document.hidden)return;const symbols=new Set([...document.querySelectorAll('[data-main-force]')].map(n=>n.dataset.mainForce));for(const co of uniqCompanies())if(symbols.has(co.yahoo))mainForceCell(co)},60000);
-function companyFlow(co,key){if(co.market!=='TW')return [];const market=co.yahoo.endsWith('.TWO')?'TPEX':'TWSE';return Object.keys(flowDays).filter(date=>flowDays[date]?.markets?.[market]==='ok').sort().map(date=>{const row=flowDays[date].details?.[co.symbol];return {date:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6),value:!row?0:(row.market||'TWSE')===market?row[key]??0:null}});}
+// 已公布法人資料的日期清單（由舊到新）：資料沒換就沿用，不必每檔股票重新排序。
+// 同一段連續執行的程式裡只核對一次；換資料的地方會呼叫 flowDaysChanged() 要求重新核對。
+const flowDayIndexes={};let flowIndexChecked=new Set();
+function flowDaysChanged(){flowIndexChecked.clear()}
+function flowDayIndex(market){const c=flowDayIndexes[market];if(c&&flowIndexChecked.has(market))return c.list;if(!flowIndexChecked.size)queueMicrotask(flowDaysChanged);flowIndexChecked.add(market);let n=0,same=!!c;for(const d in flowDays){n++;if(same&&c.seen.get(d)!==flowDays[d])same=false}if(same&&c.seen.size===n)return c.list;const list=Object.keys(flowDays).filter(date=>flowDays[date]?.markets?.[market]==='ok').sort().map(date=>({key:date,iso:date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6),day:flowDays[date]}));flowDayIndexes[market]={seen:new Map(Object.entries(flowDays)),list};return list}
+function companyFlow(co,key,last=0){if(co.market!=='TW')return [];const market=co.yahoo.endsWith('.TWO')?'TPEX':'TWSE',days=flowDayIndex(market);return (last?days.slice(-last):days).map(({day,iso})=>{const row=day.details?.[co.symbol];return {date:iso,value:!row?0:(row.market||'TWSE')===market?row[key]??0:null}});}
 function chipScore(co){return chipDetail(co).score}
+const chipDetailCache=new Map();
+// 法人資料、日 K、個股長歷史都沒換時，直接用上次的結果。
 function chipDetail(co){if(co.market!=='TW'||!/\.(TW|TWO)$/.test(co.yahoo))return{score:null,reason:'市場法人資料尚未接通'};
- const f=companyFlow(co,'foreign').slice(-5),t=companyFlow(co,'trust').slice(-5);if(f.length<5||t.length<5||!f.concat(t).every(x=>finite(x.value)))return{score:null,reason:'至少需要5個交易日外資與投信資料'};
+ const days=flowDayIndex(co.yahoo.endsWith('.TWO')?'TPEX':'TWSE'),bars=quoteFor(co)?.bars,ext=typeof extendedCompanyFlows!=='undefined'?extendedCompanyFlows.get(co.symbol):null,c=chipDetailCache.get(co.yahoo);
+ if(c&&c.days===days&&c.bars===bars&&c.n===bars?.length&&c.v===bars?.at(-1)?.v&&c.ext===ext)return c.value;
+ const value=computeChipDetail(co);chipDetailCache.set(co.yahoo,{days,bars,n:bars?.length,v:bars?.at(-1)?.v,ext,value});return value}
+function computeChipDetail(co){
+ const f=companyFlow(co,'foreign',5).slice(-5),t=companyFlow(co,'trust',5).slice(-5);if(f.length<5||t.length<5||!f.concat(t).every(x=>finite(x.value)))return{score:null,reason:'至少需要5個交易日外資與投信資料'};
  const avg=typeof chipAverageVolume==='function'?chipAverageVolume(quoteFor(co)?.bars):null,rows=[];for(const [name,source]of [['外資',f],['投信',t]]){const r=chipFlowPart(source.map(x=>x.value),avg),half=v=>v/2;
  rows.push({name:name+'買超頻率',max:12.5,value:half(r.parts.frequency),evidence:`近5日買超${r.buy}日／5日`},{name:name+'淨買力度',max:22.5,value:half(r.parts.strength),evidence:r.method==='volume'?`5日淨買 ${(r.net/1000).toFixed(1)}張＝5日均量的 ${(r.ratio*100).toFixed(1)}%；達10%滿分`:`5日淨買 ${(r.net/1000).toFixed(1)}張；缺成交量，力度最多給一半`},{name:name+'連買延續',max:15,value:half(r.parts.streak),evidence:`截至資料日連續買超${r.streak}日（最多計5日）`});}
  const parts=Object.fromEntries(rows.map(r=>[r.name,r.value]));return{score:Math.round(rows.reduce((s,r)=>s+r.value,0)*10)/10,parts,rows,date:f.at(-1).date,reason:'外資與投信各50分；淨買力度以占20日均量比例計算，與排行、分層同一套籌碼公式'};}
@@ -204,7 +215,7 @@ function rankingPage(rows,scope){const start=rankingOffset(scope);return rows.sl
 function rankingExpandControl(rows,scope){if(rows.length<=20)return '';const expanded=expandedRankings.has(scope),offset=rankingOffset(scope),end=Math.min(rows.length,offset+(expanded?100:20));return `<div class="ranking-pagination"><button type="button" class="ranking-expand" data-ranking-expand="${esc(scope)}" aria-expanded="${expanded}">${expanded?'收合為前20名':'展開至100檔'}</button>${expanded&&offset>0?`<button data-ranking-page="${esc(scope)}" data-page-offset="${Math.max(0,offset-100)}">上一頁</button>`:''}${expanded&&end<rows.length?`<button data-ranking-page="${esc(scope)}" data-page-offset="${offset+100}">下一頁</button>`:''}<small>${offset+1}–${end}／${rows.length}檔</small></div>`}
 function signedFlowDays(co,key){
  if(co.market!=='TW'||!/\.(TW|TWO)$/.test(co.yahoo))return{value:null,date:null};
- const market=co.yahoo.endsWith('.TWO')?'TPEX':'TWSE',reported=Object.keys(flowDays).filter(d=>flowDays[d]?.markets?.[market]==='ok').sort().reverse(),latest=reported[0];if(!latest)return{value:null,date:null};
+ const market=co.yahoo.endsWith('.TWO')?'TPEX':'TWSE',reported=flowDayIndex(market).map(x=>x.key).reverse(),latest=reported[0];if(!latest)return{value:null,date:null};
  const get=d=>{const row=flowDays[d]?.details?.[co.symbol];return row&&(row.market||'TWSE')===market?row[key]:null},first=get(latest);
  if(!finite(first))return{value:null,date:latest};
  if(first===0)return{value:0,date:latest};
@@ -356,7 +367,7 @@ document.addEventListener('change',e=>{const input=e.target.closest('[data-posit
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!screenerDrawer.hidden){closeScreener();document.querySelector('[data-open-screener]')?.focus()}});
 market='TW';document.querySelectorAll('[data-market]').forEach(b=>b.classList.toggle('active',b.dataset.market===market));document.querySelectorAll('[data-score]').forEach(b=>b.classList.toggle('active',b.dataset.score===scoreMode));
 active=null;selectedCompany=null;renderAll();
-(async()=>{try{const r=await fetch('/flow-snapshot.json');if(r.ok)for(const [date,day] of Object.entries(await r.json()))flowDays[date]={...day,...flowDays[date],rows:{...day.rows,...flowDays[date]?.rows},details:{...day.details,...flowDays[date]?.details},markets:{...day.markets,...flowDays[date]?.markets}}}catch{}drawMap();updateScoreNote();renderMomentumBoard();loadOwnership()})();
+(async()=>{try{const r=await fetch('/flow-snapshot.json');if(r.ok)for(const [date,day] of Object.entries(await r.json()))flowDays[date]={...day,...flowDays[date],rows:{...day.rows,...flowDays[date]?.rows},details:{...day.details,...flowDays[date]?.details},markets:{...day.markets,...flowDays[date]?.markets}};flowDaysChanged()}catch{}drawMap();updateScoreNote();renderMomentumBoard();loadOwnership()})();
 
 // Text links open the existing stock panel without jumping the page.
 document.addEventListener('click',e=>{if(e.target.closest('a.company-text-link[data-company]'))e.preventDefault()});

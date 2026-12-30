@@ -141,7 +141,7 @@ const SCENARIOS={
   log(`移出後清單已更新、沒有誤切畫面（${mode}）`,gone&&mode!=='trial');
  },
  async 'score-mainforce'(page,f,log){
-  await f.wait(6000);
+  await f.wait(13000); // 手機版排行榜最多 12 秒重畫一次，等第一輪資料穩定再比
   const pos=await page.evaluate(()=>{const b=[...document.querySelectorAll('#momentumBoard .score-value-button[data-score-detail]')].find(x=>x.querySelector('.rank-score-parts')&&x.getBoundingClientRect().width>0&&/\d/.test(x.textContent)&&typeof mainForcePct!=='undefined'&&mainForcePct.has(x.dataset.scoreDetail));if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {xy:[Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)],sym:b.dataset.scoreDetail,shown:parseFloat(b.textContent)}});
   if(!pos)throw new Error('排行榜找不到有主力分的綜合評分按鈕');
   await f.tap(pos.xy);await f.wait(1200);
@@ -304,6 +304,15 @@ const SCENARIOS={
   await page.evaluate(()=>document.querySelector('.macro-news-dialog').close());await page.evaluate(()=>document.querySelector('.stock-news-panel').scrollIntoView({block:'start'}));await f.wait(400);
   const one=await page.evaluate(()=>[...document.querySelectorAll('.stock-news-panel .news-list details')].map(d=>d.open));log(`只有點過的那則展開 ${one}`,!one[0]&&one[1]);
   await page.evaluate(()=>{for(const d of document.querySelectorAll('.stock-news-panel .news-list details'))d.open=false});await f.wait(200);
+ },
+ // 首頁只載精簡資料：開站不可下載整包歷史；手指點排行榜第一檔後，融資、月營收、大戶歷史要補齊
+ async 'stock-history'(page,f,log){
+  await f.wait(6000);const big=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname).filter(p=>/^\/(margin-history|monthly-revenue|institutional-history|ownership-history|snapshot|market-universe)[^/]*\.json$/.test(p)));log(`開站沒有下載整包歷史：${big.join(' ')||'無'}`,!big.length);
+  const pick=await page.evaluate(()=>{const r=document.querySelector('#momentumBoard tr[data-momentum-stock]');r.scrollIntoView({block:'center'});const b=r.querySelector('td:nth-child(2) button,td button,td')?.getBoundingClientRect();return {sym:r.dataset.momentumStock,xy:[Math.round(b.left+Math.min(b.width/2,60)),Math.round(b.top+b.height/2)]}});
+  await f.tap(pick.xy);await f.wait(120);await f.tap(pick.xy);await f.wait(6000);
+  const d=await page.evaluate(()=>{const c=analysisCompany();if(!c)return null;const own=ownership.series?.[c.symbol]||[];return {sym:c.yahoo,g:marginHistory.get(c.symbol)?.rows?.length||0,m:monthlyRevenueCache[c.symbol]?.length||0,o:own.length,fl:companyFlow(c,'foreign').length}});
+  log(`點 ${pick.sym} 打開個股 ${d?.sym}：融資 ${d?.g} 日、月營收 ${d?.m} 月、大戶 ${d?.o} 週、法人 ${d?.fl} 日`,!!d&&d.sym===pick.sym&&d.g>100&&d.m>=12&&d.o>=50&&d.fl>=90);
+  const t=await page.evaluate(()=>[...document.querySelectorAll('.financial-update-line')].map(x=>x.textContent).join('|'));log(`財報狀態文字：${t}`,!/待更新/.test(t)||/最新應為/.test(t));
  },
  // 排行榜上下滑動：不跳動、不卡住
  async 'ranking-scroll'(page,f,log){

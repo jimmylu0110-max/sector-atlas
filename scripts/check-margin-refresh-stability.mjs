@@ -1,7 +1,7 @@
 import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
 const src=fs.readFileSync('dist/client/technical-workspace.js','utf8');let paints=0,hover=false,timer;
 const c=vm.createContext({marginHistory:new Map(),localStorage:{setItem(){}},analysisCompany:()=>({symbol:'2330'}),document:{querySelector:s=>s.includes('inspection-active')?hover:null},setTimeout:fn=>{timer=fn;return 1},clearTimeout(){},refreshAnalysisWorkspace(){paints++}});
-vm.runInContext(src.slice(src.indexOf('function mergeMarginRows'),src.indexOf('try{for(let i=0;i<localStorage.length')),c);
+vm.runInContext(src.slice(src.indexOf('function mergeMarginRows'),src.indexOf('// 舊版曾把每檔融資歷史')),c);
 const batch=value=>({rows:{2330:[{date:'2026-11-06',value}]}});
 c.applyMarginBatch(batch(25));c.flushMarginPaint();assert.equal(paints,1);
 c.applyMarginBatch(batch(25));c.flushMarginPaint();assert.equal(paints,1,'Unchanged polling does not redraw');

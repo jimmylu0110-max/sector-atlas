@@ -129,7 +129,7 @@ function activateFinancialComparison(){terminalView='finance';try{localStorage.s
 if(selectedCompany){refreshAnalysisWorkspace();const co=analysisCompany();if(co)applyFinancialOverlay(co)}
 
 function mergeMarginRows(oldRows,newRows){return [...new Map([...(oldRows||[]),...(newRows||[])].filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&Number.isFinite(r.value)).map(r=>[r.date,r])).values()].sort((a,b)=>a.date.localeCompare(b.date))}
-function persistMarginRows(symbol){try{const rows=marginHistory.get(symbol)?.rows||[];localStorage.setItem('atlas-margin-history:'+symbol,JSON.stringify(rows.slice(-850)))}catch{}}
+function persistMarginRows(){}
 let marginPaintPending=false,marginPaintTimer;
 function queueMarginPaint(){marginPaintPending=true;clearTimeout(marginPaintTimer);marginPaintTimer=setTimeout(flushMarginPaint,150)}
 function flushMarginPaint(){
@@ -141,16 +141,17 @@ function flushMarginPaint(){
   refreshAnalysisWorkspace();for(const [node,top]of positions)if(node.isConnected)node.scrollTop=top;
  }
 }
-function applyMarginBatch(data,seed=false){let changed=false;for(const [symbol,rows] of Object.entries(data.rows||{})){
+function applyMarginBatch(data,seed=false){let changed=false;const shown=typeof analysisCompany==='function'?analysisCompany()?.symbol:null;for(const [symbol,rows] of Object.entries(data.rows||{})){
  const old=marginHistory.get(symbol),merged=seed?mergeMarginRows(rows,old?.rows):mergeMarginRows(old?.rows,rows);
- if(JSON.stringify(merged)===JSON.stringify(old?.rows||[]))continue;
- marginHistory.set(symbol,{...old,rows:merged,status:merged.length?'ok':'no_data',source:data.source});persistMarginRows(symbol);
- if(typeof analysisCompany==='function'&&analysisCompany()?.symbol===symbol)changed=true;
+ if(merged.length===(old?.rows?.length||0)&&merged.every((r,i)=>r.value===old.rows[i].value&&r.date===old.rows[i].date))continue;
+ marginHistory.set(symbol,{...old,rows:merged,status:merged.length?'ok':'no_data',source:data.source});
+ if(shown===symbol)changed=true;
  }if(changed)queueMarginPaint()}
-try{for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith('atlas-margin-history:')){const symbol=key.split(':')[1],rows=mergeMarginRows([],JSON.parse(localStorage.getItem(key)));marginHistory.set(symbol,{rows,status:'ok'})}}}catch{}
+// 舊版曾把每檔融資歷史存進瀏覽器小空間（會塞滿、拖慢開站），改版後清掉。
+setTimeout(()=>{try{for(const key of Object.keys(localStorage))if(key.startsWith('atlas-margin-history:'))localStorage.removeItem(key)}catch{}},6000);
 let marginBulkBusy=false;
 async function refreshAllMargin(){if(marginBulkBusy||document.hidden)return;marginBulkBusy=true;try{const r=await fetch('/api/margin-latest',{cache:'no-store',signal:AbortSignal.timeout(40000)});if(!r.ok)throw Error('margin');applyMarginBatch(await r.json())}catch{}finally{marginBulkBusy=false}}
-fetch('/margin-history.json').then(r=>{if(!r.ok)throw Error('margin history');return r.json()}).then(async data=>{applyMarginBatch(data,true);await Promise.allSettled((data.parts||[]).map(async path=>{if(!/^\/margin-history-\d{4}\.json$/.test(path))return;for(let attempt=0;attempt<3;attempt++){try{const r=await fetch(path,{signal:AbortSignal.timeout(40000)});if(!r.ok)throw Error('history part');applyMarginBatch(await r.json(),true);return}catch{if(attempt<2)await new Promise(resolve=>setTimeout(resolve,3000*(attempt+1)))}}}))}).catch(()=>{}).finally(refreshAllMargin);
+// 全市場融資歷史（31MB）不在開站時下載；打開個股時由 loadStockHistory 讀那一檔。
 refreshAllMargin();
 setInterval(refreshAllMargin,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAllMargin()});

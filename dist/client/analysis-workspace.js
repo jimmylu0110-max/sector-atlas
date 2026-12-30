@@ -31,7 +31,7 @@ const analysisDefaultLayout=()=>Object.fromEntries([...Object.keys(financeMetric
 let analysisLayout=analysisDefaultLayout(),analysisOverlay=null,analysisDrag=null,analysisClickUntil=0,analysisPending=false;
 try{const saved=JSON.parse(localStorage.getItem('atlas-analysis-layout-v2')||'null');if(saved&&typeof saved==='object')for(const [id,place]of Object.entries(saved))if(analysisDefinitions()[id]&&['left','right','below','hidden'].includes(place))analysisLayout[id]=place;const overlay=localStorage.getItem('atlas-analysis-overlay-v1');analysisOverlay=analysisDefinitions()[overlay]?overlay:financeOverlayMetric?'finance:'+financeOverlayMetric:null}catch{}
 function analysisSave(){try{localStorage.setItem('atlas-analysis-layout-v2',JSON.stringify(analysisLayout));if(analysisOverlay)localStorage.setItem('atlas-analysis-overlay-v1',analysisOverlay);else localStorage.removeItem('atlas-analysis-overlay-v1')}catch{}}
-function analysisCompany(){const symbol=$('.stock-terminal')?.dataset.brokerSymbol;return uniqCompanies().find(co=>co.yahoo===symbol)}
+function analysisCompany(){const symbol=$('.stock-terminal')?.dataset.brokerSymbol;return uniqCompanyBySymbol(symbol)}
 function analysisState(){const chart=$('.stock-terminal .trade-chart');return chart?tradeChartStore.get(chart.dataset.tradeChart):null}
 function analysisSeries(co,id){
  if(id.startsWith('finance:'))return financeCardData(co,id.slice(8)).rows;
