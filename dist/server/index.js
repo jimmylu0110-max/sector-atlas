@@ -14,7 +14,7 @@ async function holdingShare(request,env){
  if(!/^\d{4}\.(TW|TWO)$/.test(symbol))return send([],'unsupported');
  const key='/api/holding-share-est-v1?symbol='+symbol,now=Date.now();let old=[];
  try{const r=await env.DB.prepare('SELECT payload,updated_at FROM public_market_snapshots WHERE key=?').bind(key).first();if(r){old=JSON.parse(r.payload);/* 平日下午 3 點半後，若存的資料還沒有今天，就每 30 分鐘重抓一次（原本固定 6 小時，會卡住到晚上） */const tw=new Date(now+8*3600000),today=tw.toISOString().slice(0,10),mins=tw.getUTCHours()*60+tw.getUTCMinutes(),wk=tw.getUTCDay()>=1&&tw.getUTCDay()<=5,stale=wk&&mins>=15*60+30&&(old.at(-1)?.date||'')<today,ttl=stale?1800000:21600000;if(now-Date.parse(r.updated_at)<ttl)return send(old,'cached')}}catch{}
- try{const day=t=>new Date(t).toISOString().slice(0,10),code=symbol.split('.')[0],url='https://fubon-ebrokerdj.fbs.com.tw/z/zc/zcl/zcl.djhtm?a='+code+'&c='+day(now-364*86400000)+'&d='+day(now),res=await routedFetch(url,{signal:AbortSignal.timeout(12000)});if(!res.ok)throw Error();const bytes=await res.arrayBuffer(),utf=new TextDecoder().decode(bytes),rows=parseHoldingShare(utf.includes('估計持股')?utf:new TextDecoder('big5').decode(bytes),code);if(!rows.length)throw Error();
+ try{const day=t=>new Date(t).toISOString().slice(0,10),code=symbol.split('.')[0],url='https://ebroker-dj.fbs.com.tw/z/zc/zcl/zcl.djhtm?a='+code+'&c='+day(now-364*86400000)+'&d='+day(now),res=await routedFetch(url,{signal:AbortSignal.timeout(12000)});if(!res.ok)throw Error();const bytes=await res.arrayBuffer(),utf=new TextDecoder().decode(bytes),rows=parseHoldingShare(utf.includes('估計持股')?utf:new TextDecoder('big5').decode(bytes),code);if(!rows.length)throw Error();
  const all=new Map(old.map(r=>[r.date,r]));for(const r of rows){if(r.date>day(now))continue;const prev=all.get(r.date)||{};all.set(r.date,Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v??prev[k]??null])))}const out=[...all.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-300);
  try{await env.DB.prepare('INSERT INTO public_market_snapshots(key,payload,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind(key,JSON.stringify(out),new Date(now).toISOString()).run()}catch{}return send(out,'ok');
  }catch{return send(old,'source_unavailable')}
@@ -208,17 +208,20 @@ async function imageResponse(request){
 function parseMainForce(html,symbol){
  const text=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,' ').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/\s+/g,' '),date=text.match(/最後更新日\s*[:：]?\s*(\d{4})\/(\d{2})\/(\d{2})/),buy=text.match(/合計買超張數\s*([\d,]+(?:\.\d+)?)/),sell=text.match(/合計賣超張數\s*([\d,]+(?:\.\d+)?)/);
  const identity=text.includes('('+symbol.split('.')[0]+')'),b=identity&&buy?Number(buy[1].replace(/,/g,'')):null,s=identity&&sell?Number(sell[1].replace(/,/g,'')):null;
- return {symbol,status:date&&valid(b)&&valid(s)?'ok':'unavailable',value:date&&valid(b)&&valid(s)?b-s:null,buy:b,sell:s,date:date?`${date[1]}-${date[2]}-${date[3]}`:null,source:'富邦證券分點日報',sourceUrl:`https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco_${symbol.split('.')[0]}.djhtm`,definition:'前15大買超券商合計－前15大賣超券商合計',unit:'張',fetchedAt:new Date().toISOString()};
+ return {symbol,status:date&&valid(b)&&valid(s)?'ok':'unavailable',value:date&&valid(b)&&valid(s)?b-s:null,buy:b,sell:s,date:date?`${date[1]}-${date[2]}-${date[3]}`:null,source:'富邦證券分點日報',sourceUrl:`https://ebroker-dj.fbs.com.tw/z/zc/zco/zco_${symbol.split('.')[0]}.djhtm`,definition:'前15大買超券商合計－前15大賣超券商合計',unit:'張',fetchedAt:new Date().toISOString()};
 }
 
 // ── 主力（前15大券商買超合計－賣超合計）全市場每日收集與歷史回補 ──
-// 每 5 分鐘一批：先補最新交易日（台灣時間 17:00 後），再往回補近 60 個交易日。資料來源：富邦證券分點（MoneyDJ）。
-const MF_BACK=242,MF_BATCH=150,MF_CONC=6,MF_GIVEUP=10;
+// 每分鐘一批：先補最新交易日，再往回補歷史。資料來源：富邦證券分點（MoneyDJ；2026-12-30 起網址由 fubon-ebrokerdj 改為 ebroker-dj）。
+// 當天：16:00 起每分鐘只用 4 檔大型股探一下，公布了才整批抓（約 5 分鐘抓完）。來源斷線時不記失敗次數，每 10 分鐘再試，恢復後自動補齊。
+const MF_BACK=242,MF_BATCH=150,MF_CONC=6,MF_GIVEUP=12,MF_PROBE=['2330.TW','2317.TW','2454.TW','2603.TW'];
+// 單檔沒抓到：前 3 次隔 15 分鐘、再 3 次隔 1 小時、之後隔 4 小時
+const mfWait=tries=>tries<=3?15*60e3:tries<=6?3600e3:4*3600e3;
 async function mfTables(db){await db.batch([db.prepare('CREATE TABLE IF NOT EXISTS main_force_history (symbol TEXT NOT NULL,date TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(symbol,date))'),db.prepare('CREATE TABLE IF NOT EXISTS main_force_miss (symbol TEXT NOT NULL,date TEXT NOT NULL,tries INTEGER NOT NULL,last_at INTEGER NOT NULL,PRIMARY KEY(symbol,date))')])}
 async function mfFetchDay(symbol,date){
  const code=symbol.split('.')[0],[y,m,d]=date.split('-').map(Number),q=`${y}-${m}-${d}`;
- const r=await fetch(`https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco.djhtm?a=${code}&e=${q}&f=${q}`,{headers:{'user-agent':'Mozilla/5.0','accept':'text/html'},signal:AbortSignal.timeout(9000)});
- if(!r.ok)return {state:'error'};const bytes=await r.arrayBuffer(),utf=new TextDecoder().decode(bytes),html=utf.includes('合計買超張數')||utf.includes('主力')?utf:new TextDecoder('big5').decode(bytes);
+ const r=await fetch(`https://ebroker-dj.fbs.com.tw/z/zc/zco/zco.djhtm?a=${code}&e=${q}&f=${q}`,{headers:{'user-agent':'Mozilla/5.0','accept':'text/html'},signal:AbortSignal.timeout(9000)});
+ if(!r.ok)return {state:'down',http:r.status};const bytes=await r.arrayBuffer(),utf=new TextDecoder().decode(bytes),html=utf.includes('合計買超張數')||utf.includes('主力')?utf:new TextDecoder('big5').decode(bytes);
  const row=parseMainForce(html,symbol);if(row.status==='ok'&&row.date===date)return {state:'ok',row};
  return {state:/查無/.test(html)?'none':'error'};
 }
@@ -240,23 +243,31 @@ async function mainForceCollect(env,opt={}){
  await mfTables(db);await db.prepare('CREATE TABLE IF NOT EXISTS main_force_done (date TEXT PRIMARY KEY,at INTEGER NOT NULL)').run();
  const dates=await mfCalendar(env,db);if(!dates.length)return {skipped:'no calendar'};
  const today=now.toISOString().slice(0,10),done=new Set(((await db.prepare('SELECT date FROM main_force_done').all()).results||[]).map(r=>r.date));
- const targets=dates.filter(d=>!done.has(d)&&(d!==today||mins>=17*60));
+ const targets=dates.filter(d=>!done.has(d)&&(d!==today||mins>=16*60));
+ const flag=await db.prepare("SELECT value FROM notify_state WHERE key='mf:down'").first().catch(()=>null);
+ if(flag&&now.getUTCMinutes()%10)return {skipped:'source down',since:flag.value};
  const symbols=await mfUniverse(db);
  const jobs=[],t=Date.now(),doneNow=[];
  const want=BATCH*(opt.spread||1),cand=[];for(const date of targets){if(cand.length>=want)break;
   const have=new Set(((await db.prepare('SELECT symbol FROM main_force_history WHERE date=?').bind(date).all()).results||[]).map(r=>r.symbol));
+  // 當天還沒開始有資料：先探，沒公布就不要整批去問（問了會全部記成失敗、白等）
+  if(date===today&&have.size<symbols.length*.5){const probe=await Promise.all(MF_PROBE.map(x=>mfFetchDay(x,date).catch(()=>({state:'down'}))));if(!probe.some(x=>x.state==='ok'))continue}
   const miss=new Map(((await db.prepare('SELECT symbol,tries,last_at FROM main_force_miss WHERE date=?').bind(date).all()).results||[]).map(r=>[r.symbol,r]));
   let open=0;
-  for(const s of symbols){if(have.has(s))continue;const m=miss.get(s);if(m?.tries>=MF_GIVEUP)continue;open++;if(m&&t-m.last_at<2*3600e3)continue;if(cand.length<want)cand.push([s,date])}
+  for(const s of symbols){if(have.has(s))continue;const m=miss.get(s);if(m?.tries>=MF_GIVEUP)continue;open++;if(m&&t-m.last_at<mfWait(m.tries))continue;if(cand.length<want)cand.push([s,date])}
   // 這一天所有股票都已有資料或確定查無：記為完成，之後不再每分鐘重掃。當天（和前一天）不記，避免傍晚資料還沒齊。
   if(!open&&date<dates[1])doneNow.push(db.prepare('INSERT OR IGNORE INTO main_force_done(date,at) VALUES(?,?)').bind(date,t))}
  if(doneNow.length)await db.batch(doneNow);
  const slot=opt.spread?Math.floor(Date.now()/60000)%opt.spread:0;jobs.push(...cand.slice(slot*BATCH,(slot+1)*BATCH));if(!jobs.length)jobs.push(...cand.slice(0,BATCH));
- let ok=0,none=0,err=0,i=0;const writes=[];
- const worker=async()=>{while(i<jobs.length){const [s,date]=jobs[i++];try{const res=await mfFetchDay(s,date);if(res.state==='ok'){ok++;const clean={...res.row};writes.push(db.prepare('INSERT INTO main_force_history(symbol,date,payload) VALUES(?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET payload=excluded.payload').bind(s,date,JSON.stringify(clean)))}else{res.state==='none'?none++:err++;const final=res.state==='none'&&date!==today?MF_GIVEUP:1;writes.push(db.prepare('INSERT INTO main_force_miss(symbol,date,tries,last_at) VALUES(?,?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET tries=tries+excluded.tries,last_at=excluded.last_at').bind(s,date,final,Date.now()))}}catch{err++}}};
+ let ok=0,none=0,err=0,down=0,run=0,i=0,http=null;const writes=[],downs=[];
+ const worker=async()=>{while(i<jobs.length&&run<20){const [s,date]=jobs[i++];try{const res=await mfFetchDay(s,date).catch(()=>({state:'down'}));if(res.state==='down'){down++;run++;http=res.http||http;downs.push([s,date]);continue}run=0;if(res.state==='ok'){ok++;const clean={...res.row};writes.push(db.prepare('INSERT INTO main_force_history(symbol,date,payload) VALUES(?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET payload=excluded.payload').bind(s,date,JSON.stringify(clean)))}else{res.state==='none'?none++:err++;const final=res.state==='none'&&date!==today?MF_GIVEUP:1;writes.push(db.prepare('INSERT INTO main_force_miss(symbol,date,tries,last_at) VALUES(?,?,?,?) ON CONFLICT(symbol,date) DO UPDATE SET tries=tries+excluded.tries,last_at=excluded.last_at').bind(s,date,final,Date.now()))}}catch{err++}}};
  await Promise.all(Array.from({length:CONC},worker));
+ // 這批全部連不上：再問一檔大型股，確認是來源斷線還是只有這幾檔有問題
+ const outage=run>=20||down>0&&!ok&&!none&&!err&&(await mfFetchDay(MF_PROBE[0],dates[1]||dates[0]).catch(()=>({state:'down'}))).state==='down';
+ if(outage){if(!flag)await db.prepare("INSERT INTO notify_state(key,value) VALUES('mf:down',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(new Date().toISOString()+(http?' HTTP '+http:'')).run().catch(()=>{})}
+ else{if(flag&&ok)await db.prepare("DELETE FROM notify_state WHERE key='mf:down'").run().catch(()=>{});for(const [s,date] of downs)writes.push(db.prepare('INSERT INTO main_force_miss(symbol,date,tries,last_at) VALUES(?,?,1,?) ON CONFLICT(symbol,date) DO UPDATE SET tries=tries+1,last_at=excluded.last_at').bind(s,date,Date.now()))}
  for(let k=0;k<writes.length;k+=50)await db.batch(writes.slice(k,k+50));
- return {jobs:jobs.length,ok,none,err,first:jobs[0]?.[1],last:jobs.at(-1)?.[1]};
+ return {jobs:jobs.length,ok,none,err,down,outage,first:jobs[0]?.[1],last:jobs.at(-1)?.[1]};
 }
 // 排行榜一次讀全市場：每檔取最近一筆，另附近 5／20 個交易日合計。
 async function mainForceBoardResponse(request,env){
@@ -267,7 +278,7 @@ async function mainForceBoardResponse(request,env){
   for(const r of res.results||[]){if(!valid(r.b)||!valid(r.s)||!pos.has(r.date))continue;const o=rows[r.symbol]??={date:'',buy:null,sell:null,v:Array(pos.size).fill(null)};const v=r.b-r.s;o.v[pos.get(r.date)]=v;if(r.date>o.date){o.date=r.date;o.buy=r.b;o.sell=r.s}}
   dates.reverse();
   let mfScoreDate=null;try{const lastMf=await env.DB.prepare('SELECT date,payload FROM mf_score ORDER BY date DESC LIMIT 1').first();if(lastMf){const p=JSON.parse(lastMf.payload);for(const [sym,o] of Object.entries(rows))if(valid(p[sym]))o.p=p[sym];mfScoreDate=lastMf.date}}catch{}
-  const out=json({status:'ok',dates,rows,mfScoreDate,source:'富邦證券分點日報',definition:'前15大買超券商合計－前15大賣超券商合計',unit:'張'});out.headers.set('cache-control','public,max-age=900');await cache.put(key,out.clone());return out;
+  const out=json({status:'ok',dates,rows,mfScoreDate,source:'富邦證券分點日報',definition:'前15大買超券商合計－前15大賣超券商合計',unit:'張'});out.headers.set('cache-control','public,max-age=300');await cache.put(key,out.clone());return out;
  }catch(e){return json({status:'unavailable',error:String(e?.message||e)},503)}
 }
 async function mainForceResponse(request,env){
@@ -276,7 +287,7 @@ async function mainForceResponse(request,env){
  try{await db.prepare('CREATE TABLE IF NOT EXISTS main_force_history (symbol TEXT NOT NULL,date TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(symbol,date))').run();const saved=await db.prepare('SELECT payload FROM main_force_history WHERE symbol=? ORDER BY date DESC LIMIT 400').bind(symbol).all();history=(saved.results||[]).map(r=>JSON.parse(r.payload)).reverse()}catch{}
  const cache=caches.default,key=new Request(`${url.origin}/api/main-force-cache-v3?symbol=${symbol}`),cached=await cacheRead(cache,key);let row;
  if(cached){try{row=await cached.json()}catch{}}
- if(!row)try{const response=await routedFetch(`https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco_${symbol.split('.')[0]}.djhtm`,{headers:{'user-agent':'Mozilla/5.0','accept':'text/html'},signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error('source unavailable');const bytes=await response.arrayBuffer(),utf=new TextDecoder().decode(bytes),html=utf.includes('合計買超張數')?utf:new TextDecoder('big5').decode(bytes);row=parseMainForce(html,symbol)}catch{row={symbol,status:'unavailable',value:null,date:null}}
+ if(!row)try{const response=await routedFetch(`https://ebroker-dj.fbs.com.tw/z/zc/zco/zco_${symbol.split('.')[0]}.djhtm`,{headers:{'user-agent':'Mozilla/5.0','accept':'text/html'},signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error('source unavailable');const bytes=await response.arrayBuffer(),utf=new TextDecoder().decode(bytes),html=utf.includes('合計買超張數')?utf:new TextDecoder('big5').decode(bytes);row=parseMainForce(html,symbol)}catch{row={symbol,status:'unavailable',value:null,date:null}}
  const success=row.status==='ok'&&valid(row.value)&&/^\d{4}-\d{2}-\d{2}$/.test(row.date||'');
  if(success){
   const clean={...row};delete clean.history;

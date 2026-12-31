@@ -62,8 +62,8 @@ function rankMainForceContext(co){
 const mainContextMarkup=mainForceMarkup;
 mainForceMarkup=function(co){
  const row=mainForceRows.get(co.yahoo);if(!finite(row?.value))return '<span class="main-force-value neutral">—</span><small>資料未取得</small>';
- const c=rankMainForceContext(co);
- return `<span class="main-force-value ${tone(row.value)}">${row.value>0?'+':''}${decimal(row.value,0)}<small class="rank-inline-unit">張</small></span>${rankCompactContext(c,'買方占比','張','主力＝前15大買超券商合計－前15大賣超券商合計，可能與外資投信重疊。主力水位另採買盤占比：低於35%極低、35–45%偏低、45–55%中等、55–65%偏高、65%以上極高；非持股比例。週／月為最近5／20個交易日淨額，缺日不補零。下列歷史百分位水位規則不適用主力，增減規則相同。')}`;
+ const c=rankMainForceContext(co),later=(quoteFor(co)?.bars||[]).filter(b=>b.date>row.date),tw=new Date(Date.now()+8*3600000),waiting=later.length===1&&later[0].date===tw.toISOString().slice(0,10)&&tw.getUTCHours()<19,old=row.date&&later.length&&!waiting?`<small class="main-force-date" title="較新的主力分點還沒取得，先顯示這一天的">${Number(row.date.slice(5,7))}/${Number(row.date.slice(8,10))} 資料</small>`:'';
+ return `${old}<span class="main-force-value ${tone(row.value)}">${row.value>0?'+':''}${decimal(row.value,0)}<small class="rank-inline-unit">張</small></span>${rankCompactContext(c,'買方占比','張','主力＝前15大買超券商合計－前15大賣超券商合計，可能與外資投信重疊。主力水位另採買盤占比：低於35%極低、35–45%偏低、45–55%中等、55–65%偏高、65%以上極高；非持股比例。週／月為最近5／20個交易日淨額，缺日不補零。下列歷史百分位水位規則不適用主力，增減規則相同。')}`;
 };
 const rankChipDetailDialog=document.createElement('dialog');rankChipDetailDialog.className='ranking-options-dialog rank-chip-detail-dialog';rankChipDetailDialog.innerHTML='<header><h3>籌碼分級與數值</h3><button type="button" data-chip-detail-close>關閉</button></header><p></p>';document.body.append(rankChipDetailDialog);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-chip-detail]');if(b){e.preventDefault();e.stopImmediatePropagation();rankChipDetailDialog.querySelector('p').textContent=b.dataset.chipDetail;rankChipDetailDialog.showModal()}else if(e.target.closest('[data-chip-detail-close]'))rankChipDetailDialog.close()},true);
