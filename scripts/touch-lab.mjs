@@ -326,6 +326,26 @@ const SCENARIOS={
   log(`點 ${pick.sym} 打開個股 ${d?.sym}：融資 ${d?.g} 日、月營收 ${d?.m} 月、大戶 ${d?.o} 週、法人 ${d?.fl} 日`,!!d&&d.sym===pick.sym&&d.g>100&&d.m>=12&&d.o>=50&&d.fl>=90);
   const t=await page.evaluate(()=>[...document.querySelectorAll('.financial-update-line')].map(x=>x.textContent).join('|'));log(`財報狀態文字：${t}`,!/待更新/.test(t)||/最新應為/.test(t));
  },
+ // 錢流去哪（產業排行最上方）：金額要和每日原始檔獨立算的一樣，切換、展開、更多都能點
+ async 'sector-flow'(page,f,log){
+  const D='dist/client/data/days/',files=fs.readdirSync(D).filter(x=>/^\d{4}-\d\d-\d\d\.json$/.test(x)).sort();
+  await f.wait(5000);await f.tap(await center(page,'[data-momentum-mode="sector"]'));await f.wait(2500);
+  const web=await page.evaluate(()=>{const d=sectorFlowData();return d&&{date:d.date,rows:d.rows.map(r=>({n:r.g.name,day:r.day,week:r.week,m:r.list.map(x=>x.co.yahoo)}))}});
+  if(!web){log('有法人金額資料',false);return}
+  const last=files.map(x=>x.slice(0,10)).filter(x=>x<=web.date).slice(-5).map(x=>JSON.parse(fs.readFileSync(D+x+'.json')));
+  const val=(d,y)=>{const x=d.flows[y.split('.')[0]],q=d.quotes[y];return Array.isArray(x)&&q?((x[0]||0)+(x[1]||0)+(x[2]||0))*q[3]/1e8:0};
+  let worst=0,name='';for(const r of web.rows){const w=last.map(d=>r.m.reduce((t,y)=>t+val(d,y),0)),e=Math.max(Math.abs(w[4]-r.day),Math.abs(w.reduce((a,b)=>a+b,0)-r.week));if(e>worst){worst=e;name=r.n}}
+  log(`${web.date} 共 ${web.rows.length} 個題材，和原始檔最大差 ${worst.toFixed(3)} 億（${name}）`,web.date===last.at(-1).date&&web.rows.length>50&&worst<.05);
+  const view=()=>page.evaluate(()=>{const s=document.querySelector('.sector-flow'),b=s.getBoundingClientRect();return {rows:s.querySelectorAll('.sf-row').length,on:s.querySelector('.sf-modes .on')?.textContent,first:s.querySelector('.sf-l1')?.textContent,det:s.querySelectorAll('.sf-detail button').length,over:[...s.querySelectorAll('*')].filter(x=>x.getBoundingClientRect().right>b.right+1).length,wide:b.right-innerWidth,text:s.innerText}});
+  const v=await view();log(`買賣各 3 個、沒有超出畫面：${v.rows} 列，第一名 ${v.first}`,v.rows===6&&!v.over&&v.wide<=1);
+  await page.evaluate(()=>document.querySelector('.sector-flow').scrollIntoView({block:'start'}));await page.screenshot({path:'output/touch-lab/sector-flow-'+page.viewportSize().width+'.png'});
+  await f.tap(await center(page,'[data-sf-row]'));await f.wait(700);const o=await view();log(`點題材展開個股：${o.det} 個按鈕`,o.det>=3);await page.screenshot({path:'output/touch-lab/sector-flow-open-'+page.viewportSize().width+'.png'});
+  await f.tap(await center(page,'[data-sf-mode="week"]'));await f.wait(700);const w=await view();log(`切到近 5 日：${w.on}，第一名 ${w.first}`,w.on==='近 5 日'&&w.first!==v.first);
+  await f.tap(await center(page,'[data-sf-more]'));await f.wait(700);const m=await view();log(`看更多：${m.rows} 列`,m.rows>6&&!m.over);
+  const lead=await page.evaluate(()=>['day','week'].map(k=>[1,-1].map(s=>{const l=sectorFlowSide(sectorFlowData().rows,k,s).filter(x=>x.lead).map(x=>x.lead.co.yahoo);return l.length-new Set(l).size})).flat().reduce((a,b)=>a+b,0));log('同一檔帶動的題材只列一次',lead===0);
+  const ts=await page.evaluate(()=>['day','week'].flatMap(k=>[1,-1].flatMap(g=>sectorFlowSide(sectorFlowData().rows,k,g).filter(x=>x.lead?.co.symbol==='2330').map(x=>x.r.g.name))));log(`台積電帶動時標題是本業：${ts.join('、')||'今天不是主因'}`,ts.every(x=>x==='晶圓製造'));
+  await f.tap(await center(page,'[data-sf-row]'));await f.wait(600);await f.tap(await center(page,'.sf-go'));await f.wait(1500);const go=await page.evaluate(()=>active);log(`「看這個產業」打開 ${go}`,!!go);
+ },
  // 連點兩下打開個股：慢一點、頁面忙、名單剛好重畫、點在評分格子，都要成功；點一下、滑動、點星號不能誤開
  async 'double-open'(page,f,log){
   await f.wait(5000);
