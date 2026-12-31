@@ -74,7 +74,7 @@ for(const X of todo){
  // a2) 前一天該賣但收盤鎖跌停賣不掉的：今天開盤沒鎖跌停就用開盤價賣；開盤也鎖住就等收盤，收盤還鎖住就再等一天
  const prevC=(sym,d)=>barsUpTo(sym,d).filter(x=>x.date<d).at(-1)?.c??null;
  const lockedDown=(sym,b,d)=>{const pc=prevC(sym,d);return pc!=null&&b.c<=pc*0.905&&b.c<=b.l+1e-9};
- const sell=(h,X,px,reason)=>{const proceeds=h.shares*px*(1-FEE-TAX);st.cash+=proceeds;const held=dates.filter(d=>d>=h.entryDate&&d<=X).length;st.closed.push({symbol:h.symbol,entryDate:h.entryDate,entry:h.entry,exitDate:X,exit:px,ret:proceeds/(h.cost*(1+FEE))-1,reason,days:held});st.holdings=st.holdings.filter(x=>x!==h)};
+ const sell=(h,X,px,reason)=>{const proceeds=h.shares*px*(1-FEE-TAX);st.cash+=proceeds;const held=dates.filter(d=>d>=h.entryDate&&d<=X).length;st.closed.push({symbol:h.symbol,entryDate:h.entryDate,entry:h.entry,exitDate:X,exit:px,ret:proceeds/(h.cost*(1+FEE))-1,reason,days:held,cost:h.cost});st.holdings=st.holdings.filter(x=>x!==h)};
  for(const h of [...st.holdings].filter(h=>h.pendingSell)){
   const b=barOn(h.symbol,X);if(!b)continue;const pc=prevC(h.symbol,X);
   if(pc!=null&&b.o>pc*0.905+1e-9){sell(h,X,b.o,h.pendingSell+'（前一天鎖跌停賣不掉，今天開盤賣出）');continue}

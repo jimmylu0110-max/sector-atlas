@@ -52,7 +52,7 @@ const ix=new Map((readJson(path.join(DATA,'index-days.json'))?.TWSE||[]).map(r=>
 if(!RF&&!ix.has(D)){console.log(`加權日線還沒有 ${D}`);process.exit(0)}
 const navAt=d=>st.cash+st.holdings.reduce((s,h)=>s+h.shares*(lastBar(code(h.symbol),d)?.c??h.entry),0);
 const heldDays=(from,to)=>dates.filter(d=>d>=from&&d<=to).length;
-function sell(h,X,px,reason){const got=h.shares*px*(1-FEE-TAX);st.cash+=got;st.closed.push({symbol:h.symbol,theme:h.theme,buy:h.buy,entryDate:h.entryDate,entry:r2(h.entry),exitDate:X,exit:px,ret:got/(h.cost*(1+FEE))-1,reason,days:heldDays(h.entryDate,X)});st.holdings=st.holdings.filter(x=>x!==h)}
+function sell(h,X,px,reason){const got=h.shares*px*(1-FEE-TAX);st.cash+=got;st.closed.push({symbol:h.symbol,theme:h.theme,buy:h.buy,entryDate:h.entryDate,entry:r2(h.entry),exitDate:X,exit:px,ret:got/(h.cost*(1+FEE))-1,reason,days:heldDays(h.entryDate,X),cost:h.cost});st.holdings=st.holdings.filter(x=>x!==h)}
 
 function settle(X){
  // 0) 除權息：買進價、股數、賣出參考一起調整
