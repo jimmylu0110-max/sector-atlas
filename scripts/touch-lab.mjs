@@ -95,7 +95,14 @@ const SCENARIOS={
   await setup();await f.swipe([r[0]-100,r[1]],[r[0]+120,r[1]],500,20);await f.wait(400);const c2=await cnt();const m2=await st();
   log(`大盤左右拖動：結尾 ${c1.end}→${c2.end}，重畫 ${m2.n} 次，中位 ${m2.med.toFixed(1)}ms、最慢 ${m2.max.toFixed(1)}ms`,c2.end!==c1.end&&m2.med<12);
   if(prof){const {profile}=await prof.send('Profiler.stop');const self=new Map(),byId=new Map(profile.nodes.map(n=>[n.id,n]));const dt=profile.timeDeltas;profile.samples.forEach((id,i)=>{const n=byId.get(id);const k=n.callFrame.functionName+' '+n.callFrame.url.split('/').pop().split('?')[0]+':'+n.callFrame.lineNumber;self.set(k,(self.get(k)||0)+(dt[i]||0))});console.log([...self].sort((a,b)=>b[1]-a[1]).slice(0,18).map(([k,v])=>(v/1000).toFixed(0)+'ms '+k).join('\n'))}
-  const vol=await page.evaluate(()=>document.querySelector('.market-dialog .volume-head b')?.textContent||'');log(`大盤的量是成交金額（億），不是股數：${vol}`,/^成交金額 [\d,]{3,7} 億$/.test(vol));
+  const vol=await page.evaluate(()=>document.querySelector('.market-dialog .volume-head b')?.textContent||'');log(`大盤的量是成交金額（億），不是股數：${vol}`,/^成交金額 [\d,]{3,7} 億(（盤中.*）)?$/.test(vol));
+  // 量的橫線要拉到右邊並寫出金額；盤中（只有累計值）也要有
+  const vline=()=>page.evaluate(()=>{const d=document.querySelector('.market-dialog'),svg=d.querySelector('.volume-chart'),l=svg?.querySelector('.volume-cursor-line'),b=l?.getBoundingClientRect(),s=svg?.getBoundingClientRect(),t=svg?.querySelector('.volume-cursor text'),m=svg?.mobileLabelLayer?.querySelector('.mobile-volume-label'),e=m||t,r=e?.getBoundingClientRect();return {line:b?Math.round((b.right-s.left)/s.width*100):0,text:e?.textContent||'',vis:!!e&&getComputedStyle(e).visibility!=='hidden'&&r.width>0&&r.right<=innerWidth+1,gap:r&&b?Math.round(Math.abs(r.top+r.height/2-b.top)):99,head:d.querySelector('.volume-head b')?.textContent||''}});
+  const okLine=v=>v.line>=88&&v.vis&&/^[\d,]+億$/.test(v.text)&&v.gap<=9;
+  const v1=await vline();log(`量的橫線到右邊（${v1.line}%）並寫「${v1.text}」，離線 ${v1.gap}px`,okLine(v1));
+  await page.evaluate(()=>{const b=marketOverview.TWSE.bars.at(-1),d='2099-01-02';marketApplyBars('TWSE',[{date:d,o:b.c,h:b.c,l:b.c,c:b.c}]);marketSetTurnover({date:d,rows:{TWSE:{turnover:{value:395110,est:507984,closed:false}}}});const s=tradeChartStore.get(document.querySelector('.market-dialog .trade-chart').dataset.tradeChart);s.cursor=null;s.start=s.all.length-s.count;renderTradeChart(s.id||document.querySelector('.market-dialog .trade-chart').dataset.tradeChart)});await f.wait(900);
+  const v2=await vline();log(`盤中也有橫線：「${v2.text}」，標題「${v2.head}」`,okLine(v2)&&v2.text==='3,951億'&&v2.head.includes('預估全日 5,080 億'));
+  await page.evaluate(()=>document.querySelector('.market-dialog .volume-chart')?.scrollIntoView({block:'center'}));await page.screenshot({path:'output/touch-lab/market-vol-'+page.viewportSize().width+'.png'});
   const chips=await page.evaluate(()=>!!document.querySelector('.market-dialog [data-market-chip="flows"]'));
   log(`停手後籌碼圖仍在：${chips}`,chips);
  },
