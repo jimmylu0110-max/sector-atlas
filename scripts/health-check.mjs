@@ -21,7 +21,7 @@ const checks=[
  ['新聞','/api/company-news?symbol=2330&name=%E5%8F%B0%E7%A9%8D%E9%9B%BB',r=>r.ok],
  ['籌碼歷史','/api/chip-history?symbol=2330&market=TWSE&dates='+prior,r=>r.ok],
  ['主力','/api/main-force?symbol=2330.TW',r=>r.ok],
- ['主力更新','/api/main-force-board',r=>{const d=prior.slice(0,4)+'-'+prior.slice(4,6)+'-'+prior.slice(6);return Object.values(r.json?.rows||{}).filter(x=>x.date>=d).length>=1700}],
+ ['主力更新','/api/main-force-board',r=>{const d=prior.slice(0,4)+'-'+prior.slice(4,6)+'-'+prior.slice(6);return Object.values(r.json?.rows||{}).filter(x=>x.date>=d).length>=1700&&r.json.mfScoreDate>=d}],
  ['外資投信持股','/api/holding-share?v=est1&symbol=2330.TW',r=>r.json?.rows?.length>0&&r.json.rows.at(-1).date.replaceAll('-','')>=prior],
  ['加權總分排行','/api/weighted-ranking',r=>Array.isArray(r.json?.rows)&&r.json.rows.length>0],
  ['延續分','/api/ranking-continuity',r=>r.json?.status==='ok'],

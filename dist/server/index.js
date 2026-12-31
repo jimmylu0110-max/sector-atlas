@@ -1882,12 +1882,15 @@ async function mfScoreUpdate(env){const db=env.DB;await mfScoreTable(db);
  // 第一次：匯入回補好的歷史主力分（2025-12 起，scripts 用同一公式算好放在 data/mf-score-history.json，網址對外不開放）
  const n=(await db.prepare('SELECT count(*) n FROM mf_score').first())?.n||0;
  if(n<200){try{const origin=env.SITE_ORIGIN||'https://sector-atlas.jimmylu0110.workers.dev',a=await env.ASSETS.fetch(new Request(origin+'/data/mf-score-history.json'));if(a.ok){const h=await a.json(),have=new Set(((await db.prepare('SELECT date FROM mf_score').all()).results||[]).map(r=>r.date)),st=[],now=new Date().toISOString();for(const [d,o] of Object.entries(h))if(!have.has(d))st.push(db.prepare('INSERT INTO mf_score(date,payload,created_at) VALUES(?,?,?) ON CONFLICT(date) DO NOTHING').bind(d,JSON.stringify(o),now));for(let i=0;i<st.length;i+=20)await db.batch(st.slice(i,i+20));return {imported:st.length}}}catch(e){return {importError:String(e?.message||e)}}}
- const days=((await db.prepare('SELECT date FROM tier_bars ORDER BY date DESC LIMIT 30').all()).results||[]).map(r=>r.date).reverse();if(days.length<20)return {skip:'bars'};
+ // 交易日與收盤價量一律讀每日官方檔（data/days，天天都有）；tier_bars 只存補抓過的日子、中間會缺天，不能當成連續交易日
+ const asset=async f=>{try{const r=await env.ASSETS.fetch(new Request('https://assets.local/data/days/'+f+'.json'));return r.ok?await r.json():null}catch{return null}},barCache=new Map();
+ const barsOf=async d=>{if(!barCache.has(d))barCache.set(d,(await asset(d))?.quotes||null);return barCache.get(d)};
+ const days=((await asset('index'))?.days||[]).slice().sort().slice(-30);if(days.length<20)return {skip:'bars'};
  const done=new Set(((await db.prepare('SELECT date FROM mf_score WHERE date>=?').bind(days[0]).all()).results||[]).map(r=>r.date));
  const cnt=new Map(((await db.prepare('SELECT date,count(*) n FROM main_force_history WHERE date>=? GROUP BY date').bind(days[0]).all()).results||[]).map(r=>[r.date,r.n]));
- const med=[...cnt.values()].sort((a,b)=>a-b)[cnt.size>>1]||0;const todo=days.filter((d,i)=>i>=19&&!done.has(d)&&(cnt.get(d)||0)>=med*0.9&&med>500).slice(-2);let made=0;
+ const med=[...cnt.values()].sort((a,b)=>a-b)[cnt.size>>1]||0;const todo=days.filter((d,i)=>i>=19&&!done.has(d)&&(cnt.get(d)||0)>=med*0.9&&med>500).slice(-4);let made=0;
  for(const d of todo){const i=days.indexOf(d),win20=days.slice(i-19,i+1),win5=win20.slice(-5);
-  const bars=[];for(const x of win20){const r=await db.prepare('SELECT payload FROM tier_bars WHERE date=?').bind(x).first();bars.push(r?JSON.parse(r.payload):{})}
+  const bars=await Promise.all(win20.map(barsOf));if(bars.some(b=>!b))continue;
   const mf={};const q=await db.prepare(`SELECT symbol,date,json_extract(payload,'$.value') v FROM main_force_history WHERE date IN (${win5.map(()=>'?').join(',')})`).bind(...win5).all();for(const r of q.results||[])if(valid(r.v))(mf[r.symbol]??={})[r.date]=r.v;
   const vals=[];for(const [sym,m] of Object.entries(mf)){if(!bars.at(-1)[sym])continue;let m5=0,k=0;for(const x of win5)if(valid(m[x])){m5+=m[x];k++}if(k<4)continue;let vs=0,vn=0,tv=0;for(const b of bars){const r=b[sym];if(!r)continue;const c=r[3],v=r[4];if(valid(v)&&v>0){vs+=v;vn++}if(valid(c)&&valid(v))tv+=c*v}if(vn<15)continue;const av=vs/vn/1000;if(!(av>0))continue;vals.push({sym,r:m5/av,liq:tv/20>=3e7})}
   const uni=vals.filter(x=>x.liq).map(x=>x.r).sort((a,b)=>a-b);if(uni.length<100)continue;
