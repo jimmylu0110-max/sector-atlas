@@ -1,7 +1,20 @@
 {
-  "checkedAt": "2026-12-30",
+  "checkedAt": "2026-12-31",
   "targets": {
     "2330.TW": [
+      {
+        "institution": "摩根士丹利",
+        "price": 3088,
+        "date": "2026-12-31",
+        "source": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE1HcnhrZWhPLUZZV2x5R01tYzRWQkJKNU9vTDB3S3NGbTRKSTh6UWJHdHo1cmJhODlKSTdZT0JFZXg3cjU5bTNSdGx2MzdxMXU0MHNXenlQNnFjUENSSy1IS1g1Y25XUQ?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": 3088,
+        "headline": "台積電（2330）法說前瞻｜大摩目標價 3,088 元與樂觀價 3,720 元差在哪？",
+        "auto": true
+      },
       {
         "institution": "摩根士丹利",
         "price": 3088,
