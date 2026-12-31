@@ -27,6 +27,8 @@ function fingers(cdp){
  const send=(type,pts)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pts.map(([x,y])=>({x,y,radiusX:6,radiusY:6,force:1,id:1}))});
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  return {
+  // 照真手指的節奏連點兩下：不等網頁回應（網頁忙的時候，手指也不會等它）
+  async doubleTap([x,y],gap){const q=[];q.push(send('touchStart',[[x,y]]));await wait(50);q.push(send('touchEnd',[]));await wait(gap);q.push(send('touchStart',[[x,y]]));await wait(50);q.push(send('touchEnd',[]));await Promise.all(q)},
   async tap([x,y]){await send('touchStart',[[x,y]]);await wait(60);await send('touchEnd',[])},
   // 兩指縮放：從中心往外（spread>0 放大看細節）或往內；兩根手指 id 不同
   async pinch([cx,cy],from,to,ms=400,steps=16){const tp=d=>[{x:cx-d/2,y:cy,radiusX:6,radiusY:6,force:1,id:1},{x:cx+d/2,y:cy,radiusX:6,radiusY:6,force:1,id:2}];await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:tp(from)});for(let i=1;i<=steps;i++){await wait(ms/steps);await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:tp(from+(to-from)*i/steps)})}await wait(30);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})},
@@ -323,6 +325,21 @@ const SCENARIOS={
   const d=await page.evaluate(()=>{const c=analysisCompany();if(!c)return null;const own=ownership.series?.[c.symbol]||[];return {sym:c.yahoo,g:marginHistory.get(c.symbol)?.rows?.length||0,m:monthlyRevenueCache[c.symbol]?.length||0,o:own.length,fl:companyFlow(c,'foreign').length}});
   log(`點 ${pick.sym} 打開個股 ${d?.sym}：融資 ${d?.g} 日、月營收 ${d?.m} 月、大戶 ${d?.o} 週、法人 ${d?.fl} 日`,!!d&&d.sym===pick.sym&&d.g>100&&d.m>=12&&d.o>=50&&d.fl>=90);
   const t=await page.evaluate(()=>[...document.querySelectorAll('.financial-update-line')].map(x=>x.textContent).join('|'));log(`財報狀態文字：${t}`,!/待更新/.test(t)||/最新應為/.test(t));
+ },
+ // 連點兩下打開個股：慢一點、頁面忙、名單剛好重畫、點在評分格子，都要成功；點一下、滑動、點星號不能誤開
+ async 'double-open'(page,f,log){
+  await f.wait(5000);
+  const spot=(i,kind)=>page.evaluate(([i,kind])=>{const r=[...document.querySelectorAll('#momentumBoard tr[data-momentum-stock]')][i];r.scrollIntoView({block:'center'});const wrap=r.closest('.momentum-table-wrap'),sd=r.querySelector('[data-score-detail]');wrap.scrollLeft=0;if(kind==='score')wrap.scrollLeft=sd.getBoundingClientRect().left-innerWidth*.65;const el=kind==='score'?sd:kind==='star'?r.querySelector('[data-watch-toggle]'):(r.querySelector('.momentum-stock-link')||r.querySelector('td:nth-child(2)'));const b=el.getBoundingClientRect();return {sym:r.dataset.momentumStock,xy:[Math.round(b.left+Math.min(b.width/2,50)),Math.round(b.top+b.height/2)]}},[i,kind]);
+  const back=async()=>{await page.evaluate(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());selectedCompany=null;setMobileDestination('ranking');renderPanel({userAction:true})});await f.wait(900)};
+  const opened=()=>page.evaluate(()=>({sym:selectedCompany,dlg:document.querySelectorAll('dialog[open]').length}));
+  await back();
+  for(const [name,i,kind,gap,extra] of [['快',0,'name',90],['正常',1,'name',200],['慢一點',2,'name',300],['點在評分上',1,'score',200],['名單同時重畫',2,'name',200,'redraw'],['頁面忙',0,'name',200,'busy']]){
+   const s=await spot(i,kind);await f.wait(500);const s2=await spot(i,kind);if(extra)await page.evaluate(x=>{addEventListener('pointerup',()=>setTimeout(()=>{if(x==='redraw')for(const r of document.querySelectorAll('#momentumBoard tr[data-momentum-stock]'))r.replaceWith(r.cloneNode(true));else{const t=performance.now();while(performance.now()-t<900);}},x==='redraw'?120:10),{once:true})},extra);
+   await f.doubleTap(s2.xy,gap);await f.wait(1800);const o=await opened();log(`連點兩下（${name}）：${s2.sym} → ${o.sym||'沒打開'}`,o.sym===s2.sym&&!o.dlg);await back()}
+  const sc=await spot(1,'score');await f.wait(400);await f.tap(sc.xy);await f.wait(1200);const o0=await opened();log(`評分格點一下仍開明細：${o0.dlg} 個視窗`,o0.dlg===1&&!o0.sym);await back();
+  const a=await spot(1,'name');await f.wait(400);await f.tap(a.xy);await f.wait(1500);const o1=await opened();log(`點一下不會打開個股：${o1.sym||'沒打開'}`,!o1.sym);await back();
+  const b=await spot(1,'name');await f.wait(400);await f.tap(b.xy);await f.wait(900);await back();const c=await spot(1,'name');await f.tap(c.xy);await f.wait(1300);const o2=await opened();log(`隔很久的兩下不算連點：${o2.sym||'沒打開'}`,!o2.sym);await back();
+  const st=await spot(2,'star');await f.wait(400);await f.tap(st.xy);await f.wait(150);await f.tap(st.xy);await f.wait(1300);const o3=await opened();log(`連點星號不會打開個股：${o3.sym||'沒打開'}`,!o3.sym);
  },
  // 排行榜上下滑動：不跳動、不卡住
  async 'ranking-scroll'(page,f,log){
