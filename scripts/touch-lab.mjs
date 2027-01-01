@@ -344,6 +344,14 @@ const SCENARIOS={
   await f.tap(await center(page,'[data-sf-more]'));await f.wait(700);const m=await view();log(`看更多：${m.rows} 列`,m.rows>6&&!m.over);
   const lead=await page.evaluate(()=>['day','week'].map(k=>[1,-1].map(s=>{const l=sectorFlowSide(sectorFlowData().rows,k,s).filter(x=>x.lead).map(x=>x.lead.co.yahoo);return l.length-new Set(l).size})).flat().reduce((a,b)=>a+b,0));log('同一檔帶動的題材只列一次',lead===0);
   const ts=await page.evaluate(()=>['day','week'].flatMap(k=>[1,-1].flatMap(g=>sectorFlowSide(sectorFlowData().rows,k,g).filter(x=>x.lead?.co.symbol==='2330').map(x=>x.r.g.name))));log(`台積電帶動時標題是本業：${ts.join('、')||'今天不是主因'}`,ts.every(x=>x==='晶圓製造'));
+  // 異常買賣：用原始檔獨立算一次，名單與倍數要一樣
+  const al=await page.evaluate(()=>[...sectorFlowData().alerts.values()].map(x=>({y:x.co.yahoo,v:x.v,t:x.times})).sort((a,b)=>a.y<b.y?-1:1)),uni=await page.evaluate(()=>uniqCompanies().filter(c=>c.market==='TW').map(c=>c.yahoo));
+  const hist=files.map(x=>x.slice(0,10)).filter(x=>x<=web.date).slice(-21).map(x=>JSON.parse(fs.readFileSync(D+x+'.json'))),td=hist.at(-1),want=[];
+  for(const y of uni){const q=td.quotes[y],v=val(td,y);if(!q||Math.abs(v)<1)continue;const u=hist.slice(0,-1).reduce((t,d)=>t+Math.abs(val(d,y)),0)/20,t=Math.abs(v)/Math.max(u,.05);if(t>=4&&Math.abs(v)*1e8/(q[4]*q[3])>=.1)want.push({y,v,t})}
+  want.sort((a,b)=>a.y<b.y?-1:1);log(`異常買賣 ${al.length} 檔，和原始檔獨立算的 ${want.length} 檔一致`,al.length===want.length&&al.length>0&&al.every((x,i)=>x.y===want[i].y&&Math.abs(x.v-want[i].v)<.01&&Math.abs(x.t-want[i].t)<.02));
+  if(await page.evaluate(()=>!!document.querySelector('[data-sf-alert-more]'))){await f.tap(await center(page,'[data-sf-alert-more]'));await f.wait(600);const q=await page.evaluate(()=>document.querySelectorAll('.sf-alert').length);log(`看全部異常：${q} 檔`,q===al.length);await f.tap(await center(page,'[data-sf-alert-more]'));await f.wait(500)}
+  await page.evaluate(()=>document.querySelector('.sf-alerts').scrollIntoView({block:'start'}));await f.wait(300);await page.screenshot({path:'output/touch-lab/flow-alert-'+page.viewportSize().width+'.png'});log('異常清單沒有超出畫面',!(await view()).over);
+  const tag=await page.evaluate(y=>{const co=uniqCompanies().find(c=>c.yahoo===y);return stockFlowAlertTag(co).replace(/<[^>]+>/g,'')+'|'+stockFlowAlertTag({yahoo:'x'})},al[0]?.y);log(`排行榜標籤：${tag}`,/法人異常大[買賣] [\d.]+ 倍(以上)?\|$/.test(tag));
   await f.tap(await center(page,'[data-sf-row]'));await f.wait(600);await f.tap(await center(page,'.sf-go'));await f.wait(1500);const go=await page.evaluate(()=>active);log(`「看這個產業」打開 ${go}`,!!go);
  },
  // 連點兩下打開個股：慢一點、頁面忙、名單剛好重畫、點在評分格子，都要成功；點一下、滑動、點星號不能誤開

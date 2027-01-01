@@ -24,7 +24,7 @@ const packQuotes=quotes=>{const dates=[...new Set(Object.values(quotes).flatMap(
 // ── 法人 ──
 {const rec=J(C+'/data/flows-recent.json').rows||{},by=new Map(),count={};
  for(const c of codes){const p=`${C}/flows-history/${c}.json`,m=new Map();if(fs.existsSync(p))for(const r of J(p).rows||[])m.set(r[0],r);for(const r of rec[c]||[])m.set(r[0],r);by.set(c,m);for(const [d,r] of m){(count[d]??={TWSE:0,TPEX:0})[r[3]]++}}
- const days=Object.keys(count).filter(d=>count[d].TWSE>500||count[d].TPEX>400).sort().slice(-102),dealerDays=days.slice(-20),dealer={};
+ const days=Object.keys(count).filter(d=>count[d].TWSE>500||count[d].TPEX>400).sort().slice(-102),dealerDays=days.slice(-25),dealer={};
  for(const d of dealerDays){const p=`${C}/data/days/${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6)}.json`;if(fs.existsSync(p)){const f=J(p).flows||{};for(const [c,r] of Object.entries(f))if(by.has(c))(dealer[c]??={})[d]=r[2]}}
  const rows={};for(const [c,m] of by){const f=[],t=[];let any=false,mk=null;for(const d of days){const r=m.get(d);if(r){any=true;mk=r[3]}f.push(r?r[1]:null);t.push(r?r[2]:null)}if(any)rows[c]=[mk==='TPEX'?1:0,f,t,dealerDays.map(d=>dealer[c]?.[d]??0)]}
  // 曾由上櫃轉上市（或反向）的股票：記下第幾天以前屬於原市場
