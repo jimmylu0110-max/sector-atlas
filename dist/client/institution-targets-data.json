@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-31",
+  "checkedAt": "2027-01-01",
   "targets": {
     "2330.TW": [
       {
@@ -629,6 +629,21 @@
         "action": "上修",
         "previous": null,
         "headline": "2026.12.29 川湖（2059）｜外資高盛｜獲利上修36%，為何目標價反降至10,730元？",
+        "auto": true
+      }
+    ],
+    "3081.TWO": [
+      {
+        "institution": "摩根士丹利",
+        "price": 2850,
+        "date": "2027-01-01",
+        "source": "https://news.google.com/rss/articles/CBMiWEFVX3lxTE5KczJzWG96MU8ySlZoVmlOOTlVQmhMNmV5WHNjQzVaSkNCSXFhSFNKY2VfcjFoeWJla2M1TFpfVjN2dG9lT2NiOGFIVFJoMF9wTjQ0VDZDVDc?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "下修",
+        "previous": null,
+        "headline": "3081 聯亞- 聯亞目標價大摩從2,850元降至2,000元 - 股市爆料同學會",
         "auto": true
       }
     ]
