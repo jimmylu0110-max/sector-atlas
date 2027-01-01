@@ -5,6 +5,19 @@
       {
         "institution": "摩根士丹利",
         "price": 3088,
+        "date": "2027-01-01",
+        "source": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE9McTBVNExJYVJqQkNkOE5hMm1CSVpGV0U0Y0tFQXJycW9vQ2tpejdlaFlIVXA3MWhTeVphOHpJcnloNkJDbWt0ZU5xZVVjbWhpRldSQmlKOVU3X3MzX2RpdQ?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": 3088,
+        "headline": "焦點股／大摩看好台積電明年營收年增38%、目標價3088元封關日卻熄火回檔| 產經",
+        "auto": true
+      },
+      {
+        "institution": "摩根士丹利",
+        "price": 3088,
         "date": "2026-12-31",
         "source": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE1HcnhrZWhPLUZZV2x5R01tYzRWQkJKNU9vTDB3S3NGbTRKSTh6UWJHdHo1cmJhODlKSTdZT0JFZXg3cjU5bTNSdGx2MzdxMXU0MHNXenlQNnFjUENSSy1IS1g1Y25XUQ?oc=5",
         "sourceType": "媒體轉述",
@@ -233,15 +246,6 @@
         "price": 3300,
         "date": "2026-10-06",
         "source": "https://udn.com/news/story/6811/9797298",
-        "sourceType": "媒體轉述",
-        "dateType": "報導日期",
-        "currency": "TWD"
-      },
-      {
-        "institution": "摩根士丹利",
-        "price": 3088,
-        "date": "2026-10-06",
-        "source": "https://money.udn.com/money/story/5607/9797957",
         "sourceType": "媒體轉述",
         "dateType": "報導日期",
         "currency": "TWD"
