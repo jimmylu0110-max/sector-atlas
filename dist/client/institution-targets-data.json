@@ -16,6 +16,19 @@
         "auto": true
       },
       {
+        "institution": "高盛",
+        "price": 5000,
+        "date": "2027-01-02",
+        "source": "https://news.google.com/rss/articles/CBMiTEFVX3lxTFAzclJsWnZhdXVNWWRGM01HRDk2MUpFbzdsUm51bnFOaC1jaG5qbVhhSWFsUGp4RzBKVk5FV3V4U1Rmd1B4eWxSSXZGV2Y?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "首次／未標示",
+        "previous": 3500,
+        "headline": "高盛喊台積電目標價5000元！野村指科技股估值近10年低點，AI布局重點一次看！",
+        "auto": true
+      },
+      {
         "institution": "摩根士丹利",
         "price": 3088,
         "date": "2027-01-01",
@@ -239,15 +252,6 @@
       {
         "institution": "摩根大通",
         "price": 3300,
-        "date": "2026-10-07",
-        "source": "https://money.udn.com/money/story/5607/9799162",
-        "sourceType": "媒體轉述",
-        "dateType": "報導日期",
-        "currency": "TWD"
-      },
-      {
-        "institution": "瑞銀",
-        "price": 3650,
         "date": "2026-10-07",
         "source": "https://money.udn.com/money/story/5607/9799162",
         "sourceType": "媒體轉述",
