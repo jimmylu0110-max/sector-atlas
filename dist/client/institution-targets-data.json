@@ -29,6 +29,19 @@
         "auto": true
       },
       {
+        "institution": "高盛",
+        "price": 3500,
+        "date": "2027-01-02",
+        "source": "https://news.google.com/rss/articles/CBMiekFVX3lxTE0yZlRyTlBxSXFmbUdmUU9EQWFYM3BpZHo0X3ItQ1hsOEs0WFo1VVAwRXhkNEtCbF9EeTUxOF8xdGtXNmtER1hka0E3dnBucGJvem5hMTdBSG1WeUFFWkxHRHNEVm52WDI4dXdva3dZeGZaeG41NW45SDVB?oc=5",
+        "sourceType": "媒體轉述",
+        "dateType": "報導日期",
+        "currency": "TWD",
+        "action": "上修",
+        "previous": 5000,
+        "headline": "高盛調升台積電目標價至3500元 樂觀情境上看5000元 外資點名AI三大投資主軸",
+        "auto": true
+      },
+      {
         "institution": "摩根士丹利",
         "price": 3088,
         "date": "2027-01-01",
@@ -248,15 +261,6 @@
         "previous": null,
         "headline": "台積電亞利桑那五廠動土，花旗喊目標價4,000元、看好77%上漲空間",
         "auto": true
-      },
-      {
-        "institution": "摩根大通",
-        "price": 3300,
-        "date": "2026-10-07",
-        "source": "https://money.udn.com/money/story/5607/9799162",
-        "sourceType": "媒體轉述",
-        "dateType": "報導日期",
-        "currency": "TWD"
       }
     ],
     "2303.TW": [
