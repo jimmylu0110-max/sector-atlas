@@ -86,7 +86,7 @@
   const nav=tp.nav||[],first=nav[0],last=nav.at(-1),ret=first&&last?last.nav/first.nav-1:0,tx=first?.taiex&&last?.taiex?last.taiex/first.taiex-1:null;
   if(isB())return summaryB(last,ret,tx);
   const m=tp.market,mk=m?(m.above?`大盤：${md(m.date)} 收盤加權 ${fmt(m.close)} 在 20 日線（${fmt(m.ma20)}）上，可以買新股`:`大盤：${md(m.date)} 收盤加權 ${fmt(m.close)} 在 20 日線（${fmt(m.ma20)}）下，明天不買新股；已持有的照停損停利處理`):'';
-  return switcher()+`<b>試驗帳戶・規則 A</b>　${md(tp.start)} 起 · 資料到 ${md(tp.asOf)} 收盤${totalBox(tx)}<span class="tp-line">持有 ${tp.holdings.length}／10 檔 · 已賣出 ${tp.closed.length} 筆</span>${mk?`<span class="tp-line ${m.above?'':'off'}">${mk}</span>`:''}${pie()}<span class="tp-line dim">每個交易日收盤後約 17:30 自動更新；買賣都照規則：前一天收盤符合 → 開盤買（開高 3% 以上不追）、收盤檢查停損停利、用收盤價賣。</span>`;
+  return switcher()+`<b>試驗帳戶・規則 A</b>　${md(tp.start)} 起 · 資料到 ${md(tp.asOf)} 收盤${totalBox(tx)}<span class="tp-line">持有 ${tp.holdings.length}／10 檔 · 已賣出 ${tp.closed.length} 筆</span>${mk?`<span class="tp-line ${m.above?'':'off'}">${mk}</span>`:''}${pie()}<span class="tp-line dim tp-rule"><b>持股</b>：最多 10 檔，每檔約 1/10 資金；大盤收盤在 20 日線上才買新股。</span><span class="tp-line dim tp-rule"><b>選股</b>：技術排名前 50、升上該層級 10 天內，籌碼前 200 名或主力近 5 日買超，收盤在 60 日線上，不超過前 20 日高點 15%，20 日均成交額 3,000 萬以上。依技術名次隔天開盤買，開高超過 3% 不追。</span><span class="tp-line dim tp-rule"><b>賣出</b>：收盤跌破買進價 7%；賺過 10% 後，收盤跌破前 10 天最低價；或收盤跌破 60 日線。</span>`;
  }
  function summaryB(last,ret,tx){
   const m=tp.market,mk=m?(m.above?`大盤：${md(m.date)} 0050 收盤 ${fmt(m.close)} 在 60 日線（${fmt(m.ma60)}）上，可以買新股`:`大盤：${md(m.date)} 0050 收盤 ${fmt(m.close)} 在 60 日線（${fmt(m.ma60)}）下，先抱現金、不買新股；已持有的照停損處理`):'';
