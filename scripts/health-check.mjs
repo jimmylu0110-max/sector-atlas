@@ -5,7 +5,16 @@ const today=new Date(Date.now()+8*3600e3);
 // last weekday before today (Taipei) — institutional data is published after the close
 // 前一個「真的有開盤」的交易日：用網站的加權指數日資料（國定假日如 12/25 行憲紀念日休市，不能只跳過週末）
 const weekdayPrior=(()=>{const d=new Date(today);do{d.setUTCDate(d.getUTCDate()-1)}while([0,6].includes(d.getUTCDay()));return d.toISOString().slice(0,10).replaceAll('-','')})();
-const prior=await(async()=>{try{const t=today.toISOString().slice(0,10),j=await fetch(base+'/data/index-days.json?'+Date.now()).then(r=>r.json());const d=(j.TWSE||[]).map(x=>x.date).filter(x=>x<t).at(-1);if(d&&d.replaceAll('-','')>=weekdayPrior.slice(0,6)+'01')return d.replaceAll('-','')}catch{}return weekdayPrior})();
+// 證交所官方休市日（民國年月日；「開始交易日／最後交易日」是有開盤的日子，要排除）。抓不到就回傳 null。
+const closedDays=await(async()=>{try{const rows=await fetch('https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule',{signal:AbortSignal.timeout(20000)}).then(r=>r.json());const s=new Set(rows.filter(x=>!/(開始|最後)交易/.test(x.Name)).map(x=>String(+x.Date.slice(0,-4)+1911)+x.Date.slice(-4)));return s.size?s:null}catch{return null}})();
+export function priorTradingDay(todayIso,indexDates,closed,fallback){
+ const d=indexDates.filter(x=>x<todayIso).at(-1);if(!d)return fallback;
+ // 網站最後交易日到今天之間，應開盤卻沒資料的平日數：最多容許 1 天（颱風假不在官方年曆），再多就是資料停更，要警告
+ let missed=0,total=0;for(const c=new Date(d+'T00:00:00Z');;){c.setUTCDate(c.getUTCDate()+1);const s=c.toISOString().slice(0,10);if(s>=todayIso)break;total++;if(![0,6].includes(c.getUTCDay())&&!closed?.has(s.replaceAll('-','')))missed++}
+ return (closed?missed<=1:total<=14)?d.replaceAll('-',''):fallback;
+}
+const prior=await(async()=>{try{const j=await fetch(base+'/data/index-days.json?'+Date.now(),{signal:AbortSignal.timeout(30000)}).then(r=>r.json());return priorTradingDay(today.toISOString().slice(0,10),(j.TWSE||[]).map(x=>x.date),closedDays,weekdayPrior)}catch{return weekdayPrior}})();
+console.log(`檢查的交易日：${prior}（官方休市日曆：${closedDays?closedDays.size+' 天':'抓不到，改用 14 天內判斷'}）`);
 const checks=[
  ['首頁','/',r=>r.text.includes('產業星圖')],
  ['股票清單','/stock-directory.json',r=>r.json?.rows?.length>1500],
