@@ -18,4 +18,5 @@ execFileSync(process.execPath,['scripts/check-membership.mjs']);execFileSync(pro
 for(const f of ['stock-directory.json','market-universe.json','institutional-history.json','snapshot.json'])JSON.parse(readFileSync('dist/client/'+f,'utf8'));
 execFileSync(process.execPath,['scripts/check-market-integrity.mjs']);
 execFileSync(process.execPath,['scripts/build-ranking-seed.mjs','--check']);
+for(const f of ['dist/client/radar.js','radar-worker.js','scripts/radar-issue.mjs'])execFileSync(process.execPath,['--check',f]);execFileSync(process.execPath,['scripts/check-radar.mjs']);
 console.log('Validated authored Worker and browser assets');

@@ -44,6 +44,18 @@ const center=async(page,sel,nth=0)=>page.evaluate(([s,n])=>{const el=document.qu
 
 // ── 情境 ──
 const SCENARIOS={
+ // 題材雷達：能上下滑、不會左右溢出、點「公司分工」會展開（內容用假資料，不含真實會員內容）
+ async 'radar'(page,f,log){
+  const co=(code,name,r60)=>({code,name,role:'測試分工',type:'轉型中',stage:3,evidence:'測試說明',unknown:'測試',source:{url:'https://example.com',date:'2027-01-02'},r60,r20:5});
+  const t=n=>({name:n,oneLine:'測試用的一句話說明，長度接近真實內容，用來確認手機換行正常。',heat:{label:'剛開始',r20:20,r60:10},bench:{name:'對照族群',r60:-12},verdict:{label:'先觀察',reason:'測試理由'},chain:['需求','卡關','受惠','營收'].map(k=>({k,v:'測試步驟說明文字'})),risk:{main:'測試',invalid:'測試'},companies:[co('1111','甲公司',30),co('2222','乙公司',-8)]});
+  await page.route('**/api/radar**',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({access:true,owner:false,issues:[{date:'2027-01-02',status:'published'}],current:{date:'2027-01-02',status:'published'},issue:{date:'2027-01-02',priceDate:'2026-12-31',revenueMonth:'2026 年 11 月',market:{r20:0,r60:-13},themes:[t('題材甲'),t('題材乙')]}})}));
+  await page.goto(BASE+'radar.html');await page.waitForSelector('.rd-theme');await f.wait(400);
+  log('沒有左右溢出',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const w=page.viewportSize();await f.swipe([w.width/2,w.height*.7],[w.width/2,w.height*.7-300],300);await f.wait(800);
+  log('向上滑會捲動',await page.evaluate(()=>scrollY)>50);
+  const c=await center(page,'.rd-cos summary');await f.wait(300);await f.tap(await center(page,'.rd-cos summary')||c);await f.wait(500);
+  log('點公司分工會展開',await page.evaluate(()=>document.querySelector('.rd-cos').open));
+ },
  // 欄位設定：長按拖曳可排序、快滑只捲動不排序
  async 'column-settings'(page,f,log){
   await page.evaluate(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='欄位設定')?.click()});await f.wait(800);
@@ -380,7 +392,7 @@ const SCENARIOS={
 };
 
 const want=process.argv.slice(2).filter(a=>!a.startsWith('--')),only=process.argv.find(a=>a.startsWith('--device='))?.slice(9);
-const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+const browser=await chromium.launch({executablePath:fs.existsSync('/usr/bin/google-chrome')?'/usr/bin/google-chrome':undefined,args:['--no-sandbox']});
 let fails=0;const lines=[];
 for(const [dname,dev] of Object.entries(DEVICES)){if(only&&only!==dname)continue;
  for(const [sname,run] of Object.entries(SCENARIOS)){if(want.length&&!want.includes(sname))continue;

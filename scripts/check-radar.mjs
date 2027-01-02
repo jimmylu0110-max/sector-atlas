@@ -1,0 +1,24 @@
+// 題材雷達權限檢查：沒登入、沒訂閱拿不到內容；會員看不到草稿；只有站長能發布。
+import fs from 'node:fs';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';
+import {radarRoute} from '../radar-worker.js';import site from '../dist/server/index.js';
+const sql=new DatabaseSync(':memory:');for(const f of fs.readdirSync('drizzle').filter(x=>x.endsWith('.sql')).sort())sql.exec(fs.readFileSync('drizzle/'+f,'utf8'));
+const prep=(q,a=[])=>({bind:(...v)=>prep(q,v),first:async()=>sql.prepare(q).get(...a)||null,all:async()=>({results:sql.prepare(q).all(...a)}),run:async()=>{const r=sql.prepare(q).run(...a);return {meta:{changes:Number(r.changes)}}}});
+const DB={prepare:prep,batch:async s=>{const o=[];for(const q of s)o.push(await q.all());return o}},env={DB,SITE_OWNERS:'owner'},O='https://atlas.local';
+const get=(u,q='')=>radarRoute(new Request(O+'/api/radar'+q,{headers:u?{'oai-authenticated-user-id':u}:{}}),env,{},site).then(r=>r.json());
+const post=(u,body,origin=O)=>radarRoute(new Request(O+'/api/radar/publish',{method:'POST',headers:{origin,'content-type':'application/json',...(u?{'oai-authenticated-user-id':u}:{})},body:JSON.stringify(body)}),env,{},site);
+await get(null);
+sql.prepare("INSERT INTO radar_issues VALUES('2027-01-02','draft','{\"secret\":1}','x',NULL)").run();
+const now=new Date().toISOString(),later=new Date(Date.now()+864e6).toISOString();
+for(const u of ['member','free'])sql.prepare('INSERT INTO members(user_id,created_at) VALUES(?,?)').run(u,now);
+sql.prepare("INSERT INTO subscriptions(user_id,status,period_start,period_end,updated_at) VALUES('member','active',?,?,?)").run(now,later,now);
+sql.prepare("INSERT INTO subscriptions(user_id,status,updated_at) VALUES('free','inactive',?)").run(now);
+const clean=r=>assert.ok(!JSON.stringify(r).includes('secret'));
+let r=await get(null);assert.equal(r.access,false);clean(r);r=await get('free');assert.equal(r.access,false);clean(r);
+r=await get('member','?date=2027-01-02');assert.equal(r.access,true);assert.equal(r.issue,null);clean(r);
+r=await get('owner');assert.equal(r.owner,true);assert.equal(r.issue.secret,1);assert.equal((await get(null,'?peek=1')).latest,null);
+const pub={date:'2027-01-02',status:'published'};
+assert.equal((await post(null,pub)).status,403);assert.equal((await post('member',pub)).status,403);assert.equal((await post('owner',pub,'https://evil.test')).status,403);
+assert.equal((await post('owner',{date:'2020-01-01',status:'published'})).status,404);assert.equal((await post('owner',pub)).status,200);
+r=await get('member');assert.equal(r.issue.secret,1);assert.equal(r.owner,false);clean(await get('free'));clean(await get(null));
+r=await get(null,'?peek=1');assert.equal(r.latest,'2027-01-02');clean(r);
+console.log('題材雷達權限檢查通過');
